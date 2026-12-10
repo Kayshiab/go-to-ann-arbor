@@ -5,13 +5,11 @@
 // AADL's guide). `a`, `b`: the wall's ends in the game's frame (x east, z south); `face`: which way the wall looks (N, S, E, W);
 // `w`, `h`: the mural's width and height in metres, centered along the wall at `at` (0..1, default the middle);
 // `up`: how far above the ground its foot is.
-export const PRETZEL_BELL_MURAL = { name: 'Pretzel Bell mural', short: 'Pretzel Bell Mural', artist: 'Jesse Kassel', a: [74.3, 21.8], b: [73.5, 41.8], face: 'E', w: 15, h: 8, up: 0.6, paint: 'pretzels' };
-
 export const MURALS = [
   { name: 'The Bookstore Mural', short: 'Bookstore Mural', artist: 'Richard Wolk', a: [591.3, 42.2], b: [614.0, 43.0], face: 'N', w: 19, h: 5.2, up: 2.3, paint: 'authors', picture: { file: 'assets/murals/bookstore-mural.jpg', crop: [0.075, 1], cropX: [0.012, 1], aspect: 3.68, fill: true } },
   { name: 'Challenge Everything. Create Anything.', short: 'Challenge Everything', artist: 'TreeTown Murals', a: [46.5, -180.4], b: [81.9, -178.9], face: 'N', w: 13, h: 29, up: 1.2, paint: 'challenge' },
   { name: 'Michigan Wings', short: 'Michigan Wings', artist: 'Kelsey Montague', a: [474.8, 172.1], b: [475.1, 191.2], face: 'W', at: 0.72, w: 5, h: 3.8, up: 0.25, paint: 'wings' },
-  PRETZEL_BELL_MURAL,
+  { name: 'Pretzel Bell mural', short: 'Pretzel Bell Mural', artist: 'Jesse Kassel', a: [74.3, 21.8], b: [73.5, 41.8], face: 'E', w: 15, h: 8, up: 0.6, paint: 'pretzels' },
   { name: 'Drifts', short: 'Drifts', artist: 'Ouizi', a: [-148.4, -79.8], b: [-139.5, -79.4], face: 'N', w: 8.4, h: 7.2, up: 0.5, paint: 'flowers' },
   { name: 'Hands and pixels (north)', short: 'Taylor White Mural', artist: 'Taylor White', a: [-267.2, -92.5], b: [-229.0, -90.6], face: 'N', w: 32, h: 8, up: 0.6, paint: 'hands' },
   { place: false, name: 'Hands and pixels (east)', artist: 'Taylor White', a: [-229.6, -70.8], b: [-229.0, -90.6], face: 'E', w: 18, h: 8, up: 0.6, paint: 'hands2' },

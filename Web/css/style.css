@@ -599,14 +599,52 @@ body.hud-minimized .icon-show {
   border: 1px solid var(--glass-border);
 }
 
+.mural-quest-postcard {
+  margin: 12px 0 4px;
+  padding: 12px;
+  border: 1px solid #e8ca98;
+  border-radius: 4px;
+  background: #f8eacc;
+  color: #432c25;
+}
+
+.mural-quest-postcard h3 {
+  margin-bottom: 8px;
+  font: 700 16px var(--font-sign);
+}
+
+.mural-quest-stamps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+}
+
 .mural-quest-stamp {
-  padding: 10px;
-  border: 1px dashed var(--taxi);
-  border-radius: var(--r-ctl);
+  padding: 3px;
+  border: 2px dotted #946644;
+  background: #fff5df;
+  font: 650 11px/1.2 var(--font-sign);
+}
+
+.mural-quest-stamp img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin-bottom: 4px;
+}
+
+.mural-quest-stamp span {
+  display: block;
+  margin-top: 2px;
+  color: #6a4b3c;
+  font-weight: 500;
 }
 
 .mural-quest #mural-quest-map { padding-left: 0; }
-.mural-quest #mural-quest-map[hidden] { display: none; }
+.mural-quest #mural-quest-replay { margin-top: 8px; background: var(--taxi); color: var(--taxi-ink); }
+.mural-quest .tool-btn[hidden] { display: none; }
 
 .popover:not(:popover-open) {
   opacity: 0;

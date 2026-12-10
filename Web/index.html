@@ -205,17 +205,19 @@
         <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
       </button>
     </div>
-    <p id="mural-quest-progress" class="mural-quest-progress" role="status">0 of 1 stamps</p>
-    <p id="mural-quest-clue">Look for an orange mural on South Fourth Avenue, just south of East Liberty.</p>
+    <p id="mural-quest-progress" class="mural-quest-progress" role="status"></p>
+    <p id="mural-quest-clue" tabindex="-1"></p>
     <p id="mural-quest-status" role="status"></p>
-    <div id="mural-quest-answers" class="mural-quest-answers" role="group" aria-label="Answer choices" hidden>
-      <button class="pop-item" type="button" data-answer="clock">A clock</button>
-      <button class="pop-item" type="button" data-answer="bell">A brass bell</button>
-      <button class="pop-item" type="button" data-answer="lantern">A lantern</button>
-    </div>
-    <p id="mural-quest-stamp" class="mural-quest-stamp" tabindex="-1" hidden></p>
+    <div id="mural-quest-answers" class="mural-quest-answers" role="group" aria-label="Answer choices" hidden></div>
+    <section id="mural-quest-postcard" class="mural-quest-postcard" aria-labelledby="mural-quest-postcard-title" tabindex="-1" hidden>
+      <h3 id="mural-quest-postcard-title">Postcard from Ann Arbor</h3>
+      <ol id="mural-quest-stamps" class="mural-quest-stamps" role="list"></ol>
+    </section>
     <button id="mural-quest-map" class="tool-btn" type="button">
       <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>Show on map
+    </button>
+    <button id="mural-quest-replay" class="tool-btn" type="button" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>Replay route
     </button>
   </section>
 

@@ -17,7 +17,6 @@ import { buildLivery } from './gallup-livery.js';
 import { buildCityGrid, restoreCityGrid } from './city-grid.js';
 import { buildOutskirts, paintTown } from './outskirts.js';
 import { buildLandmarks } from './landmarks.js';
-import { PRETZEL_BELL_MURAL } from './art-places.js';
 import { buildMurals } from './murals.js';
 import { buildRailways } from './railways.js';
 import { pumpSpots, canopyFootprints, insideCanopy } from './gas-stations.js';
@@ -59,7 +58,7 @@ import { createWireSparks } from './wire-sparks.js';
 import { createWallDebris } from './wall-debris.js';
 import { createLooseCargo } from './car-cargo.js';
 import { CityMapSystem } from './city-map.js';
-import { createMuralQuest } from './mural-quest.js';
+import { createMuralQuest, QUEST_MURALS } from './mural-quest.js';
 import { setupSceneCulling, updateSceneCulling, cullAlso, showShadowStandIns } from './scene-culling.js';
 import { installNodeFrameIds } from './node-frame-ids.js';
 import { loadTerrain, setPools, setOnTerrain, groundHeight, waterLevel, riverDepth, streamGround, updateGroundStreaming, putStreamedGround, streamNear, groundStreamCenter } from './terrain.js';
@@ -440,8 +439,8 @@ async function initApp() {
   markInit('outskirts');
   await showLoadingStage('Building the Big House...');
   const landmarks = live.keep('landmarks', () => cityPart((g) => buildLandmarks(g), { cull: setupSceneCulling, still: true }), { inputs: [heights], from: [CITY_MAP, 'js/stadium-geodata.js', 'js/campus-landmarks.js', 'js/merge-static.js', 'js/landmarks.js'] });
-  const muralsPart = live.keep('muralQuestArt', () => cityPart((g) => buildMurals(g, [PRETZEL_BELL_MURAL]), { still: true }),
-    { inputs: [heights], from: ['js/art-places.js', 'js/murals.js'] });
+  const muralsPart = live.keep('muralQuestArt', () => cityPart((g) => buildMurals(g, QUEST_MURALS), { still: true }),
+    { inputs: [heights], from: ['js/art-places.js', 'js/murals.js', 'js/mural-quest.js'] });
   // the parking structures, to drive up floor by floor; they stand in for the survey's blocks (parking-structures.js)
   const parkingPart = await live.keep('parkingStructures', () => cityPart((g) => buildParkingStructures(g), { cull: setupSceneCulling, still: true }),
     { inputs: [heights], from: ['js/parking-structures.js', 'data/parking-structures.json'] });
@@ -2942,7 +2941,7 @@ async function initApp() {
     },
     onTeleport: (x, z) => toFishingSpot(x, z) || teleportTo(x, z)
   });
-  const muralQuest = createMuralQuest({ controller: controllerManager, map: mapSystem });
+  const muralQuest = createMuralQuest({ controller: controllerManager, map: mapSystem, previews: muralsPart.made.previews });
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.workSites = (roadWork?.closures || []).map((e) => ({ x: e.sx + e.dx * e.len / 2, z: e.sz + e.dz * e.len / 2 }));

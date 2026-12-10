@@ -1547,10 +1547,11 @@ class CityMapSystem {
   }
 
   update() {
-    // Arrived: the GPS route goes once the player is within 25 m of its end
+    // Arrived: a destination can specify how close the player needs to get.
     if (this.waypoint && !this.isFullMapOpen) {
       const p = this.controllerManager.getActiveEntity().position;
-      if (Math.hypot(p.x - this.waypoint.x, p.z - this.waypoint.z) < 25) this.waypoint = null;
+      const { x, z, arrivalRadius = 25 } = this.waypoint;
+      if (Math.hypot(p.x - x, p.z - z) < arrivalRadius) this.waypoint = null;
     }
     // The full map covers the whole screen, radar included
     if (this.isFullMapOpen) {

@@ -286,13 +286,15 @@ function paintLabyrinth(c, W, H, R, glow) {
 
 // The murals as one mesh on their walls, all painted into one picture
 export function buildMurals(group, murals = MURALS.filter((mural) => mural.picture)) {
-  const perRow = murals.length <= 1 ? 1 : 4;
+  let perRow = 1;
+  while (perRow * perRow < murals.length) perRow *= 2;
   const atlasSize = perRow * SLOT;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = atlasSize;
   const ctx = canvas.getContext('2d');
   const pos = [], nor = [], uv = [], idx = [];
   const own = []; // murals shown from a picture of their own, at its full size: { m, pos, nor, uv }
+  const previews = new Map();
   const offs = [];
   murals.forEach((m, i) => {
     const sx = (i % perRow) * SLOT, sy = Math.floor(i / perRow) * SLOT;
@@ -305,6 +307,11 @@ export function buildMurals(group, murals = MURALS.filter((mural) => mural.pictu
       const R = rng(i + 101);
       for (let k = 0; k < 500; k++) { ctx.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + R() * 0.05})`; ctx.fillRect(R() * W, R() * H, 2 + R() * 6, 1 + R() * 3); }
       ctx.restore();
+      const preview = document.createElement('canvas');
+      preview.width = 160;
+      preview.height = Math.round(preview.width / ar);
+      preview.getContext('2d').drawImage(canvas, sx, sy, SLOT, SLOT, 0, 0, preview.width, preview.height);
+      previews.set(m.paint, preview.toDataURL());
     }
     // on the wall, its foot on the ground in front of it
     const [ax, az] = m.a, [bx, bz] = m.b, len = Math.hypot(bx - ax, bz - az);
@@ -370,5 +377,5 @@ export function buildMurals(group, murals = MURALS.filter((mural) => mural.pictu
     }).catch((e) => log(`[murals] no picture for ${P.m.short}: ${e}`));
   }
   log(`[murals] ${murals.length} on their walls, out from the measured line by ${offs.join(' ')} m`);
-  return { count: murals.length };
+  return { count: murals.length, previews };
 }
