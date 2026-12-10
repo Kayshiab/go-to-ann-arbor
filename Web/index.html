@@ -105,6 +105,7 @@
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.2s-6.6-5.7-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.5-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10" r="2.4"/></symbol>
       <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6 9 4.5zM9 4.5v13M15 6.6v13"/></symbol>
+      <symbol id="i-notebook" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M3 8h4M3 12h4M3 16h4M11 8h4M11 12h4"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
       <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3.5 3.5l17 17M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.4 3.2M6.6 6.6A15.6 15.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.6 0 3.1-.4 4.4-1.1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/></symbol>
       <symbol id="i-sound" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4V4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></symbol>
@@ -175,6 +176,9 @@
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
       </button>
+      <button id="btn-mural-quest" class="tool-btn" type="button" popovertarget="mural-quest" aria-label="Mural Detective" title="Mural Detective">
+        <svg class="icon" aria-hidden="true"><use href="#i-notebook"/></svg><span class="tool-label">Mural Detective</span>
+      </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <button id="btn-record" class="tool-btn icon-only" type="button" title="Record a video" aria-label="Record a video" aria-pressed="false">
         <svg class="icon" aria-hidden="true"><use href="#i-record"/></svg><span class="rec-time" hidden></span>
@@ -193,6 +197,27 @@
       </button>
     </div>
   </div>
+
+  <section id="mural-quest" class="popover mural-quest" popover data-side="below" data-anchor="hud-toolbar" aria-labelledby="mural-quest-title">
+    <div class="mural-quest-header">
+      <h2 id="mural-quest-title">Mural Detective</h2>
+      <button class="tool-btn icon-only" type="button" popovertarget="mural-quest" popovertargetaction="hide" aria-label="Close notebook">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <p id="mural-quest-progress" class="mural-quest-progress" role="status">0 of 1 stamps</p>
+    <p id="mural-quest-clue">Look for an orange mural on South Fourth Avenue, just south of East Liberty.</p>
+    <p id="mural-quest-status" role="status"></p>
+    <div id="mural-quest-answers" class="mural-quest-answers" role="group" aria-label="Answer choices" hidden>
+      <button class="pop-item" type="button" data-answer="clock">A clock</button>
+      <button class="pop-item" type="button" data-answer="bell">A brass bell</button>
+      <button class="pop-item" type="button" data-answer="lantern">A lantern</button>
+    </div>
+    <p id="mural-quest-stamp" class="mural-quest-stamp" tabindex="-1" hidden></p>
+    <button id="mural-quest-map" class="tool-btn" type="button">
+      <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>Show on map
+    </button>
+  </section>
 
   <!-- Reset: everything back where a first play starts -->
   <div id="reset-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Reset game">

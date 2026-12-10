@@ -570,6 +570,44 @@ body.hud-minimized .icon-show {
   transform-origin: bottom right;
 }
 
+.mural-quest {
+  width: min(330px, calc(100vw - 24px));
+  min-width: 0;
+  padding: 16px;
+}
+
+.mural-quest-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mural-quest-header h2 { font-size: 18px; }
+.mural-quest p { margin: 8px 0; line-height: 1.45; }
+.mural-quest-progress { color: var(--taxi); font-weight: 650; }
+#mural-quest-clue { color: var(--text-2); }
+
+.mural-quest-answers:not([hidden]) {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.mural-quest-answers .pop-item {
+  min-height: 36px;
+  border: 1px solid var(--glass-border);
+}
+
+.mural-quest-stamp {
+  padding: 10px;
+  border: 1px dashed var(--taxi);
+  border-radius: var(--r-ctl);
+}
+
+.mural-quest #mural-quest-map { padding-left: 0; }
+.mural-quest #mural-quest-map[hidden] { display: none; }
+
 .popover:not(:popover-open) {
   opacity: 0;
   transform: translateY(-4px) scale(0.98);
