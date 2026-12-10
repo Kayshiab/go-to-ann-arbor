@@ -588,6 +588,23 @@ body.hud-minimized .icon-show {
 .mural-quest-progress { color: var(--taxi); font-weight: 650; }
 #mural-quest-clue { color: var(--text-2); }
 
+.mural-quest-hints {
+  margin: 10px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-ctl);
+}
+
+.mural-quest-hints summary {
+  padding: 4px 0;
+  color: var(--taxi);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.mural-quest-hints p { color: var(--text-2); }
+.mural-quest-hints .tool-btn { padding-left: 4px; }
+
 .mural-quest-answers:not([hidden]) {
   display: grid;
   gap: 4px;
@@ -642,9 +659,15 @@ body.hud-minimized .icon-show {
   font-weight: 500;
 }
 
-.mural-quest #mural-quest-map { padding-left: 0; }
-.mural-quest #mural-quest-replay { margin-top: 8px; background: var(--taxi); color: var(--taxi-ink); }
-.mural-quest .tool-btn[hidden] { display: none; }
+.mural-quest-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+#mural-quest-download { background: var(--taxi); color: var(--taxi-ink); }
+#mural-quest-download:disabled { opacity: 0.65; cursor: wait; }
 
 .popover:not(:popover-open) {
   opacity: 0;

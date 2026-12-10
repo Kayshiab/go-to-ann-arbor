@@ -1,10 +1,12 @@
 import { ART_PLACES, MURALS } from './art-places.js';
+import { makePostcardPng } from './mural-postcard.js';
 
 const viewingRadius = 12;
 const stops = [
   {
     paint: 'pretzels',
     clue: 'Look for an orange mural on South Fourth Avenue, just south of East Liberty.',
+    hint: 'Use the west sidewalk on Fourth. Look back at the wall just before the corner with Liberty.',
     question: 'What is painted in the middle of the pretzels?',
     choices: ['A clock', 'A brass bell', 'A lantern'],
     answer: 'A brass bell'
@@ -12,6 +14,7 @@ const stops = [
   {
     paint: 'sailboat',
     clue: 'Head toward West Washington and South Ashley. Look for a painted field on a north-facing wall.',
+    hint: 'Enter the parking lot on the east side of Ashley between Washington and Huron. Look across the lot toward Washington.',
     question: 'What is the seated figure holding?',
     choices: ['A toy sailboat', 'A bouquet', 'A folded map'],
     answer: 'A toy sailboat'
@@ -19,6 +22,7 @@ const stops = [
   {
     paint: 'flowers',
     clue: 'Cross to the west side of Ashley near West Washington. Look for a teal mural facing the street.',
+    hint: 'From Ashley, head west along Washington. Look across the open paved area on your left.',
     question: 'What is growing across the teal wall?',
     choices: ['Fern fronds', 'Pine saplings', 'Pink and yellow flowers'],
     answer: 'Pink and yellow flowers'
@@ -42,10 +46,15 @@ export function createMuralQuest({ controller, map, previews }) {
   const notebook = document.getElementById('mural-quest');
   const progress = document.getElementById('mural-quest-progress');
   const clue = document.getElementById('mural-quest-clue');
+  const hints = document.getElementById('mural-quest-hints');
+  const hint = document.getElementById('mural-quest-hint');
   const status = document.getElementById('mural-quest-status');
   const answers = document.getElementById('mural-quest-answers');
   const postcard = document.getElementById('mural-quest-postcard');
   const mapButton = document.getElementById('mural-quest-map');
+  const actions = document.getElementById('mural-quest-actions');
+  const downloadButton = document.getElementById('mural-quest-download');
+  const downloadStatus = document.getElementById('mural-quest-download-status');
   const replayButton = document.getElementById('mural-quest-replay');
   const stampList = document.getElementById('mural-quest-stamps');
   const stamps = stops.map(({ paint, mural }) => {
@@ -58,14 +67,15 @@ export function createMuralQuest({ controller, map, previews }) {
     const artist = document.createElement('span');
     artist.textContent = mural.artist;
     stamp.append(picture, mural.short, artist);
-    return stamp;
+    return { element: stamp, image: picture, mural };
   });
-  stampList.replaceChildren(...stamps);
+  stampList.replaceChildren(...stamps.map(({ element }) => element));
 
   let stopIndex = 0;
   let shownStop = -1;
   let shownPhase;
   let waypoint;
+  let run = 0;
 
   function phase(stop) {
     if (!stop) return 'complete';
@@ -83,10 +93,13 @@ export function createMuralQuest({ controller, map, previews }) {
       progress.textContent = `${stopIndex} of ${stops.length} stamps`;
       clue.hidden = !stop;
       clue.textContent = stop?.clue ?? '';
+      hints.open = false;
+      hint.textContent = stop?.hint ?? '';
       postcard.hidden = stopIndex === 0;
-      stamps.forEach((stamp, index) => { stamp.hidden = index >= stopIndex; });
-      mapButton.hidden = !stop;
-      replayButton.hidden = Boolean(stop);
+      stamps.forEach(({ element }, index) => { element.hidden = index >= stopIndex; });
+      actions.hidden = Boolean(stop);
+      downloadStatus.hidden = true;
+      downloadStatus.textContent = '';
       const choices = (stop?.choices ?? []).map((answer) => {
         const choice = document.createElement('button');
         choice.className = 'pop-item';
@@ -102,6 +115,7 @@ export function createMuralQuest({ controller, map, previews }) {
     shownPhase = next;
     status.textContent = next === 'ready' ? stop.question : messages[next];
     answers.hidden = next !== 'ready';
+    hints.hidden = next === 'ready' || next === 'complete';
   }
 
   function clearQuestWaypoint() {
@@ -110,8 +124,10 @@ export function createMuralQuest({ controller, map, previews }) {
   }
 
   function reset() {
+    run += 1;
     stopIndex = 0;
     clearQuestWaypoint();
+    shownStop = -1;
     shownPhase = undefined;
     render();
   }
@@ -147,7 +163,7 @@ export function createMuralQuest({ controller, map, previews }) {
 
   mapButton.addEventListener('click', () => {
     const stop = stops[stopIndex];
-    if (!stop) return;
+    if (!stop || hints.hidden || !hints.open) return;
     const { x, z } = stop.place;
     waypoint = { x, z, name: 'Mural clue', arrivalRadius: viewingRadius };
     map.waypoint = waypoint;
@@ -161,6 +177,32 @@ export function createMuralQuest({ controller, map, previews }) {
   replayButton.addEventListener('click', () => {
     reset();
     clue.focus();
+  });
+
+  downloadButton.addEventListener('click', async () => {
+    if (stopIndex !== stops.length || downloadButton.disabled) return;
+    const downloadRun = run;
+    downloadButton.disabled = true;
+    downloadStatus.hidden = true;
+    downloadStatus.textContent = '';
+    try {
+      const png = await makePostcardPng(stamps);
+      if (downloadRun !== run) return;
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(png);
+      link.href = url;
+      link.download = 'ann-arbor-mural-postcard.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      if (downloadRun !== run) return;
+      downloadStatus.hidden = false;
+      downloadStatus.textContent = 'Could not download the postcard. Try again.';
+    } finally {
+      downloadButton.disabled = false;
+    }
   });
 
   return {

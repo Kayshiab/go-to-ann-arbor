@@ -128,6 +128,7 @@
       <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></symbol>
       <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.4" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11m-4-4 4 4 4-4M4.5 16v3.5h15V16"/></symbol>
     </defs>
   </svg>
 
@@ -207,18 +208,28 @@
     </div>
     <p id="mural-quest-progress" class="mural-quest-progress" role="status"></p>
     <p id="mural-quest-clue" tabindex="-1"></p>
+    <details id="mural-quest-hints" class="mural-quest-hints" hidden>
+      <summary>Closer hint</summary>
+      <p id="mural-quest-hint"></p>
+      <button id="mural-quest-map" class="tool-btn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>Show on map
+      </button>
+    </details>
     <p id="mural-quest-status" role="status"></p>
     <div id="mural-quest-answers" class="mural-quest-answers" role="group" aria-label="Answer choices" hidden></div>
     <section id="mural-quest-postcard" class="mural-quest-postcard" aria-labelledby="mural-quest-postcard-title" tabindex="-1" hidden>
       <h3 id="mural-quest-postcard-title">Postcard from Ann Arbor</h3>
       <ol id="mural-quest-stamps" class="mural-quest-stamps" role="list"></ol>
     </section>
-    <button id="mural-quest-map" class="tool-btn" type="button">
-      <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>Show on map
-    </button>
-    <button id="mural-quest-replay" class="tool-btn" type="button" hidden>
-      <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>Replay route
-    </button>
+    <div id="mural-quest-actions" class="mural-quest-actions" hidden>
+      <button id="mural-quest-download" class="tool-btn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download PNG
+      </button>
+      <button id="mural-quest-replay" class="tool-btn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>Replay route
+      </button>
+    </div>
+    <p id="mural-quest-download-status" role="status" hidden></p>
   </section>
 
   <!-- Reset: everything back where a first play starts -->

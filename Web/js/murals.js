@@ -308,7 +308,8 @@ export function buildMurals(group, murals = MURALS.filter((mural) => mural.pictu
       for (let k = 0; k < 500; k++) { ctx.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + R() * 0.05})`; ctx.fillRect(R() * W, R() * H, 2 + R() * 6, 1 + R() * 3); }
       ctx.restore();
       const preview = document.createElement('canvas');
-      preview.width = 160;
+      // Keep enough detail for the downloadable postcard as well as the notebook.
+      preview.width = SLOT;
       preview.height = Math.round(preview.width / ar);
       preview.getContext('2d').drawImage(canvas, sx, sy, SLOT, SLOT, 0, 0, preview.width, preview.height);
       previews.set(m.paint, preview.toDataURL());
