@@ -115,7 +115,7 @@ function curbStalls() {
           const lane = side > 0 ? park.right : park.left;
           if (!lane) continue;
           const nx = -tz * side, nz = tx * side, off = w / 2 - lane / 2;
-          stalls.push({ x: x0 + tx * s + nx * off, z: z0 + tz * s + nz * off, tx, tz, nx, nz, side, length: STALL, lane, marked: park.marked });
+          stalls.push({ x: x0 + tx * s + nx * off, z: z0 + tz * s + nz * off, tx, tz, nx, nz, side, length: STALL, lane, marked: park.marked, street: G.names[ni] });
         }
       }
       run += L;

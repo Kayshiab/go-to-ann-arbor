@@ -16,6 +16,7 @@ import {
 } from './city-config.js';
 import { rankSearch, bestRoad, searchPlaces } from './map-search.js';
 import { B2B_NAME, B2B_LINES, B2B_BOUNDS } from './b2b-route.js';
+import { BOOBER_MAP_START } from './boober-location.js';
 import { groundHeight } from './terrain.js';
 import { layOutHoles } from './golf.js';
 import { AIRPORT } from './airport-data.js';
@@ -573,6 +574,44 @@ function drawPoliceHeli(ctx, x, y, r) {
   ctx.restore();
   ctx.fillStyle = Math.floor(t / 250) % 2 === 0 ? '#ff2b3a' : '#2f6bff';
   ctx.beginPath(); ctx.arc(x, y, Math.max(1.4, r * 0.38), 0, Math.PI * 2); ctx.fill();
+}
+
+// Keep the Boober visible on both maps through implementation and playtesting.
+function drawBooberMarker(ctx, x, y, r, playerX, playerY) {
+  if (Number.isFinite(playerX) && Number.isFinite(playerY)) {
+    let dx = x - playerX, dy = y - playerY;
+    const distance = Math.hypot(dx, dy), separation = r + 8;
+    if (distance < separation) {
+      if (distance < 0.01) { dx = 1; dy = -1; }
+      const length = Math.hypot(dx, dy);
+      const targetX = playerX + dx / length * separation;
+      const targetY = playerY + dy / length * separation;
+      ctx.strokeStyle = MAP.halo;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(targetX, targetY);
+      ctx.stroke();
+      x = targetX;
+      y = targetY;
+    }
+  }
+  ctx.save();
+  ctx.fillStyle = MAP.halo;
+  ctx.beginPath(); ctx.arc(x, y, r + 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffcb05';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#171b21';
+  ctx.font = `700 ${Math.max(7, r * 1.35)}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('B', x, y + 0.3);
+  ctx.restore();
+}
+
+function booberMapPosition(trafficSystem) {
+  const boober = trafficSystem?.cars?.find((car) => car.boober && car.edge && Number.isFinite(car.x) && Number.isFinite(car.z));
+  return boober || BOOBER_MAP_START;
 }
 
 function drawPlayerArrow(ctx, tipY, halfWidth, tailY) {
@@ -1765,6 +1804,11 @@ class CityMapSystem {
     drawPlayerArrow(ctx, -9, 6.5, 7);
     ctx.restore();
 
+    const boober = booberMapPosition(this.trafficSystem);
+    const bx = toX(boober.x), by = toY(boober.z);
+    const edgeScale = Math.max(Math.abs(bx) / (w * 0.44), Math.abs(by) / (h * 0.44), 1);
+    drawBooberMarker(ctx, bx / edgeScale, by / edgeScale, 7, 0, 0);
+
     ctx.restore();
   }
 
@@ -1880,6 +1924,9 @@ class CityMapSystem {
     ctx.rotate(-ent.heading + Math.PI);
     drawPlayerArrow(ctx, -11, 7.5, 8);
     ctx.restore();
+
+    const boober = booberMapPosition(this.trafficSystem);
+    drawBooberMarker(ctx, toX(boober.x), toY(boober.z), 8 * iconScale(v.s), px, py);
 
     ctx.restore();
     this.drawOverview(ctx, v, ent);

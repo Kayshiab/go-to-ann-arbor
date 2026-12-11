@@ -1,9 +1,10 @@
 import { createSynthResources, createMotorVoice, setControlRate } from './audio-synthesis.js';
 import { createEventResources, playEvent, createWindVoice } from './audio-events.js';
-import { CityAudioSources } from './audio-sources.js';
+import { CityAudioSources } from './audio-sources.js?boober-spatial-music-v4';
 import { CityAcoustics } from './audio-acoustics.js';
 import { playRailHorn, createBellVoice } from './rail-sounds.js';
 import { createRideVoice, ringBell } from './audio-ride.js';
+import { createBooberMusicVoice } from './boober-music.js?boober-spatial-music-v4';
 import { TIER, XBOX } from './device-tier.js';
 import { groundHeight } from './terrain.js';
 // Lamp: Burton Tower's bells, self-contained (burton-bells.js)
@@ -256,6 +257,11 @@ class CityAudioSystem {
     this.reflectionFilter.Q.value = 0.5;
     this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.mix);
     this.wind = createWindVoice(context, this.resources, this.mix);
+    if (this.sources.boober) {
+      this.booberEmitter = new SpatialEmitter(context, this.mix, this.reflections, this.acoustics, 12, 1.1, true);
+      this.booberEmitter.panner.rolloffFactor = 0.35;
+      this.booberMusic = createBooberMusicVoice(context, this.booberEmitter.input);
+    }
     context.onstatechange = () => this.onStateChange();
   }
 
@@ -294,8 +300,14 @@ class CityAudioSystem {
     this.jumping = false;
     this.accumulator = 0;
     if (this.master) {
-      this.master.gain.cancelScheduledValues(this.context.currentTime);
-      this.master.gain.setValueAtTime(0, this.context.currentTime);
+      const now = this.context.currentTime;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setValueAtTime(0, now);
+      if (this.booberEmitter) {
+        this.booberEmitter.input.gain.cancelScheduledValues(now);
+        this.booberEmitter.input.gain.setValueAtTime(0, now);
+        this.booberEmitter.nextObstruction = 0;
+      }
     }
   }
 
@@ -857,6 +869,9 @@ class CityAudioSystem {
     smooth(this.reflectionFilter.frequency, 2400 + enclosure * 3400, now, 0.4);
     smooth(this.master.gain, 0.65, now, 0.12);
     const sources = this.sources.collect(this.listener, elapsed);
+    if (sources.boober && this.booberEmitter) {
+      this.booberEmitter.update(sources.boober, this.listener, now, sources.boober.range);
+    }
     for (let i = this.events.length - 1; i >= 0; i--) {
       const event = this.events[i];
       if (now >= event.voice.endTime) {
@@ -959,6 +974,7 @@ class CityAudioSystem {
   }
 
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
     for (const system of this.collisionSystems) system.setCollisionListener?.(null);
     document.removeEventListener('pointerdown', this.onGesture);
@@ -967,6 +983,9 @@ class CityAudioSystem {
     document.removeEventListener('keydown', this.onGesture);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.reset();
+    this.booberMusic?.dispose();
+    this.booberEmitter?.dispose();
+    this.booberMusic = this.booberEmitter = null;
     this.wind?.dispose(true);
     for (const node of [this.mix, this.compressor, this.master, this.reflections, this.reverb, this.reflectionFilter]) node?.disconnect();
     if (this.context) {

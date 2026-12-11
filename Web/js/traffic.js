@@ -47,6 +47,8 @@ import { TRACTOR, TRAILERS, PICKUP_HITCH, towStep, towStraight, createRigDrawer,
 import { findMidblockCrossings, pressMid, midState, jayCrossing, dropJays } from './midblock-crossings.js';
 import { resolveStreetLoop, nextRouteEdge, advanceRouteIndex } from './boober-route.js';
 import { createBooberCart } from './boober-cart.js';
+import { beginBooberStop, advanceBooberStop } from './boober-stop-phase.js';
+import { curbStalls } from './curb-parking.js';
 
 // Cars and buses follow the road graph, obey signals, yield at crossings and react to collisions.
 // Vehicles replenish around the player; pedestrian-system.js manages the nearby walking population.
@@ -243,6 +245,51 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   const booberRoute = resolveStreetLoop(nodes, BOOBER_CORNERS, BOOBER_LEGS);
   if (booberRoute) log(`[boober] downtown loop resolved across ${booberRoute.length} traffic links`);
   else log('[boober] downtown loop could not be resolved in the traffic graph');
+
+  // Resolve the two planned curb stops against the generated marked stalls and this run's directed route links.
+  // The stop transform is the stall centre, nudged forward so the bicycle leads the cart within the 6.5 m space.
+  function resolveBooberStops(route) {
+    if (!route) return [];
+    const defs = [
+      { id: 'liberty-main', street: 'W Liberty St', x: -69, z: -2 },
+      { id: 'main-william', street: 'S Main St', x: -15, z: 98 }
+    ];
+    const stalls = curbStalls();
+    return defs.map((def) => {
+      const stall = stalls.filter((s) => s.marked && s.street === def.street)
+        .map((s) => ({ stall: s, d: Math.hypot(s.x - def.x, s.z - def.z) }))
+        .sort((a, b) => a.d - b.d)[0];
+      if (!stall || stall.d > 2) {
+        log(`[boober] no marked stall found for curb stop ${def.id}`);
+        return null;
+      }
+      let best = null;
+      route.forEach((edge, ri) => {
+        if (edge.street !== def.street || !edge.lanes?.length) return;
+        const rawS = (stall.stall.x - edge.sx) * edge.dx + (stall.stall.z - edge.sz) * edge.dz;
+        if (rawS < 9 || rawS > edge.len - 9) return;
+        const lane = edge.lanes.length - 1;
+        const s = rawS + 1.15;
+        const px = edge.sx + edge.dx * s + edge.rx * edge.lanes[lane];
+        const pz = edge.sz + edge.dz * s + edge.rz * edge.lanes[lane];
+        const tx = stall.stall.x + edge.dx * 1.15;
+        const tz = stall.stall.z + edge.dz * 1.15;
+        const dx = tx - px, dz = tz - pz;
+        const curbOffset = edge.bikeR > 0
+          ? edge.half - (edge.parkR || 0) - (edge.bk & 512 ? 0.75 : 0.85) - edge.lanes[lane]
+          : CURB_OFFSET;
+        const pullOff = dx * -edge.dz + dz * edge.dx - curbOffset;
+        const acrossError = Math.abs(dx * edge.dx + dz * edge.dz);
+        const score = Math.hypot(acrossError, stall.d);
+        if (pullOff < 0.25 || pullOff > 7 || acrossError > 1.5 || (best && score >= best.score)) return;
+        best = { ...def, x: stall.stall.x, z: stall.stall.z, edge, ri, s, lane, pullOff, score };
+      });
+      if (!best) log(`[boober] could not resolve reserved curb stop ${def.id}`);
+      return best;
+    }).filter(Boolean);
+  }
+  const booberStops = resolveBooberStops(booberRoute);
+  if (booberRoute && booberStops.length) log(`[boober] ${booberStops.length} curbside stop${booberStops.length === 1 ? '' : 's'} resolved`);
 
   // Sides of an intersection (road-network.js step 9): a grid intersection's are 0 east, 1 west, 2 south, 3 north;
   // centreline junctions number their arms from 4. Where lane i of edge e meets a crosswalk, measured along the
@@ -786,6 +833,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
       const e = v.edge;
       if (!e || e === TRAIL_EDGE) continue;
       if (!v.conn) {
+        if (v.boober && v.booberState?.phase === 'stopped') continue;
         occupy(e.occ[v.lane], v, v.s);
         const side = straddle(v);
         if (side) occupy(e.occ[v.lane + side], v, v.s);
@@ -1705,7 +1753,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
       }
       cap = bendSpeed(v, v.conn);
     }
-    if (v.route) worst = Math.min(worst, busStop(v));
+    if (v.bus && v.route) worst = Math.min(worst, busStop(v));
+    else if (v.booberPull?.phase === 'pulling' && !v.conn && v.edge === v.booberPull.stop.edge) {
+      worst = Math.min(worst, stopAt(v, Math.max(0, v.booberPull.stop.s - v.s), 0.35));
+    }
     else if (v === ridden) worst = Math.min(worst, endOfRide(v));
     // Lamp: round something left standing in the lane (a car left in it, a stalled one) on a street with one lane each
     // way, over the centre line once nothing's coming the other way for the time it takes, as drivers do; and someone
@@ -1978,10 +2029,12 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   }
 
   function drive(v, dt) {
-    v.laneTimer -= dt;
-    if (v.laneTimer <= 0) {
-      v.laneTimer = 0.4 + Math.random() * 0.3;
-      changeLanes(v);
+    if (!(v.boober && v.booberPull)) {
+      v.laneTimer -= dt;
+      if (v.laneTimer <= 0) {
+        v.laneTimer = 0.4 + Math.random() * 0.3;
+        changeLanes(v);
+      }
     }
     accelerate(v);
     // a bike whose rider was thrown off coasts to a stop and lies there till they're back on
@@ -2590,6 +2643,42 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     return true;
   }
 
+  function prepareBooberStop(v) {
+    if (!v.boober || !booberStops.length || v.booberState?.phase !== 'moving' || v.booberPull ||
+      v.panic || v.evade || v.riderOff || v.impactTime > 0) return;
+    const stop = booberStops[v.booberStopIx];
+    if (!stop || v.edge !== stop.edge || v.ri !== stop.ri || v.conn || stop.edge.closed) return;
+    const distance = stop.s - v.s;
+    if (distance < -1.5 || distance > 22 || !sideOnRoad(v, stop.pullOff)) return;
+    v.booberPull = { stop, phase: 'pulling' };
+    v.pullOff = stop.pullOff;
+    v.pullUntil = Infinity;
+  }
+
+  function settleBooberStop(v) {
+    const pulling = v.booberPull;
+    if (!pulling || pulling.phase !== 'pulling') return;
+    const stop = pulling.stop;
+    if (stop.edge.closed || v.edge !== stop.edge) {
+      v.booberPull = null;
+      v.pullOff = 0;
+      v.pullUntil = clock;
+      v.booberStopIx = (v.booberStopIx + 1) % booberStops.length;
+      return;
+    }
+    if (v.conn) return;
+    if (Math.abs(v.s - stop.s) > 1.5 || v.speed > 0.4 || Math.abs(v.dl - stop.pullOff) > 1.2) return;
+    const state = beginBooberStop(v.booberState, {
+      stopId: stop.id, now: clock * 1000, dwellMs: (45 + Math.random() * 15) * 1000,
+      available: !stop.edge.closed && Math.abs(v.dl - stop.pullOff) <= 1.2
+    });
+    if (state === v.booberState) return;
+    v.booberState = { ...state, routeIndex: v.ri, edgeProgress: v.s };
+    pulling.phase = 'stopped';
+    v.speed = 0;
+    v.acc = 0;
+  }
+
   function place(v, e, lane, s) {
     v.edge = e;
     v.lane = lane;
@@ -2625,6 +2714,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   // Start the routed bicycle on a clear portion of its first available loop link.
   if (boober && booberRoute) {
     boober.route = { edges: booberRoute };
+    boober.booberState = { phase: 'moving', stopId: null, stoppedUntil: 0, routeIndex: 0, edgeProgress: 0 };
+    boober.booberStopIx = 0;
     for (let ri = 0; ri < booberRoute.length && !boober.edge; ri++) {
       const e = booberRoute[ri], lane = e.lanes.length - 1;
       if (e.closed || e.len <= 2 * boober.half + 8) continue;
@@ -4432,6 +4523,27 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
       }
       if (v.cruiser && !v.trap && !v.reserve && !v.chase) policeCalls(v);
       if (sirens.length && !v.isPolice && !v.bus && v !== ridden) yieldToSiren(v);
+      if (v.boober && v.booberState?.phase === 'stopped') {
+        v.speed = 0;
+        v.acc = 0;
+        const state = advanceBooberStop(v.booberState, clock * 1000, {
+          routeLaneClear: !!v.edge && laneClear(v.edge.occ[v.lane], v.s, v.half + 4)
+        });
+        if (state !== v.booberState) {
+          v.booberState = state;
+          v.booberStopIx = (v.booberStopIx + 1) % booberStops.length;
+          v.booberPull = null;
+          v.pullOff = 0;
+          v.pullUntil = clock;
+        }
+        if (v.booberState.phase === 'stopped') {
+          v.prevX = v.x;
+          v.prevZ = v.z;
+          locate(v);
+          pose(v, dt);
+          continue;
+        }
+      }
       if (v.parked) { v.speed = 0; v.acc = 0; locate(v); pose(v, dt); continue; }
 
       v.prevX = v.x;
@@ -4440,8 +4552,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
       if (v.ay != null) chaseVertical(v, dt);
       relateToPlayer(v);
       react(v, dt);
+      prepareBooberStop(v);
       drive(v, dt);
       locate(v);
+      settleBooberStop(v);
       knock(v, dt);
       pose(v, dt);
       if (v.riderOff) lieDown(v, dt);
@@ -4705,6 +4819,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
 
   return {
     busStops,
+    booberStops: boober ? booberStops.map(({ id, x, z }) => ({ id, x, z })) : [],
     // every bus out on its route right now, TheRide's and the U's, for the map
     group,
     update,

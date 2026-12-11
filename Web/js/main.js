@@ -56,7 +56,7 @@ import { createSkidEffects } from './skid-effects.js';
 import { createWireSparks } from './wire-sparks.js';
 import { createWallDebris } from './wall-debris.js';
 import { createLooseCargo } from './car-cargo.js';
-import { CityMapSystem } from './city-map.js';
+import { CityMapSystem } from './city-map.js?boober-test-marker-v5';
 import { setupSceneCulling, updateSceneCulling, cullAlso, showShadowStandIns } from './scene-culling.js';
 import { installNodeFrameIds } from './node-frame-ids.js';
 import { loadTerrain, setPools, setOnTerrain, groundHeight, waterLevel, riverDepth, streamGround, updateGroundStreaming, putStreamedGround, streamNear, groundStreamCenter } from './terrain.js';
@@ -72,7 +72,7 @@ import { buildHelipads } from './helipads.js';
 import { speedLimitAt } from './speed-limits.js';
 import { townTime, crowdShares, trafficShare } from './town-clock.js';
 import { createSeats } from './seats.js';
-import { CityAudioSystem } from './audio-system.js';
+import { CityAudioSystem } from './audio-system.js?boober-spatial-music-v5';
 import { fetchWeather, createPrecipitation } from './weather.js';
 import { setRoadWeather } from './road-feel.js';
 import { createFallingLeaves } from './falling-leaves.js';
@@ -588,7 +588,7 @@ async function initApp() {
   const specials = specialsPart.made;
   // Cars parked in the lots and along the main streets downtown, solid to the player (parked-cars.js)
   const parkedPart = live.keep('parkedCars', () => cityPart((g) => buildParkedCars(g, railways.nearTrack, [...parkingPart.made.stalls, ...pumpSpots(gasStations)], (x, z) => truckRigs.keepOut(x, z) || specials.keepOut(x, z), truckRigs.pickupSpots,
-    (x, z) => controllerManager.solidAt(x, groundHeight(x, z) + 1, z))), { inputs: [heights, parkingPart, rigsPart, specialsPart], from: ['js/parked-cars.js', 'js/curb-parking.js', 'js/railways.js', 'js/gas-stations.js', 'data/curb-cuts.bin.gz'] });
+    (x, z) => controllerManager.solidAt(x, groundHeight(x, z) + 1, z), traffic.made.booberStops || [])), { inputs: [heights, parkingPart, rigsPart, specialsPart, traffic], from: ['js/parked-cars.js', 'js/curb-parking.js', 'js/railways.js', 'js/gas-stations.js', 'data/curb-cuts.bin.gz'] });
   const parkedCars = parkedPart.made;
   // Kayaks pulled up on the river's banks at the parks, to get into there (kayak-launches.js)
   const launchesPart = live.keep('kayakLaunches', () => cityPart((g) => buildKayakLaunches(g), { cull: setupSceneCulling }), { inputs: [heights], from: ['js/kayak-launches.js'] });
