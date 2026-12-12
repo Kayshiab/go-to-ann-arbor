@@ -106,11 +106,19 @@ class CityAudioSources {
     this.controllers = controllerManager;
     this.players = Object.values(controllerManager.entities);
     this.cars = trafficSystem.cars;
-    this.boober = this.cars.find((car) => car.boober) || null;
-    this.booberSource = {
-      id: this.boober, x: BOOBER_MAP_START.x, y: groundHeight(BOOBER_MAP_START.x, BOOBER_MAP_START.z),
-      z: BOOBER_MAP_START.z, heading: 0, seed: 1947, gain: 1, range: 360
-    };
+    this.boobers = this.cars.filter((car) => car.boober)
+      .sort((a, b) => (a.booberIndex ?? 0) - (b.booberIndex ?? 0));
+    this.booberSources = new Map(this.boobers.map((boober) => [boober, {
+      id: boober,
+      booberIndex: boober.booberIndex ?? 0,
+      x: BOOBER_MAP_START.x,
+      y: groundHeight(BOOBER_MAP_START.x, BOOBER_MAP_START.z),
+      z: BOOBER_MAP_START.z,
+      heading: 0,
+      seed: 1947 + (boober.booberIndex ?? 0) * 313.7,
+      gain: 1,
+      range: 360
+    }]));
     // Lamp: the police helicopter over the player while they're wanted (police-heli.js)
     this.policeHeli = trafficSystem.policeHeli;
     this.buses = trafficSystem.buses;
@@ -123,7 +131,7 @@ class CityAudioSources {
     this.signals = new NearestSources(2);
     this.snapshot = {
       motors: this.motors.items, sirens: this.sirens.items,
-      people: this.people.items, signals: this.signals.items, boober: this.booberSource, traffic: 0, motion: 0
+      people: this.people.items, signals: this.signals.items, boobers: [], traffic: 0, motion: 0
     };
   }
 
@@ -280,13 +288,15 @@ class CityAudioSources {
       item.walk = walkSignal(elapsed, site.isAvenue);
       item.seed = seedAt(10000 + i);
     }
-    if (this.boober && this.booberSource) {
-      if (this.boober.edge && Number.isFinite(this.boober.x) && Number.isFinite(this.boober.z)) {
-        this.booberSource.x = this.boober.x;
-        this.booberSource.y = groundHeight(this.boober.x, this.boober.z);
-        this.booberSource.z = this.boober.z;
-        this.booberSource.heading = this.boober.yaw + (this.boober.yawOffset || 0);
-      }
+    this.snapshot.boobers.length = 0;
+    for (const boober of this.boobers) {
+      if (!boober.edge || !Number.isFinite(boober.x) || !Number.isFinite(boober.z)) continue;
+      const source = this.booberSources.get(boober);
+      source.x = boober.x;
+      source.y = groundHeight(boober.x, boober.z);
+      source.z = boober.z;
+      source.heading = boober.yaw + (boober.yawOffset || 0);
+      this.snapshot.boobers.push(source);
     }
     return this.snapshot;
   }

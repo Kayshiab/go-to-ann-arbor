@@ -6,7 +6,7 @@ const MAX_RADIUS = 44;
 
 // Each action button shows a picture only; its words stay as the button's spoken name.
 const TOUCH_ICONS = {
-  Jump: 'i-jump', Handbrake: 'i-handbrake', Ascend: 'i-ascend', Descend: 'i-descend',
+  Jump: 'i-jump', 'Skip to destination': 'i-jump', Handbrake: 'i-handbrake', Ascend: 'i-ascend', Descend: 'i-descend',
   'Get in': 'i-get-in', 'Get out': 'i-get-out', 'Jump out': 'i-jump-out',
 };
 
@@ -149,6 +149,14 @@ class TouchControls {
     if (!this.getInOut || !this.root) return;
     this.getInOut.setAttribute('aria-label', words);
     this.setIcon('getinout', TOUCH_ICONS[words] || 'i-get-in');
+  }
+
+  setUpWords(words) {
+    const label = words || 'Jump';
+    const button = this.root?.querySelector('[data-touch-action="up"]');
+    if (!button) return;
+    button.setAttribute('aria-label', label);
+    this.setIcon('up', TOUCH_ICONS[label] || 'i-jump');
   }
 
   setIcon(action, id) {

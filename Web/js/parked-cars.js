@@ -24,6 +24,7 @@ import { OTHER_TUMBLE_DV, createTumble, kickTumble, pushTumble, stepTumble, pose
 // where they stood.
 
 const STALL_W = 2.7, MODULE = 18;
+const BOOBER_STALL_CLEARANCE = 13.2; // reserve two adjacent 6.5 m curb stalls either way for the cart's swept pull-out path
 const NEAR = 55, FAR = Math.round(320 * (TIER.farCut || 1));
 const CELL = 250, STREAM_R = 550, LET_GO = 750;
 const LAWN_Y = LIFT.lawn + 0.004; // Lamp: the driveways' height (city-grid.js, LAWN_Y + 0.004)
@@ -144,7 +145,7 @@ function streetCars(out, nearCut = curbCutTest(), reservedStalls = []) {
   // about seven in ten of the stalls marked along the parking lanes (curb-parking.js), facing the way traffic goes;
   // on a residential street's unmarked curb about half, most driveways having room for the household's cars
   for (const st of curbStalls()) {
-    if (reservedStalls.some((r) => Math.hypot(st.x - r.x, st.z - r.z) < 1)) continue;
+    if (reservedStalls.some((r) => Math.hypot(st.x - r.x, st.z - r.z) < BOOBER_STALL_CLEARANCE)) continue;
     if (hash(st.x, st.z, 3) > (st.marked === false ? 0.5 : 0.72) || nearCut(st.x, st.z)) continue;
     const yaw = st.side > 0 ? Math.atan2(st.tx, st.tz) : Math.atan2(-st.tx, -st.tz);
     out.push({ x: st.x, z: st.z, yaw, y: 0, street: true });

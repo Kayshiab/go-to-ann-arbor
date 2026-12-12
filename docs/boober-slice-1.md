@@ -23,7 +23,7 @@ Included:
 
 Deferred to later slices:
 
-- The full fleet of three and distinct appearances/music for each.
+- The two-Boober fleet and distinct appearances/music for each; see [Slice 3](boober-slice-3.md).
 - Hailing, boarding, destination selection, passenger camera, and rides to a destination.
 - NPC passenger trips, fares, and split-screen support.
 

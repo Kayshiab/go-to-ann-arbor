@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // One open eight-seat cart, modelled around a ground-level origin with +z toward the bicycle.
-function createBooberCart() {
+function createBooberCart(booberIndex = 0) {
   const cart = new THREE.Group();
   cart.name = 'BooberPassengerCart';
 
@@ -72,13 +72,18 @@ function createBooberCart() {
   for (const side of [-1, 1]) wheel(side);
 
   // A small multicolour string around the top rail; the bulbs use unlit materials, not dynamic lights.
-  const colors = [0xff3a78, 0x35dfff, 0xffc43b, 0xa976ff];
+  const palettes = [
+    [0xff3a78, 0x35dfff, 0xffc43b, 0xa976ff],
+    [0x71f0a3, 0xff7448, 0x46a8ff, 0xffec69]
+  ];
+  const colors = palettes[Math.abs(booberIndex | 0) % palettes.length];
+  const colorOrder = (booberIndex | 0) % 2 ? [0, 2, 1, 3] : [0, 1, 2, 3];
   let bulbIx = 0;
   for (const side of [-1, 1]) {
-    for (let i = 0; i <= 6; i++) bulb(colors[bulbIx++ % colors.length], side * 0.72, 1.35, -0.9 + i * 0.3);
+    for (let i = 0; i <= 6; i++) bulb(colors[colorOrder[bulbIx++ % colors.length]], side * 0.72, 1.35, -0.9 + i * 0.3);
   }
   for (const z of [-0.98, 0.98]) {
-    for (let i = 1; i <= 4; i++) bulb(colors[bulbIx++ % colors.length], -0.6 + i * 0.24, 1.35, z);
+    for (let i = 1; i <= 4; i++) bulb(colors[colorOrder[bulbIx++ % colors.length]], -0.6 + i * 0.24, 1.35, z);
   }
 
   const addMerged = (parts, material, name) => {

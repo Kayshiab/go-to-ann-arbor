@@ -181,6 +181,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       baseSpeed: 0,
       trail: false, // on a park path (pedestrian-routes.js trailsNear)
       seat: null, // sitting there (seats.js), until sitUntil
+      booberSeat: null, // passenger on a moving Boober cart, with the pedestrian rig posed on its seat
       sitUntil: 0,
       posed: false,
       homeless: false, // sat at a seat with no walk near (seatTrack)
@@ -1519,6 +1520,69 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     const dx = p.x - focusX, dz = p.z - focusZ;
     pedCrowd.add(p.rig, Math.sqrt(dx * dx + dz * dz));
   }
+
+  function renderBooberPassenger(p) {
+    const seat = p.booberSeat;
+    const pose = seat?.pose;
+    if (!seat || !pose) return;
+    const side = seat.index < 4 ? -1 : 1;
+    const row = seat.index % 4;
+    const localX = side * 0.43, localZ = [-0.75, -0.25, 0.25, 0.75][row];
+    const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
+    const x = pose.cartX + c * localX + s * localZ;
+    const z = pose.cartZ - s * localX + c * localZ;
+    p.x = x; p.z = z;
+    const draw = !hasView || visible(x, z, 7);
+    if (!draw) return;
+    const face = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    sitRoot.position.set(x, pose.cartY + 0.29, z);
+    sitRoot.rotation.set(0, pose.yaw + face, 0);
+    p.rig.perch(sitRoot, SIT_POSE(0.44));
+    pedCrowd.add(p.rig, Math.hypot(x - focusX, z - focusZ));
+  }
+
+  function boardBooberPassenger(p, seat) {
+    if (!p?.placed || p.ragdoll || p.seat || p.booberSeat || !seat?.pose
+      || !Number.isInteger(seat.index) || seat.index < 0 || seat.index >= 8) return false;
+    if (p.conversation) endConversation(p.conversation);
+    if (p.dog) { dogs?.release(p.dog); p.dog = null; }
+    p.booberSeat = seat;
+    p.route = null;
+    p.nextRoute = null;
+    p.node = null;
+    p.conversation = null;
+    p.v = p.pause = 0;
+    p.rig.placed = false;
+    return true;
+  }
+
+  function releaseBooberPassenger(p, { x, z, yaw = 0 } = {}) {
+    if (!p?.booberSeat) return false;
+    p.booberSeat = null;
+    const home = Number.isFinite(x) && Number.isFinite(z) ? homeFor({ x, z, yaw }) : null;
+    if (!home) {
+      p.placed = false;
+      p.rig.placed = false;
+      return true;
+    }
+    Object.assign(p, home.track);
+    p.route = home.track;
+    p.nextRoute = null;
+    p.nextLeg = 0;
+    p.t = home.t;
+    p.dir = 1;
+    p.dodge = p.dodgeTarget = home.off;
+    p.shift = p.shiftTarget = p.keep = 0;
+    p.x = p.ax + p.ux * p.t + p.uz * home.off;
+    p.z = p.az + p.uz * p.t - p.ux * home.off;
+    p.v = 0;
+    p.pause = 0.6;
+    p.walkAt = -1;
+    p.restTime = clock;
+    p.rig.placed = false;
+    p.placed = true;
+    return true;
+  }
   let dogOwner = null;
   const dogGround = (x, z) => pedGround(dogOwner, x, z);
 
@@ -1653,8 +1717,9 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     for (let scanned = 0; scanned < NUM_PEDS && pedBudget > 0; scanned++) {
       const p = peds[pedCursor];
       pedCursor = (pedCursor + 1) % NUM_PEDS;
+      if (p.booberSeat) continue;
       // too many out for the place and hour: one out of sight goes home
-      if (p.placed && placedCount > wanted && (jump || !nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE))) {
+      if (p.placed && !p.booberSeat && placedCount > wanted && (jump || !nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE))) {
         if (p.conversation) endConversation(p.conversation);
         goHome(p);
         p.placed = false; placedCount--; pedBudget--;
@@ -1683,6 +1748,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
       if (!p.placed) continue;
+      if (p.booberSeat) continue;
       if (pedRange) strike(p, player);
       if (strikes2) strike(p, player2);
       if (!p.ragdoll && !p.seat) { react(p); avoidPlayer(p); }
@@ -1696,6 +1762,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
       if (!p.placed) continue;
+      if (p.booberSeat) { renderBooberPassenger(p); continue; }
       if (p.ragdoll) { renderRagdoll(p, dt); continue; }
       if (p.seat) {
         // up again when they've sat long enough, or when the chair's knocked over or put away
@@ -1735,7 +1802,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     let order = 0;
     for (const p of peds) {
       p.bumpOrder = order++;
-      if (!p.placed || p.seat || p.ragdoll) continue;
+      if (!p.placed || p.seat || p.booberSeat || p.ragdoll) continue;
       if (Math.abs(p.x - focusX) > BUMP_NEAR || Math.abs(p.z - focusZ) > BUMP_NEAR) continue;
       const k = bumpKey(p.x, p.z);
       let cell = bumpGrid.get(k);
@@ -1792,7 +1859,9 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
 
   function setRailCrossings(list) { rails = list || []; }
 
-  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setHitListener(fn) { onHit = fn; }, knockBy, onRiderHit: (x, z, speed) => onHit?.(x, z, speed) };
+  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings,
+    boardBooberPassenger, releaseBooberPassenger,
+    setHitListener(fn) { onHit = fn; }, knockBy, onRiderHit: (x, z, speed) => onHit?.(x, z, speed) };
 }
 
 export { createPedestrianSystem, setSitSpots };

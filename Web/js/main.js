@@ -19,12 +19,13 @@ import { buildOutskirts, paintTown } from './outskirts.js';
 import { buildLandmarks } from './landmarks.js';
 import { buildRailways } from './railways.js';
 import { pumpSpots, canopyFootprints, insideCanopy } from './gas-stations.js';
-import { buildParkedCars } from './parked-cars.js';
+import { buildParkedCars } from './parked-cars.js?boober-stall-clearance-v1';
 import { buildCityBlocks } from './buildings.js';
 import { setDistricts, setNeighborhoods } from './districts.js';
 import { setRoofShapes, setBuildingLooks } from './houses.js';
 import { buildStreetDetails } from './street-details.js';
-import { createTrafficSystem, createHighwayTraffic, freewayLanes, VEHICLE_RADIUS } from './traffic.js';
+import { createTrafficSystem, createHighwayTraffic, freewayLanes, VEHICLE_RADIUS } from './traffic.js?boober-slice3-npc-v9';
+import { booberBoardingDistance, nearestAvailableBoober } from './boober-fleet.js?boober-slice3-dispatch-v2';
 import { loadCityClosures } from './city-closures.js';
 import { buildRoadPaint } from './road-paint.js';
 import { buildTrafficControls } from './traffic-controls.js';
@@ -33,10 +34,10 @@ import { buildMidblockBeacons } from './midblock-crossings.js';
 import { buildShopSigns } from './shop-signs.js';
 import { setShopTypes } from './shop-types.js';
 import { createShopInteriors } from './shop-interiors.js';
-import { ThirdPersonControllerManager, TRAIN_STEP_DOWN } from './controllers.js';
+import { ThirdPersonControllerManager, TRAIN_STEP_DOWN } from './controllers.js?boober-slice2-cart-jump-v3';
 import { TUMBLE_DV as TUMBLE_DV_OF_CAR, OTHER_TUMBLE_DV, tumbleBody, tumbleHooks } from './car-tumble.js';
 import { createFlyingTrees, TREE_OFF_DV } from './holidays.js';
-import { TouchControls } from './touch-controls.js';
+import { TouchControls } from './touch-controls.js?boober-slice2-skip-v1';
 import { reportTriangles, showTriangles } from './triangle-report.js';
 import { reportMemory, memoryCheckpoint, MEASURE_MEMORY } from './memory-report.js';
 import { gpuOnly, releaseUploaded, useRenderer } from './gpu-only.js';
@@ -56,7 +57,7 @@ import { createSkidEffects } from './skid-effects.js';
 import { createWireSparks } from './wire-sparks.js';
 import { createWallDebris } from './wall-debris.js';
 import { createLooseCargo } from './car-cargo.js';
-import { CityMapSystem } from './city-map.js?boober-test-marker-v5';
+import { CityMapSystem } from './city-map.js?boober-slice3-fleet-markers-v4';
 import { setupSceneCulling, updateSceneCulling, cullAlso, showShadowStandIns } from './scene-culling.js';
 import { installNodeFrameIds } from './node-frame-ids.js';
 import { loadTerrain, setPools, setOnTerrain, groundHeight, waterLevel, riverDepth, streamGround, updateGroundStreaming, putStreamedGround, streamNear, groundStreamCenter } from './terrain.js';
@@ -72,7 +73,9 @@ import { buildHelipads } from './helipads.js';
 import { speedLimitAt } from './speed-limits.js';
 import { townTime, crowdShares, trafficShare } from './town-clock.js';
 import { createSeats } from './seats.js';
-import { CityAudioSystem } from './audio-system.js?boober-spatial-music-v5';
+import { BOOBER_HAIL_RANGE, createBooberRideState, hailBoober, cancelBooberHail, boardBoober, setBooberDestination, arriveBoober, finishBooberRide } from './boober-ride-state.js?boober-slice2-ride-v3';
+import { booberPlayerSnapshotPosition, resetBooberRideForRestore, performBooberSkip } from './boober-trip-lifecycle.js?boober-slice2-lifecycle-v2';
+import { CityAudioSystem } from './audio-system.js?boober-presentation-v1';
 import { fetchWeather, createPrecipitation } from './weather.js';
 import { setRoadWeather } from './road-feel.js';
 import { createFallingLeaves } from './falling-leaves.js';
@@ -1038,6 +1041,8 @@ async function initApp() {
   // the cruisers chasing the player see what the player's car does: the things in their way off the road, and the ground
   // (ramps, kerbs, the stadium's stands) to drive up and fly off (traffic.js pursuit)
   trafficSystem.setColliderQuery?.((x, z, r) => controllerManager.nearColliders(x, z, r));
+  trafficSystem.setCartCollisionQuery?.((x, y, z, yaw, halfW, halfL, height, details) =>
+    controllerManager.boxBlockedByCollider(x, y, z, yaw, halfW, halfL, height, details));
   trafficSystem.setGroundQuery?.((x, z, y) => controllerManager.getGroundHeight(x, z, 'car', y));
   // the Christmas trees a hard hit throws off cars' roofs (holidays.js)
   const flyingTrees = controllerManager.flyingTrees = createFlyingTrees(scene, groundHeight, (x, y, z) => controllerManager.solidAt(x, y, z));
@@ -1049,6 +1054,14 @@ async function initApp() {
   const looseCargo = createLooseCargo(scene, { onFloat: (x, z, yaw, hex) => !inPool(x, z) && kayakLaunches.adopt?.(x, z, yaw, hex) });
   parkedCars.onCargo = (kind, cargo, hex, mat, vx, vy, vz) => looseCargo.toss(kind, cargo, hex, mat, vx, vy, vz);
   parkedCars.near = (x, z, r) => controllerManager.nearColliders(x, z, r);
+  trafficSystem.setBooberCurbAvailability?.((x, z) => {
+    for (const col of controllerManager.nearColliders(x, z, 6)) {
+      const car = col?.parked, box = car?.collider?.obb;
+      if (!car || car.gone || !box || Math.abs((car.g + car.y) - groundHeight(x, z)) > 2.2) continue;
+      if (Math.hypot(box.cx - x, box.cz - z) < 4.8) return false;
+    }
+    return true;
+  });
   controllerManager.livery = liveryPart.made;
   controllerManager.riverPeople = riverPeoplePart.made;
   controllerManager.docks = docksPart.made;
@@ -1211,12 +1224,11 @@ async function initApp() {
 
   function savePlayerState() {
     try {
-      // one sitting down is kept where they stood to sit
-      const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode, entity.sitting || entity.swing ? {
-        ...(entity.sitting || entity.swing).from, heading: entity.heading
-      } : {
-        x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading
-      }]));
+      // A reload during a Boober pickup restores the player on foot at the safe curb beside the cart.
+      const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode,
+        mode === 'person' ? (booberPlayerSnapshotPosition(entity) || { x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading })
+          : entity.sitting || entity.swing ? { ...(entity.sitting || entity.swing).from, heading: entity.heading }
+            : { x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading }]));
       const leftEmpty = Object.keys(controllerManager.entities).filter((mode) => controllerManager.entities[mode].leftEmpty);
       save('player', { version: 2, activeMode: controllerManager.activeMode, entities, carLook: controllerManager.carLook, leftEmpty,
         boat: controllerManager.entities.kayak.boat, boatHex: controllerManager.entities.kayak.boatHex,
@@ -1327,7 +1339,13 @@ async function initApp() {
     audioSystem.cue('thud', _holeAt, Math.min(1, 0.2 + strength * 0.6));
   };
   // the police's lines (traffic.js): 'The police gave up', and the citation handed over at a stop, where the place label sits
-  trafficSystem.setNotice?.((text, secs, kind) => showNotice(text, secs, kind));
+  trafficSystem.setNotice?.((text, secs, kind) => {
+    if (kind === 'boober-fare') {
+      showNotice(`BOOBER FARE · ANN ARBOR\nDestination: ${text}\nFare: ${BOOBER_FLAVOR_FARE} (no in-game charge)\nThanks for riding. Press F to get out.`, secs || 8, 'citation');
+      return;
+    }
+    showNotice(text, secs, kind);
+  });
   // a big car jump's numbers as it lands, under the cinematic view (cameras.js updateJumpCam)
   // (and it goes on the player's driving record, as reckless driving: traffic.js offence)
   // the cruisers chasing the player, for the jump camera to keep one that follows them off a jump in the shot
@@ -1627,7 +1645,8 @@ async function initApp() {
   const orbit = { keys: ['Drag'], pad: [STICK.RIGHT], does: 'Orbit' };
   const controlHints = {
     person: [{ keys: ['KeyW', 'KeyS'], does: 'Walk' }, { keys: ['KeyA', 'KeyD'], does: 'Turn' },
-      { pad: [STICK.LEFT], does: 'Walk' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }],
+      { pad: [STICK.LEFT], does: 'Walk' }, { keys: ['Space', 'KeyE'], pad: [BUTTON.A], does: 'Jump', booberSkip: true }, orbit,
+      { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }],
     car: [{ keys: ['KeyW', 'KeyS'], pad: [TRIGGER.RT, TRIGGER.LT], does: 'Drive' },
       { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Steer' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Handbrake' },
       { keys: ['KeyG'], pad: [BUTTON.UP], does: 'Launch boat', boat: true },
@@ -1671,6 +1690,12 @@ async function initApp() {
   let jumpOut = false;
   // On foot, what F would do now (what's in reach, looked for each quarter second below): '' with nothing near hides it
   let getInWords = '';
+  let booberRideState = createBooberRideState();
+  let booberBookedVehicle = null;
+  let booberReboardUntil = 0;
+  const BOOBER_FLAVOR_FARE = '$5.00';
+  let booberUpWasDown = false;
+  let booberSkipWords = '';
   // what G does to what's towed ('' nothing), and whether the motorboat is over an empty trailer (watchBoat)
   let towWords = '', boatLoad = false;
   // the tee a round starts from with F, or -1: not while a car, bike or boat is in reach to get into (a car left by the
@@ -1688,15 +1713,175 @@ async function initApp() {
     const c = controllerManager.enterOrExit(parkedCars, trafficSystem, true);
     return c && !c.sit ? -1 : spot;
   }
+  function booberInReach(p) {
+    return nearestAvailableBoober(trafficSystem.cars, p, BOOBER_HAIL_RANGE);
+  }
+  function expireBooberReboarding() {
+    if (!booberReboardUntil || performance.now() < booberReboardUntil) return;
+    if (booberRideState.phase === 'hailed' && booberRideState.playerId === controllerManager.entities.person) {
+      if (booberBookedVehicle) trafficSystem.releaseBooberPickup(booberBookedVehicle);
+      booberBookedVehicle = null;
+      booberRideState = createBooberRideState();
+    }
+    booberReboardUntil = 0;
+  }
+  function canHailBoober(p) {
+    return controllerManager.activeMode === 'person' && !p.fallen && !p.chute && !p.sitting && !p.swing
+      && !p.onBus && !p.riding && !p.booberRide && !golf.active && !fishing.active;
+  }
+  function boardBooberNow(p, boober) {
+    if (booberBookedVehicle && booberBookedVehicle !== boober) {
+      showNotice('Your Boober request is already assigned');
+      return false;
+    }
+    if (!trafficSystem.booberPickupReady(boober)) {
+      showNotice('The Boober is still pulling over');
+      return false;
+    }
+    // Recover if a refresh or input race left the ride state available even though this player has the live stop.
+    if (booberRideState.phase === 'available') {
+      const hailed = hailBoober(booberRideState, {
+        inRange: true,
+        playerAvailable: canHailBoober(p),
+        booberAvailable: !boober.riderOff && !boober.held,
+        playerId: p,
+        now: performance.now()
+      });
+      if (!hailed.accepted) {
+        showNotice('The Boober request is no longer active');
+        return false;
+      }
+      booberRideState = hailed.state;
+      booberBookedVehicle = boober;
+    }
+    if (booberRideState.phase !== 'hailed' || booberRideState.playerId !== p) {
+      showNotice('This Boober was hailed by someone else');
+      return false;
+    }
+    if (!booberBookedVehicle) booberBookedVehicle = boober;
+    if (booberBookedVehicle !== boober) return false;
+    const pickup = trafficSystem.requestBooberPickup(boober);
+    if (!pickup.accepted) { showNotice('The Boober cannot stop safely right now'); return false; }
+    const exit = trafficSystem.booberExitPosition(boober);
+    if (!exit) { showNotice('The Boober is not ready for boarding'); return false; }
+    const result = boardBoober(booberRideState, p, performance.now());
+    if (!result.boarded) {
+      log(`[boober] boarding state rejected: ${booberRideState.phase}`);
+      showNotice('The Boober request is no longer active');
+      return false;
+    }
+    if (!controllerManager.boardBoober(boober, exit)) {
+      log('[boober] controller refused the seated cart pose');
+      showNotice('The Boober is not ready for boarding');
+      return false;
+    }
+    booberRideState = result.state;
+    booberReboardUntil = 0;
+    mapSystem.setBooberDestinationMode(true);
+    mapSystem.toggleFullMap(true);
+    showNotice('Choose a destination inside Downtown');
+    log('[boober] player boarded the passenger cart');
+    savePlayerState();
+    return true;
+  }
+  function attemptBooberBoard(p, boober) {
+    try {
+      return boardBooberNow(p, boober);
+    } catch (error) {
+      console.error('[boober] boarding failed', error);
+      log(`[boober] boarding threw: ${error?.message || error}`);
+      const detail = String(error?.message || error || 'unknown error').replace(/\s+/g, ' ').slice(0, 120);
+      showNotice(`Boarding failed: ${detail}`);
+      return false;
+    }
+  }
+  function exitBooberNow(p = controllerManager.entities.person) {
+    const cm = controllerManager, boober = p.booberRide;
+    if (!boober) return false;
+    const moving = !trafficSystem.booberPickupReady(boober);
+    if (moving) {
+      if (!cm.jumpOutBoober()) return false;
+    } else {
+      const exit = trafficSystem.booberExitPosition(boober);
+      if (!exit || !cm.leaveBoober(exit)) return false;
+    }
+    mapSystem.setBooberDestinationMode(false);
+    if (mapSystem.isFullMapOpen) mapSystem.toggleFullMap(false);
+    const holdMs = moving ? 0 : 8000;
+    trafficSystem.releaseBooberPickup(boober, holdMs);
+    const finished = finishBooberRide(booberRideState, p);
+    booberRideState = finished.finished ? finished.state : createBooberRideState();
+    booberReboardUntil = 0;
+    let reboardReserved = false;
+    if (holdMs > 0) {
+      const reboard = hailBoober(booberRideState, {
+        inRange: true,
+        playerAvailable: true,
+        booberAvailable: !boober.riderOff && !boober.held,
+        playerId: p,
+        now: performance.now()
+      });
+      if (reboard.accepted) {
+        booberRideState = reboard.state;
+        booberReboardUntil = performance.now() + holdMs;
+        reboardReserved = true;
+      }
+    }
+    if (!reboardReserved) booberBookedVehicle = null;
+    showNotice(moving ? 'You jumped out of the moving Boober' : 'You got out of the Boober');
+    log(moving ? '[boober] player jumped from the moving cart' : '[boober] player left the cart at a curb stop');
+    savePlayerState();
+    return true;
+  }
+  function skipBooberRide(p = controllerManager.entities.person) {
+    if (!p?.booberRide) return false;
+    const trip = trafficSystem.booberTripStatus(p.booberRide);
+    const result = performBooberSkip({
+      rideState: booberRideState,
+      playerId: p,
+      tripPhase: trip?.phase,
+      now: performance.now(),
+      skip: () => trafficSystem.skipBooberToDestination(p.booberRide)
+    });
+    if (!result.accepted) {
+      if (trip?.phase === 'en-route') showNotice(result.reason || 'The Boober cannot skip to that destination yet');
+      return false;
+    }
+    booberRideState = result.state;
+    savePlayerState();
+    return true;
+  }
   function getInNow() {
     const cm = controllerManager, p = cm.entities.person;
+    expireBooberReboarding();
     if (cm.activeMode !== 'person' || p.fallen || p.chute) return '';
+    if (p.booberRide) {
+      const trip = trafficSystem.booberTripStatus(p.booberRide);
+      if (trip?.phase === 'arrived' && booberRideState.phase === 'en-route') {
+        booberRideState = arriveBoober(booberRideState, p, performance.now()).state;
+      }
+      return trafficSystem.booberPickupReady(p.booberRide) ? 'Get out of Boober' : 'Jump out of Boober';
+    }
     if (p.onBus) return 'Get off';
     if (golf.active) return 'Stop golfing';
     if (fishing.active) return 'Stop fishing';
     if (p.swing) return 'Jump off';
+    if (booberRideState.phase === 'hailed' && booberRideState.playerId === p) {
+      const boober = trafficSystem.booberVehicle(booberBookedVehicle);
+      if (!boober) return 'Cancel Boober request';
+      if (trafficSystem.booberPickupReady(boober)) return 'Board the Boober';
+      return 'Boober is pulling over';
+    }
     if (!p.sitting && teeToPlay(p) >= 0) return 'Play golf';
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
+    if (!p.sitting) {
+      const boober = booberInReach(p);
+      if (boober && booberRideState.phase === 'available') {
+        if (boober.riderOff || boober.held) return 'Boober unavailable';
+        return trafficSystem.booberPickupReady(boober) && booberBoardingDistance(boober, p) <= BOOBER_HAIL_RANGE
+          ? 'Board the Boober' : 'Hail the Boober';
+      }
+    }
     if (trafficSystem.driveBus(p.position.x, p.position.z, 2.5, true)) return 'Drive the bus';
     if (trafficSystem.boardBus(p.position.x, p.position.z, 5, true)) return 'Board the bus';
     const c = cm.enterOrExit(parkedCars, trafficSystem, true);
@@ -1766,6 +1951,11 @@ async function initApp() {
   // Keys in the city's own keycaps; a controller's buttons as the runtime draws them for that controller.
   function renderControlHints(mode, on = input()) {
     if (!elControlsHint) return;
+    const passenger = controllerManager.entities.person.booberRide;
+    const passengerTrip = passenger ? trafficSystem.booberTripStatus(passenger) : null;
+    const skippingBoober = !!passenger && passengerTrip?.phase === 'en-route';
+    const booberPrompt = on.kind !== 'touch' && ['Hail the Boober', 'Cancel Boober request', 'Boober unavailable', 'Board the Boober', 'Get out of Boober', 'Jump out of Boober'].includes(getInWords);
+    elControlsHint.classList.toggle('boober-action', booberPrompt || (on.kind !== 'touch' && skippingBoober));
     if (mode === 'helicopter' && controllerManager.entities.helicopter.craft === 'plane') mode = 'plane';
     if (mode === 'kayak' && controllerManager.entities.kayak.boat === 'motorboat') mode = 'motorboat';
     if (mode === 'car' && controllerManager.entities.car.train) mode = 'train';
@@ -1773,9 +1963,14 @@ async function initApp() {
     if (mode === 'person' && fishing.active) mode = 'fishing';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     const pad = on.kind === 'controller';
-    const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys) && !(hint.getIn && !getInWords) && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords)).map((hint) => {
+    const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys)
+      && !(hint.booberSkip && passenger && !skippingBoober)
+      && !(hint.getIn && (!getInWords || ['Boober is pulling over', 'Approach the Boober'].includes(getInWords)))
+      && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords)).map((hint) => {
       const item = document.createElement('span');
       item.className = 'hint';
+      if (hint.getIn) item.classList.add('hint-get-in');
+      if (hint.booberSkip && skippingBoober) item.classList.add('hint-boober-skip');
       for (const what of pad ? hint.pad : hint.keys) {
         if (pad) {
           const badge = glyph(what, on);
@@ -1788,7 +1983,7 @@ async function initApp() {
       }
       const words = document.createElement('span');
       words.className = 'hint-label';
-      words.textContent = hint.getIn ? getInWords : hint.getOut && jumpOut ? 'Jump out' : hint.boat ? towWords : hint.getOut && boatLoad ? 'Load the boat'
+      words.textContent = hint.getIn ? getInWords : hint.booberSkip && skippingBoober ? 'Skip to destination' : hint.getOut && jumpOut ? 'Jump out' : hint.boat ? towWords : hint.getOut && boatLoad ? 'Load the boat'
         : hint.siren && controllerManager.entities.car.sirenKind === 'beacon' ? 'Strobes' : hint.does;
       item.appendChild(words);
       return item;
@@ -1800,6 +1995,7 @@ async function initApp() {
   function fitHints() {
     if (!elControlsHint) return;
     elControlsHint.classList.remove('hints-off');
+    if (elControlsHint.classList.contains('boober-action')) return;
     const r = elControlsHint.getBoundingClientRect();
     if (!r.width) return;
     const hits = (sel) => {
@@ -1844,7 +2040,15 @@ async function initApp() {
   // the page's half of a change of mode (buttons, hints, touch and pad controls), also for the changes the controller
   // makes on its own: thrown off a bike, knocked off by a car (controllers.js setMode)
   let selectingMode = false;
-  controllerManager.onModeChange = (mode) => { if (!selectingMode) showMode(mode); };
+  controllerManager.onModeChange = (mode) => {
+    if (mode !== 'person' && booberRideState.phase === 'hailed') {
+      if (booberBookedVehicle) trafficSystem.releaseBooberPickup(booberBookedVehicle);
+      booberBookedVehicle = null;
+      booberRideState = createBooberRideState();
+      booberReboardUntil = 0;
+    }
+    if (!selectingMode) showMode(mode);
+  };
   function showMode(mode) {
     touchControls.setMode(controllerManager.activeMode);
     gamepadControls.reset();
@@ -1868,6 +2072,10 @@ async function initApp() {
   function travelBy(mode) {
     const cm = controllerManager;
     if (mode === 'car' && GROUND_KINDS.has(cm.entities.car.machine) && !airportPart.made.groundHeld) retakeGround();
+    if (mode === 'person' && cm.activeMode === 'person' && cm.entities.person.booberRide) {
+      exitBooberNow(cm.entities.person);
+      return;
+    }
     if (mode === cm.activeMode || !cm.entities[mode]) { selectMode(mode); return; }
     // out of a car on the move or the helicopter in the air: on foot as F does it (thrown out, or a jump); into
     // something else, what was left goes on without them rather than stopping dead where it was
@@ -2152,19 +2360,89 @@ async function initApp() {
 
   function getInOrOut() {
     if (mapSystem.isFullMapOpen) return;
+    expireBooberReboarding();
     const cm = controllerManager;
     const was = cm.activeMode;
     cm.traffic = trafficSystem;
     // a bus: on at a stop, where its driver waits for the player, and off at the next one
     const p = cm.entities.person;
+    // Honor the action currently printed in the F hint before other nearby activities can claim the same key.
+    if (was === 'person' && !p.booberRide && getInWords === 'Board the Boober') {
+      const boober = booberBookedVehicle
+        ? trafficSystem.booberVehicle(booberBookedVehicle)
+        : booberInReach(p);
+      if (boober) {
+        log('[boober] F selected the visible board prompt');
+        attemptBooberBoard(p, boober);
+        return;
+      }
+    }
     // golf: from a tee, a round; while playing, stopped
     if (was === 'person' && golf.active) { golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
+    if (was === 'person' && p.booberRide) {
+      exitBooberNow(p);
+      return;
+    }
+    if (was === 'person' && booberRideState.phase === 'hailed' && booberRideState.playerId === p) {
+      const boober = trafficSystem.booberVehicle(booberBookedVehicle);
+      if (!boober) {
+        const cancelled = cancelBooberHail(booberRideState, p);
+        booberRideState = cancelled.state;
+        booberReboardUntil = 0;
+        if (booberBookedVehicle) trafficSystem.releaseBooberPickup(booberBookedVehicle);
+        booberBookedVehicle = null;
+        showNotice('Boober request cancelled');
+        log('[boober] player cancelled the hail');
+        return;
+      }
+      if (!trafficSystem.booberPickupReady(boober)) {
+        showNotice('The Boober is still pulling over');
+        return;
+      }
+      attemptBooberBoard(p, boober);
+      return;
+    }
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
       const tee = teeToPlay(p);
       if (tee >= 0) { golf.start(tee); return; }
       const spot = spotToFish(p);
       if (spot >= 0) { fishing.start(spot); return; }
+    }
+    if (was === 'person' && canHailBoober(p)) {
+      const boober = booberInReach(p);
+      if (boober) {
+        const pickup = trafficSystem.requestBooberPickup(boober);
+        if (!pickup.accepted) {
+          showNotice('The Boober cannot stop safely right now');
+          return;
+        }
+        const result = hailBoober(booberRideState, {
+          inRange: true,
+          playerAvailable: canHailBoober(p),
+          booberAvailable: !!boober.edge && !boober.riderOff && !boober.held,
+          playerId: p,
+          now: performance.now()
+        });
+        if (result.accepted) {
+          booberRideState = result.state;
+          booberBookedVehicle = boober;
+          booberReboardUntil = 0;
+          if (trafficSystem.booberPickupReady(boober)
+            && booberBoardingDistance(boober, p) <= BOOBER_HAIL_RANGE) {
+            attemptBooberBoard(p, boober);
+            return;
+          }
+          showNotice('Boober hailed');
+          log('[boober] player hailed the Boober');
+        } else {
+          trafficSystem.releaseBooberPickup(boober);
+          booberBookedVehicle = null;
+          booberReboardUntil = 0;
+          showNotice(result.reason === 'already-booked' ? 'The Boober is already hailed' : 'The Boober is unavailable');
+        }
+        return;
+      }
     }
     // on a bench, a chair or the bleachers: up again; on a swing, a jump off it
     if (was === 'person' && p.sitting) { cm.standUp(); return; }
@@ -2485,12 +2763,14 @@ async function initApp() {
   // player's, and the cars the player left or a crash set rolling (parked-cars.js loose). Each with its position,
   // heading and half sizes; traffic.js passes over the one the first player is in and those off the ground or far off.
   const stillList = [], looseList = [];
+  const parkedStillBodies = new WeakMap(), parkedSeen = new Set();
   const bicycleBody = { position: null, heading: 0, boxW: 0.35, boxL: 0.95 };
   const heliBody = { position: null, heading: 0, boxW: 1.3, boxL: 4.2 };
   const bicycle2 = { ...bicycleBody }, heli2 = { ...heliBody };
   const bodyOf = (e, box) => { box.position = e.position; box.heading = e.heading; return box; };
   function stillBodies() {
     stillList.length = 0;
+    parkedSeen.clear();
     const add = (cm, bike, heli) => {
       const active = cm.getActiveEntity();
       for (const [mode, e] of Object.entries(cm.entities)) {
@@ -2514,6 +2794,24 @@ async function initApp() {
       const o = c.collider.obb;
       stillList.push({ position: { x: o.cx, y: c.g + c.y, z: o.cz }, heading: c.yaw, boxW: c.halfW, boxL: c.halfL });
     }
+    const addNearbyParked = (at) => {
+      if (!at || !parkedCars.near) return;
+      for (const col of parkedCars.near(at.x, at.z, 160)) {
+        const car = col?.parked, o = car?.collider?.obb;
+        if (!car || car.gone || !o || parkedSeen.has(car)) continue;
+        parkedSeen.add(car);
+        let body = parkedStillBodies.get(car);
+        if (!body) {
+          body = { position: { x: 0, y: 0, z: 0 }, heading: 0, boxW: 0.95, boxL: 2.2 };
+          parkedStillBodies.set(car, body);
+        }
+        body.position.x = o.cx; body.position.y = car.g + car.y; body.position.z = o.cz;
+        body.heading = car.yaw; body.boxW = o.hx; body.boxL = o.hz;
+        stillList.push(body);
+      }
+    };
+    addNearbyParked(controllerManager.getActiveEntity()?.position);
+    if (split.drawn) addNearbyParked(split.second.cm.getActiveEntity()?.position);
     return stillList;
   }
 
@@ -2931,10 +3229,22 @@ async function initApp() {
       gamepadControls.setEnabled(!open);
       const mapHint = document.getElementById('fullmap-hover-info');
       if (open && touchControls.available && mapHint) {
-        mapHint.textContent = 'Tap to teleport · Drag to pan · Use + / − to zoom';
+        mapHint.textContent = mapSystem.booberDestinationMode
+          ? 'Tap a Downtown point to choose the Boober destination · Drag to pan · Use + / − to zoom'
+          : 'Tap to teleport · Drag to pan · Use + / − to zoom';
       }
     },
-    onTeleport: (x, z) => toFishingSpot(x, z) || teleportTo(x, z)
+    onTeleport: (x, z) => toFishingSpot(x, z) || teleportTo(x, z),
+    onBooberDestination: (destination) => {
+      const p = controllerManager.entities.person;
+      if (!p.booberRide) return { accepted: false, reason: 'Board the Boober before choosing a destination.' };
+      const result = trafficSystem.setBooberDestination(p.booberRide, destination);
+      if (!result.accepted) return result;
+      const update = setBooberDestination(booberRideState, p, destination, performance.now());
+      if (update.accepted) booberRideState = update.state;
+      showNotice(`The Boober is heading to ${destination.name}`);
+      return result;
+    }
   });
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
@@ -3506,6 +3816,14 @@ async function initApp() {
     if (!mapSystem.isFullMapOpen) championPad(f.pads[0]);
     gamepadControls.supply(f.pads[0]);
     gamepadControls.update(dt);
+    {
+      const cm = controllerManager;
+      const up = !!cm.keys.up;
+      if (up && !booberUpWasDown && !mapSystem.isFullMapOpen && cm.activeMode === 'person' && cm.entities.person.booberRide) {
+        skipBooberRide(cm.entities.person);
+      }
+      booberUpWasDown = up;
+    }
     golf.update(dt);
     fishing.update(dt);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
@@ -3941,12 +4259,20 @@ async function initApp() {
       }
       const jumping = !!controllerManager.exitJump();
       const getIn = getInNow();
+      const passenger = controllerManager.entities.person.booberRide;
+      const trip = passenger ? trafficSystem.booberTripStatus(passenger) : null;
+      const skipWords = passenger && trip?.phase === 'en-route' ? 'Skip to destination' : '';
       watchBoat();
       if (jumping !== jumpOut || getIn !== getInWords) {
         jumpOut = jumping;
         getInWords = getIn;
         renderControlHints(mode);
         touchControls.setGetOutWords(mode === 'person' ? getIn || 'Get in' : jumping ? 'Jump out' : 'Get out');
+      }
+      if (skipWords !== booberSkipWords) {
+        booberSkipWords = skipWords;
+        touchControls.setUpWords(skipWords || 'Jump');
+        renderControlHints(mode);
       }
       buildDial(mode, activeEnt.drive);
       if (elAltitude) elAltitude.textContent = altFt.toLocaleString('en-US');
@@ -3968,9 +4294,10 @@ async function initApp() {
   // starts from it once it has built the city, before its first frame; a field an older snapshot lacks keeps its
   // start value.
   function snapshot() {
-    const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode, {
-      x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, speed: entity.speed || 0
-    }]));
+    const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode,
+      mode === 'person' ? (booberPlayerSnapshotPosition(entity, { includeSpeed: true })
+        || { x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, speed: entity.speed || 0 })
+        : { x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, speed: entity.speed || 0 }]));
     return { version: 2, activeMode: controllerManager.activeMode, entities, camera: cameraSystem.activePresetId,
              zoom: cameraSystem.zoomMultiplier, time: lightingSystem.activePresetId,
              map: mapSystem.isFullMapOpen, hudHidden: document.body.classList.contains('hud-minimized'),
@@ -4017,6 +4344,15 @@ async function initApp() {
   };
   game({ renderer, init() {
     framesRun = 0;
+    const passenger = controllerManager.entities.person;
+    const resetRide = resetBooberRideForRestore({
+      passenger,
+      leaveBoober: (exit) => controllerManager.leaveBoober(exit),
+      releasePickup: () => booberBookedVehicle && trafficSystem.releaseBooberPickup(booberBookedVehicle)
+    });
+    booberRideState = resetRide.state;
+    booberBookedVehicle = null;
+    booberReboardUntil = 0;
     // the Xbox: Lamp's stage at 1920x1080 (scale 1); elsewhere the window's shape at the tier's pixels
     stopFilling?.();
     stopFilling = fillWindow(renderer, (w, h) => { stage = { w, h }; fitCameras(); });

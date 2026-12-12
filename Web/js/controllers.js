@@ -43,6 +43,7 @@ import { SPECIALS, SPECIAL_HANDLING, SPECIAL_REVERSE, createSpecialEntity, stepS
 import { bryantParkLawn } from './landmarks.js';
 import { b2bTop } from './b2b-trail.js';
 import { islandTop, islandAt } from './roundabouts.js';
+import { booberJumpEjection } from './boober-jump-ejection.js';
 import { groundHeight, groundTilt, nearestWater, riverDepth, riverFlow, stadiumGround, waterLevel, footbridgeTop, riverbedHeight, deckTop } from './terrain.js';
 import { WATER_RIPPLES, waterDisturb } from './tsl-materials.js';
 import { cascadeCurrent, cascadeDepth, cascadeWaveLift, inCascades, onWeirRocks, pondDraw } from './cascades.js';
@@ -716,9 +717,86 @@ class ThirdPersonControllerManager {
     for (const action of Object.keys(this.keys)) this.keys[action] = false;
   }
 
+  boardBoober(boober, exitPosition) {
+    const p = this.entities.person;
+    const seat = boober?.booberSeatPose;
+    if (this.activeMode !== 'person' || !boober?.boober || !seat || !exitPosition || p.booberRide
+      || ![seat.x, seat.y, seat.z, seat.heading, exitPosition.x, exitPosition.y, exitPosition.z, exitPosition.heading].every(Number.isFinite)) return false;
+    p.booberRide = boober;
+    p.booberRideExit = { ...exitPosition };
+    p.position.set(seat.x, seat.y, seat.z);
+    p.prevX = seat.x; p.prevZ = seat.z; p.heading = seat.heading;
+    p.speed = p.verticalVel = 0;
+    p.jumping = false; p.jumpPrep = 0; p.grounded = true;
+    p.shadow.visible = false;
+    return true;
+  }
+
+  leaveBoober(exitPosition) {
+    const p = this.entities.person;
+    if (!p.booberRide || !exitPosition || !Number.isFinite(exitPosition.x) || !Number.isFinite(exitPosition.z)) return false;
+    p.booberRide = null;
+    p.booberRideExit = null;
+    p.position.set(exitPosition.x, this.getGroundHeight(exitPosition.x, exitPosition.z, 'person'), exitPosition.z);
+    p.prevX = p.position.x; p.prevZ = p.position.z;
+    p.heading = exitPosition.heading ?? p.heading;
+    p.speed = p.verticalVel = 0;
+    p.jumping = false; p.jumpPrep = 0; p.grounded = true;
+    p.shadow.visible = true;
+    p.rig.reset(p.position.x, p.position.z, p.heading, personGround, this);
+    p.mesh.position.copy(p.position);
+    p.mesh.rotation.y = p.heading;
+    return true;
+  }
+
+  jumpOutBoober() {
+    const p = this.entities.person;
+    const boober = p.booberRide;
+    const exit = booberJumpEjection(boober);
+    if (this.activeMode !== 'person' || !boober?.boober || !exit) return false;
+    const { x, z } = exit;
+    const ground = this.getGroundHeight(x, z, 'person');
+    p.booberRide = null;
+    p.booberRideExit = null;
+    p.riding = null;
+    p.position.set(x, ground, z);
+    p.prevX = x; p.prevZ = z; p.heading = exit.heading;
+    p.speed = p.verticalVel = 0;
+    p.jumping = false; p.jumpPrep = 0; p.grounded = true;
+    p._charHidden = false;
+    p.shadow.visible = true;
+    if (p.mesh) p.mesh.visible = true;
+    p.rig.reset(x, z, p.heading, personGround, this);
+    p.mesh.position.copy(p.position);
+    p.mesh.rotation.y = p.heading;
+    this.knockDown(exit.vx, exit.vy, exit.vz, (hash01(exit.speed) - 0.5) * 4, exit.tip);
+    return true;
+  }
+
+  // Traffic asks whether an oriented cart-sized box overlaps a static world collider.
+  boxBlockedByCollider(x, y, z, heading, halfW, halfL, height = 1.6, details = false) {
+    const sin = Math.sin(heading), cos = Math.cos(heading);
+    const body = this._trafficBoxBody || (this._trafficBoxBody = {});
+    Object.assign(body, {
+      car: true, sin, cos, hx: halfW, hz: halfL,
+      extX: Math.abs(cos) * halfW + Math.abs(sin) * halfL,
+      extZ: Math.abs(sin) * halfW + Math.abs(cos) * halfL,
+      bottom: 0, top: height
+    });
+    const contacts = details ? [] : null;
+    for (const c of this.nearColliders(x, z, halfW + halfL)) {
+      const contact = details ? {} : null;
+      if (!buildingContact(c, x, y, z, body, contact)) continue;
+      if (!details) return true;
+      contacts.push({ collider: c, nx: contact.nx, nz: contact.nz, depth: contact.depth });
+    }
+    return details ? contacts : false;
+  }
+
   setMode(mode) {
     if (!this.entities[mode]) return;
     const person = this.entities.person;
+    if (person.booberRide && mode !== 'person') return;
     if (person.onBus && mode !== 'person') this.getOffBus(this.traffic?.leaveBus());
     // On foot from inside something: out beside it
     const ridden = mode === 'person' && person.riding ? this.entities[person.riding] : null;
@@ -3212,6 +3290,18 @@ class ThirdPersonControllerManager {
         h.updateMatrixWorld(true);
         placeEarbuds(p.earbuds, p.rig, this.earbuds && !h.isMesh); // not under a helmet
         if (p.cap) { p.cap.removeFromParent(); p.cap = null; }
+      } else if (p.booberRide && (this.activeMode === 'person' || dx * dx + dz * dz <= maxDistSq)) {
+        p._charHidden = false;
+        if (p.mesh) p.mesh.visible = true;
+        const root = this._booberSeatRoot || (this._booberSeatRoot = new THREE.Object3D());
+        root.position.copy(p.position);
+        root.rotation.set(0, p.heading, 0);
+        p.rig.perch(root, this._booberSeatPose || (this._booberSeatPose = this._sitPose({ hipY: 0.4 })));
+        p.crowd.begin();
+        p.crowd.add(p.rig, 0);
+        p.crowd.end();
+        placeEarbuds(p.earbuds, p.rig, false);
+        if (p.cap) { p.cap.removeFromParent(); p.cap = null; }
       } else if (!p.riding && !p.onBus && (this.activeMode === 'person' || dx * dx + dz * dz <= maxDistSq)) {
         p._charHidden = false;
         if (p.mesh) p.mesh.visible = true;
@@ -3347,7 +3437,7 @@ class ThirdPersonControllerManager {
     if (this.activeMode === 'person') {
       this.updatePerson(dt, elapsed);
       const p = this.entities.person;
-      if (!p.riding && !p.sitting && !p.swing && !p.golf && !p.fishing && !p.onBus) this.trainStrike(p, 0.4);
+      if (!p.riding && !p.booberRide && !p.sitting && !p.swing && !p.golf && !p.fishing && !p.onBus) this.trainStrike(p, 0.4);
     } else if (this.entities.person.riding) {
       // In something: carried along with it, out of sight
       const p = this.entities.person;
@@ -3964,6 +4054,19 @@ class ThirdPersonControllerManager {
   updatePerson(dt) {
     if (dt <= 0) return;
     const p = this.entities.person;
+    if (p.booberRide) {
+      const seat = p.booberRide.booberSeatPose;
+      if (seat) {
+        p.prevX = p.position.x; p.prevZ = p.position.z;
+        p.position.set(seat.x, seat.y, seat.z);
+        p.heading = seat.heading;
+        p.mesh.position.copy(p.position);
+        p.mesh.rotation.y = p.heading;
+      }
+      p.speed = p.verticalVel = 0;
+      p.grounded = true;
+      return;
+    }
     // lined up over a golf ball (golf-play.js places and poses them)
     if (p.golf || p.fishing) { p.speed = p.verticalVel = 0; p.grounded = true; return; }
     if (p.sitting) {
