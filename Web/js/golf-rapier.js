@@ -1,11 +1,10 @@
-import { airAccel, BALL_R, rollResistance, SHOT_STEP, SPIN_DECAY, SURFACE } from './golf-physics.js';
+import { airAccel, BALL_R, greenApproachRun, slope, rollResistance, SHOT_STEP, SPIN_DECAY, SURFACE } from './golf-physics.js';
 
 export const CUP_RADIUS = 0.10795 / 2;
 export const CUP_SIDES = 64;
 const CUP_DEPTH = 0.102;
 const MASS = 0.04593;
-const GREEN_IMPACT_BRAKING = 0.72;
-const FIRST_GREEN_BOUNCE = 0.12;
+const FIRST_GREEN_BOUNCE = 0.08;
 const CUP_CONTACT_CLEARANCE = 0.25;
 const GRID = 0.5, CELLS = 48, RECENTER = 8;
 const FRICTION = { green: 0.28, fairway: 0.38, tee: 0.42, rough: 0.75, bunker: 1.15 };
@@ -155,9 +154,15 @@ export function stepRapierBall(shot, dt, { turf, greenAt, surfaceAt, inWater },
       vx *= keep;
       vz *= keep;
       body.setAngvel({ x: omega.x * keep, y: omega.y, z: omega.z * keep }, false);
+      if (green && sp) {
+        const [gx, gz] = slope(turf, b.x, b.z);
+        const downhill = Math.max(0, -(gx * vx + gz * vz) / sp);
+        vx -= 2 * downhill * vx / sp * SHOT_STEP;
+        vz -= 2 * downhill * vz / sp * SHOT_STEP;
+      }
       shot.rolled += sp * SHOT_STEP;
     } else {
-      const a = airAccel(vx, vy, vz, b.spin || 0, wind.x, wind.z);
+      const a = airAccel(vx, vy, vz, b.spin || 0, wind.x, wind.z, shot.landed ? 0 : b.curve);
       vx += a.x * SHOT_STEP;
       vy += (a.y + 9.8) * SHOT_STEP;
       vz += a.z * SHOT_STEP;
@@ -202,10 +207,14 @@ export function stepRapierBall(shot, dt, { turf, greenAt, surfaceAt, inWater },
     if (!contact.greenBraked && shot.landed && !shot.impactSettled && lie === 'green' &&
         !contact.startedRolling && vy < -2 && b.vy - vy > 1 && radial > CUP_CONTACT_CLEARANCE) {
       const descent = Math.min(1, -vy / Math.max(1, Math.hypot(vx, vz)));
-      const backspin = Math.min(1, Math.max(0, (b.spin || 0) / 1000));
-      const retain = 1 - GREEN_IMPACT_BRAKING * (0.4 + 0.4 * descent + 0.2 * backspin);
-      b.vx *= retain;
-      b.vz *= retain;
+      const run = greenApproachRun(shot, descent);
+      const rollSpeed = Math.sign(run) * Math.sqrt(2 * rollResistance(lie, greenSpeed) * Math.abs(run));
+      const speed = Math.hypot(vx, vz) || 1;
+      b.vx = vx / speed * rollSpeed;
+      b.vz = vz / speed * rollSpeed;
+      b.vy = Math.min(1.05, b.vy);
+      body.setLinvel({ x: b.vx, y: b.vy, z: b.vz }, false);
+      body.setAngvel(angularVelocity(b, true), false);
       contact.greenBraked = true;
     }
     if (shot.landed) {
@@ -239,6 +248,6 @@ export function stepRapierBall(shot, dt, { turf, greenAt, surfaceAt, inWater },
     } else {
       contact.still = 0;
     }
-    if (shot.hangTime >= 25 && (shot.rolling || touching || b.y <= turf(b.x, b.z))) return 'rest';
+    if (shot.hangTime >= 25 && (shot.rolling || touching || shot.landed && altitude < 0.1 || b.y <= turf(b.x, b.z))) return 'rest';
   }
 }

@@ -125,7 +125,7 @@ class GolfHoleMap {
       ctx.lineWidth = 1;
       ctx.stroke();
       const { preview, putt } = shot;
-      if (preview.rollout.length) {
+      if (preview?.rollout.length) {
         ctx.beginPath();
         for (const [i, [x, , z]] of preview.rollout.entries()) {
           if (i === 0) ctx.moveTo(...map(x, z));
@@ -135,8 +135,8 @@ class GolfHoleMap {
         ctx.lineWidth = 3;
         ctx.stroke();
       }
-      if (!putt) marker([preview.carry[0], preview.carry[2]], '#ffdc75', 'Carry');
-      marker([preview.end[0], preview.end[2]], '#ffdc75', 'Finish');
+      if (preview && !putt) marker([preview.carry[0], preview.carry[2]], '#ffdc75', 'Carry');
+      if (preview) marker([preview.end[0], preview.end[2]], '#ffdc75', 'Finish');
     }
     marker(this.hole.tee, '#c6edb5', shot && 'Tee');
     marker(this.hole.pin, '#ff9e92', shot && 'Pin');

@@ -30,13 +30,15 @@ const AIR_K = 0.5 * 1.2 * Math.PI * 0.02135 ** 2 / 0.04593; // ½ρA/m, per metr
 const SPIN_DECAY = 25; // s: the spin's time to fall to a third
 const _acc = { x: 0, y: 0, z: 0 };
 // the acceleration of a ball going (vx, vy, vz) with backspin w (rad/s) in a wind (wx, wz)
-function airAccel(vx, vy, vz, w, wx, wz) {
+function airAccel(vx, vy, vz, w, wx, wz, curve = 0) {
   const rx = vx - wx, rz = vz - wz, v = Math.hypot(rx, vy, rz) || 1e-6, h = Math.hypot(rx, rz);
   const S = Math.min(0.4, BALL_R * w / v), cd = 0.24 + 0.18 * S, cl = S > 0 ? 0.54 * S ** 0.4 : 0;
   const drag = AIR_K * cd * v, lift = AIR_K * cl * v * v;
   _acc.x = -drag * rx; _acc.y = -drag * vy - 9.8; _acc.z = -drag * rz;
   // backspin lifts square to the way it goes, up and back in the plane it travels in
   if (h > 1e-4) { const k = lift / (v * h); _acc.x -= k * rx * vy; _acc.y += k * h * h; _acc.z -= k * rz * vy; }
+  _acc.x -= curve * rz * 0.075;
+  _acc.z += curve * rx * 0.075;
   return _acc;
 }
 // How far along the ground a ball struck at speed v (launch angle th, spin w) carries in still air before it comes down
@@ -63,6 +65,15 @@ function launchSpeed(d, th, w, dh) {
 
 // The world supplies course queries. The shot context supplies the wind, cup,
 // and optional live-game effects. The ball and shot progress are updated in place.
+// Signed rollout distance on a level green. Contact speed uses the local rolling resistance.
+export function greenApproachRun(shot, descent) {
+  const base = (shot.greenRun ?? (shot.shotRun || Math.max(1, 5 - (shot.ball?.spin || 0) / 300))) * (1 - 0.25 * Math.min(1, descent));
+  const lie = shot.lie === 'rough' || shot.lie === 'bunker' ? 1.55 : 1;
+  const spin = shot.spinAmount || 0;
+  if (spin >= 1 && shot.lie === 'fairway' && shot.wedge) return -2.75;
+  return base * lie * (1 - 0.8 * spin);
+}
+
 function stepBall(o, dt, { turf, greenAt, surfaceAt, inWater }, { wind, pin, greenSpeed, collideTrees, onGroundContact }) {
   const b = o.ball;
   const steps = Math.ceil(dt / SHOT_STEP);
@@ -70,7 +81,7 @@ function stepBall(o, dt, { turf, greenAt, surfaceAt, inWater }, { wind, pin, gre
   o.hangTime += dt;
   for (let s = 0; s < steps; s++) {
     if (!o.rolling) {
-      const a = airAccel(b.vx, b.vy, b.vz, b.spin || 0, wind.x, wind.z);
+      const a = airAccel(b.vx, b.vy, b.vz, b.spin || 0, wind.x, wind.z, o.landed ? 0 : b.curve);
       b.vx += a.x * step; b.vy += a.y * step; b.vz += a.z * step;
       b.spin = (b.spin || 0) * (1 - step / SPIN_DECAY);
       b.x += b.vx * step; b.y += b.vy * step; b.z += b.vz * step;
@@ -89,6 +100,7 @@ function stepBall(o, dt, { turf, greenAt, surfaceAt, inWater }, { wind, pin, gre
       // straight in the cup on the fly, or close enough to drop off the bounce
       if (pin && Math.hypot(b.x - pin[0], b.z - pin[1]) < CUP_R + 0.03 && Math.hypot(b.vx, b.vz) < 9) return 'holed';
       // backspin takes some of the hop out of a landing (a wedge sits down where a driver bounds on)
+      const descent = -b.vy / Math.max(1, Math.hypot(b.vx, b.vz));
       b.vy = -b.vy * surf.bounce * (o.landed ? 1 : 1 - Math.min(0.5, (b.spin || 0) / 2000));
       // (a ball dropping out of a tree, its run long gone, only bounces and stops)
       if (o.treeHit) { b.vx *= 0.5; b.vz *= 0.5; }
@@ -96,12 +108,12 @@ function stepBall(o, dt, { turf, greenAt, surfaceAt, inWater }, { wind, pin, gre
         // the first landing takes most of the speed off, as a real ball's spin and the drag it has slowed by do: what's
         // left carries it the club's run for this surface (less for a shorter swing), the hop and the roll together
         o.landed = true;
-        const run = o.shotRun * surf.run;
+        const run = green ? greenApproachRun(o, descent) : o.shotRun * surf.run;
         const sp = Math.hypot(b.vx, b.vz) || 1;
         const grain = green ? (b.vx * green.grainX + b.vz * green.grainZ) / sp : 0;
         let hop = 0, a = rollResistance(lie, greenSpeed, grain);
         for (let up = b.vy; up >= 1.2; up *= surf.bounce) hop += 2 * up / 9.8; // the time in the air, every hop
-        const v = run > 0 ? a * (Math.sqrt(hop * hop + 2 * run / a) - hop) : 0;
+        const v = Math.sign(run) * a * (Math.sqrt(hop * hop + 2 * Math.abs(run) / a) - hop);
         b.vx *= v / sp; b.vz *= v / sp;
       }
       if (b.vy < 1.2) { b.vy = 0; o.rolling = true; }
@@ -113,6 +125,11 @@ function stepBall(o, dt, { turf, greenAt, surfaceAt, inWater }, { wind, pin, gre
       // down the slope (a rolling ball takes 5/7 of it), and slowed by the grass
       const [gx, gz] = slope(turf, b.x, b.z);
       b.vx -= 7 * gx * step; b.vz -= 7 * gz * step;
+      if (green && sp) {
+        const downhill = Math.max(0, -(gx * b.vx + gz * b.vz) / sp);
+        b.vx -= 2 * downhill * b.vx / sp * step;
+        b.vz -= 2 * downhill * b.vz / sp * step;
+      }
       const slow = resistance * step;
       const sp2 = Math.hypot(b.vx, b.vz);
       if (sp2 <= slow) { b.vx = b.vz = 0; } else { b.vx *= 1 - slow / sp2; b.vz *= 1 - slow / sp2; }
