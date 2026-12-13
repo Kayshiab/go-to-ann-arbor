@@ -1,0 +1,20 @@
+/* Scoped to the optional tour, below the existing location sign. */
+.campus-tour { margin-top: 10px; width: min(300px, calc(100vw - 2 * var(--edge))); color: #fff; background: rgba(16, 25, 36, .94); border: 1px solid #60738b; border-radius: 12px; font-size: 13px; line-height: 1.45; overflow: hidden; }
+.campus-tour summary { padding: 10px 12px; cursor: pointer; font-weight: 700; min-height: 44px; box-sizing: border-box; }
+.campus-tour summary span { float: right; font-variant-numeric: tabular-nums; }
+.campus-tour-content { padding: 0 12px 12px; max-height: min(45vh, 350px); overflow-y: auto; overscroll-behavior: contain; }
+.campus-tour p { margin: 0 0 9px; }
+.campus-tour [data-tour="destination"] { font-weight: 700; color: #ffdf70; }
+.campus-tour-hint { color: #d1dae5; font-size: 12px; }
+.campus-tour-message { color: #ffdf70; }
+.campus-tour p:empty { display: none; }
+.campus-tour-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.campus-tour button { font: inherit; color: #fff; background: #294662; border: 1px solid #8aa0b6; border-radius: 6px; padding: 8px 10px; min-height: 44px; cursor: pointer; }
+.campus-tour button:disabled { opacity: .5; cursor: default; }
+.campus-tour button:focus-visible, .campus-tour summary:focus-visible { outline: 3px solid #ffdf70; outline-offset: -3px; }
+.campus-tour [hidden] { display: none; }
+body.hud-minimized .campus-tour { visibility: hidden; }
+@media (max-width: 520px) {
+  .campus-tour { width: min(280px, calc(100vw - 2 * var(--edge))); font-size: 12px; }
+  .campus-tour-content { max-height: 32vh; }
+}

@@ -12,8 +12,16 @@ the top of the repo, which git ignores. Hand that zip in where the course
 tells you to. Do not commit it: session files hold every prompt and tool
 output, and they are yours.
 
+For a chat started outside the repo, explicitly include its session file:
+
+    python3 collect-sessions.py --codex-session /path/to/.codex/sessions/.../rollout-....jsonl
+
+Repeat --codex-session for each additional chat. This does not change the original
+session metadata or automatically collect unrelated chats.
+
 If you set CODEX_HOME or CLAUDE_CONFIG_DIR, it looks there instead.
 """
+import argparse
 import json
 import os
 import subprocess
@@ -95,8 +103,21 @@ def claude_sessions(root):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--codex-session', type=Path, action='append', default=[],
+                        help='Also include this specific Codex JSONL session (for chats started outside the repo). Repeat for multiple chats.')
+    args = parser.parse_args()
     root = repo_root()
     codex = codex_sessions(root)
+    home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).resolve()
+    for path in args.codex_session:
+        path = path.expanduser().resolve()
+        if not path.is_file() or path.suffix != '.jsonl' or not any(
+                inside(path, home / folder) for folder in ('sessions', 'archived_sessions')):
+            parser.error('--codex-session must name an existing JSONL file in Codex sessions or archived_sessions')
+        item = (path, Path('codex') / path.relative_to(home))
+        if item not in codex:
+            codex.append(item)
     claude = claude_sessions(root)
     print(f"Repo: {root}")
     print(f"Codex sessions found: {len(codex)}")
