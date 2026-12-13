@@ -1075,9 +1075,13 @@ class CityMapSystem {
     this.goOnFind = null;
     if (!best) return;
     const btn = best.key && document.querySelector(`[data-teleport="${best.key}"]`);
+    if (btn) {
+      if (!btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))) return;
+    } else if (this.onTeleport) {
+      const destination = this.onTeleport(best.x, best.z);
+      if (destination === null || destination === false) return;
+    }
     this.toggleFullMap(false);
-    if (btn) btn.click();
-    else if (this.onTeleport) this.onTeleport(best.x, best.z);
   }
 
   // Teleports to a point on the full map, clearing any GPS route (you're there)
@@ -1092,8 +1096,10 @@ class CityMapSystem {
       if (d < best) { best = d; spot = l; }
     }
     if (spot) wPos = { x: spot.x, z: spot.z };
-    this.waypoint = null;
-    if (this.onTeleport) this.onTeleport(wPos.x, wPos.z);
+    const waypoint = this.waypoint;
+    const destination = this.onTeleport?.(wPos.x, wPos.z);
+    if (destination === null || destination === false) return;
+    if (this.waypoint === waypoint) this.waypoint = null;
     this.renderFullMap();
   }
 

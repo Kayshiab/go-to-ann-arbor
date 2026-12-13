@@ -1,6 +1,6 @@
 # Food Delivery Game Design
 
-**Status:** Feature implemented and code-checked; all 47 automated tests pass. The user reported that the current feature looks good after playtesting on 2026-12-12. The agent used code checks only; broader gameplay tuning and rendered performance measurement remain follow-up work.
+**Status:** Feature implemented and code-checked; all 51 automated tests pass. The user reported that the current feature looks good after playtesting on 2026-12-12. The agent used code checks only; broader gameplay tuning and rendered performance measurement remain follow-up work.
 
 ## Goal
 
@@ -60,8 +60,11 @@ Use the game's active frame time, including while the full map is open. Suspensi
 - Declined or unanswered offer: **no rating penalty**.
 - Rating **below 2.0**: fail the round immediately. Exactly 2.0 is still allowed.
 - Round deadline with fewer completed deliveries than the quota: fail the round.
+- Confirm a teleport during an active round: fail immediately with a teleport-specific message, cancel remaining work, and offer retry. This applies even before accepting the initial offer or after meeting the quota.
 
 Accepted orders still unfinished at the round deadline count as failed orders and deduct rating. Consequently, meeting the quota does not guarantee a pass if unfinished commitments bring the rating below the threshold. Rating failure takes precedence when both conditions fail.
+
+Explicit map and destination-menu teleports, including controller/touch variants, and travel shortcuts to a distant vehicle show a confirmation during an active round: “Teleporting will fail your current delivery round. Do you want to teleport?” Confirming fails the round and performs the teleport. Cancelling preserves the player’s position, vehicle selection, GPS waypoint, and active-round state; a cancelled map teleport leaves the full map open. Ordinary nearby vehicle entry/exit remains allowed. Teleporting outside an active round does not show this confirmation or change the delivery result. A teleport failure restores the prior GPS waypoint and stops offers and timers without a separate rating deduction; the player still moves to the requested location.
 
 An ordinary order failure leaves the round and other accepted orders running while the rating is sufficient. An immediate rating failure stops offers and cancels the remaining work. A completed or failed round restores the previous GPS waypoint and removes its selected highlight.
 
@@ -104,7 +107,7 @@ Refresh phone snapshots at 10 Hz while active, immediately after choices/state c
 - Permit multiple carried meals and batch pickup of accepted meals at one restaurant.
 - Require an available player on foot and in range for pickup/drop-off. Delivery range is measured from the assigned building footprint, rather than its original address point.
 - Add rating for completed deliveries and subtract it for failed accepted orders.
-- Fail below the rating threshold or when the round ends below quota.
+- Fail below the rating threshold, when the round ends below quota, or when the player confirms a teleport during an active round. Cancellation must preserve the round and route.
 - Offer next-round and retry actions with correct quota, time, rating, and route restoration.
 - Preserve phone focus, private addresses, GPS-independent objectives, and aligned highlights.
 - Stop arrivals and clear activity state on shift end or game reset.

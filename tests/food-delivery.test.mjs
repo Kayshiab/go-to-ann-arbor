@@ -183,6 +183,47 @@ test('public phone status is immutable and hides unaccepted and uncollected addr
   assert.ok(Object.isFrozen(s.orders[0].stop));assert.throws(()=>{s.orders[0].remaining=1;},TypeError);
 });
 
+test('teleporting fails an active round, cancels work, stops timers, restores GPS, and permits retry',async()=>{
+  const ctx=setup(),{activity,map,notices}=ctx;await activity.startShift();activity.acceptOrder(1);activity.interact();
+  activity.update(45);activity.acceptOrder(2);const before=activity.status();
+  assert.equal(activity.failForTeleport(),true);const failed=activity.status();
+  assert.equal(failed.state,'round-failed');assert.equal(failed.failureReason,'teleport');
+  assert.equal(failed.carried,0);assert.equal(failed.stop,null);assert.equal(failed.active,0);assert.equal(failed.offers,0);
+  assert.equal(failed.rating,before.rating);assert.equal(failed.failed,before.failed);
+  assert.equal(map.waypoint.name,'Original route');assert.match(notices.at(-1),/teleporting/);
+  assert.equal(activity.interact(),false);assert.equal(activity.acceptOrder(2),false);
+  activity.update(300);assert.deepEqual(activity.status(),failed);
+  assert.equal(activity.failForTeleport(),false);assert.equal(activity.startRound(),true);
+  assert.equal(activity.status().round,1);assert.equal(activity.status().state,'active');
+  assert.equal(activity.status().roundRemaining,240);assert.equal(activity.status().issued,1);
+});
+
+test('teleporting without an active round is harmless; an active round fails even before accepting an offer',async()=>{
+  const {activity}=setup();const idle=activity.status();
+  assert.equal(activity.failForTeleport(),false);assert.deepEqual(activity.status(),idle);
+  await activity.startShift();assert.equal(activity.failForTeleport(),true);assert.equal(activity.status().failureReason,'teleport');
+  activity.startRound();activity.update(240);const failed=activity.status();
+  assert.equal(activity.failForTeleport(),false);assert.deepEqual(activity.status(),failed);
+});
+
+test('declining teleport confirmation preserves the active round, work, rating, and GPS',async()=>{
+  const prompts=[];const ctx=setup({confirmTeleport:message=>{prompts.push(message);return false;}});
+  const {activity,map}=ctx;await activity.startShift();activity.acceptOrder(1);activity.interact();
+  const before=activity.status(),waypoint=map.waypoint;
+  assert.equal(activity.confirmTeleport(),false);assert.deepEqual(activity.status(),before);assert.equal(map.waypoint,waypoint);
+  assert.equal(prompts.length,1);assert.match(prompts[0],/Teleporting will fail/);
+  assert.match(prompts[0],/Do you want to teleport/);
+});
+
+test('teleport confirmation allows the explicit failure path and is skipped outside active rounds',async()=>{
+  let prompts=0;const {activity}=setup({confirmTeleport:()=>{prompts++;return true;}});
+  assert.equal(activity.confirmTeleport(),true);assert.equal(prompts,0);
+  await activity.startShift();assert.equal(activity.confirmTeleport(),true);assert.equal(prompts,1);
+  assert.equal(activity.state,'active');assert.equal(activity.failForTeleport(),true);
+  assert.equal(activity.status().failureReason,'teleport');
+  assert.equal(activity.confirmTeleport(),true);assert.equal(prompts,1);
+});
+
 test('drop-off accepts any side of the assigned building within 5 metres and still requires pickup and availability',async()=>{
   const building={minX:280,maxX:420,minZ:-20,maxZ:20,bottom:0,top:10,
     polygon:{outer:[{x:280,z:-20},{x:420,z:-20},{x:420,z:20},{x:280,z:20}],holes:[]}};

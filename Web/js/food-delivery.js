@@ -79,8 +79,9 @@ export class DeliveryAddressIndex {
 }
 
 export class FoodDelivery {
-  constructor({ restaurants, loadAddresses, position, canInteract, map, deliveryArea = () => null, notice = () => {}, onChange = () => {}, random = Math.random }) {
+  constructor({ restaurants, loadAddresses, position, canInteract, map, deliveryArea = () => null, confirmTeleport = () => true, notice = () => {}, onChange = () => {}, random = Math.random }) {
     Object.assign(this, { restaurants, loadAddresses, position, canInteract, map, deliveryArea, notice, onChange, random });
+    this._confirmTeleport = confirmTeleport;
     this.state = 'idle'; this.round = 0; this.delivered = 0; this.failed = 0; this.declined = 0; this.total = 0;
     this.rating = DELIVERY_RULES.startingRating; this.roundRemaining = 0; this.quota = 2; this.failureReason = '';
     this.loading = false; this.revision = 0; this._generation = 0; this._ownsRoute = false;
@@ -243,6 +244,15 @@ export class FoodDelivery {
     this.failed++; this.rating = Math.max(0, this.rating - DELIVERY_RULES.failureRating);
   }
 
+  failForTeleport() {
+    if (this.state !== 'active') return false;
+    this._finishRound('teleport'); this._changed(); return true;
+  }
+
+  confirmTeleport() {
+    return this.state !== 'active' || this._confirmTeleport('Teleporting will fail your current delivery round. Do you want to teleport?');
+  }
+
   _finishRound(reason = '') {
     // A round deadline closes outstanding commitments; unanswered offers have no rating penalty.
     if (!reason) {
@@ -258,6 +268,7 @@ export class FoodDelivery {
     this.state = this.failureReason ? 'round-failed' : 'round-clear'; this._selected = null;
     this._trimHistory(); this._restoreRoute();
     this.notice(this.state === 'round-clear' ? `Round ${this.round} cleared! ${this.delivered}/${this.quota} delivered.`
+      : this.failureReason === 'teleport' ? 'Round failed: teleporting is not allowed during deliveries.'
       : this.failureReason === 'rating' ? 'Round failed: rating fell below 2.0.'
       : `Round failed: ${this.delivered}/${this.quota} required deliveries completed.`, 5);
   }
@@ -389,7 +400,8 @@ export function deliveryHud(activity, root) {
       progress: `${s.delivered}/${s.quota} quota · ${s.failed} failed`, rating: `★ ${s.rating.toFixed(2)} / 5`,
       arrivals: s.state === 'active' ? `Next offer in ${clock(s.nextArrival)} · every 45s` : 'Round complete',
       carried: `🛍 ${s.carried}`, stage: s.state === 'round-clear' ? 'Round passed'
-        : s.state === 'round-failed' ? s.failureReason === 'rating' ? 'Rating too low' : 'Delivery quota missed'
+        : s.state === 'round-failed' ? s.failureReason === 'teleport' ? 'Round failed · Teleported'
+          : s.failureReason === 'rating' ? 'Rating too low' : 'Delivery quota missed'
         : s.stop ? s.carrying ? 'Deliver food' : 'Pick up food' : 'Accept an order to start',
       stop: s.stop?.name || (s.state === 'round-failed' ? 'Retry this round or end your shift.' : `${s.offers} offers waiting`),
       distance: s.stop ? s.carrying ? s.distance <= DELIVERY_RULES.dropOffRadius ? 'In delivery area · Use the drop-off action'

@@ -1881,9 +1881,10 @@ async function initApp() {
     if (jump && mode === 'person') { getInOrOut(); return; }
     const here = left.position, there = cm.entities[mode].position;
     const close = Math.hypot(there.x - here.x, there.z - here.z) < 40;
+    if (!close && !foodDelivery.confirmTeleport()) return;
     selectMode(mode);
     if (jump) { left.leftEmpty = true; left.coasting = true; }
-    if (!close) { goToStart(mode); return; }
+    if (!close) { goToStart(mode, true); return; }
     // taken close by, as F takes it: the person rides in it, and what they were in stands empty
     if (mode !== 'person') {
       cm.entities.person.riding = mode;
@@ -1984,9 +1985,11 @@ async function initApp() {
     });
   }
 
-  function goToStart(mode) {
+  function goToStart(mode, confirmed = false) {
     const s = SCENIC_STARTS[mode];
     if (!s) return;
+    if (!confirmed && !foodDelivery.confirmTeleport()) return;
+    foodDelivery.failForTeleport();
     endChampionFlyover();
     // (the kayak's own start is in the cascades, where the motorboat can't go: it's left floating where it was)
     if (mode === 'kayak' && controllerManager.entities.kayak.boat === 'motorboat') { stowBoat(); controllerManager.dressBoat('kayak'); }
@@ -2907,7 +2910,9 @@ async function initApp() {
 
   // the landmark last teleported to, and where the player landed for it (the teleport buttons, below)
   let arrival = null;
-  function teleportTo(x, z, heading = Math.PI, lookUp) {
+  function teleportTo(x, z, heading = Math.PI, lookUp, confirmed = false) {
+    if (!confirmed && !foodDelivery.confirmTeleport()) return null;
+    const failedDeliveryRound = foodDelivery.failForTeleport();
     arrival = null;
     endChampionFlyover();
     const destination = controllerManager.teleportActiveTo(x, z, heading);
@@ -2919,7 +2924,7 @@ async function initApp() {
     // a tall landmark's viewpoint looks up at it, until the player moves off
     if (Number.isFinite(lookUp)) cameraSystem.lookUp = lookUp;
     // arrived: no GPS route left to follow
-    mapSystem.waypoint = null;
+    if (!failedDeliveryRound) mapSystem.waypoint = null;
     return destination;
   }
 
@@ -2942,7 +2947,10 @@ async function initApp() {
         mapHint.textContent = 'Tap to teleport · Drag to pan · Use + / − to zoom';
       }
     },
-    onTeleport: (x, z) => toFishingSpot(x, z) || teleportTo(x, z)
+    onTeleport: (x, z) => {
+      const fishingDestination = toFishingSpot(x, z);
+      return fishingDestination === undefined ? teleportTo(x, z) : fishingDestination;
+    }
   });
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
@@ -2954,6 +2962,7 @@ async function initApp() {
     restaurants: deliveryRestaurants(GEO.signs, (i) => SHOP_TYPES[signType(i)], signPlace, inTown),
     loadAddresses: () => loadDeliveryAddresses(asset, inTown),
     deliveryArea: (address) => foodDeliveryHighlight.deliveryArea(address),
+    confirmTeleport: (message) => window.confirm(message),
     position: () => controllerManager.getActiveEntity().position,
     canInteract: () => {
       const p = controllerManager.entities.person;
@@ -2974,21 +2983,23 @@ async function initApp() {
   // a fishing spot gone to from the map (its sign, or found by name): on foot, on the spot, facing its water
   function toFishingSpot(x, z) {
     const s = fishing.spotsHere().find((o) => Math.hypot(o.x - x, o.z - z) < 1);
-    if (!s) return null;
+    if (!s) return undefined;
+    if (!foodDelivery.confirmTeleport()) return null;
     if (controllerManager.activeMode !== 'person') selectMode('person');
-    return teleportTo(s.x, s.z, Math.atan2(Math.cos(s.faceA), Math.sin(s.faceA)), 0);
+    return teleportTo(s.x, s.z, Math.atan2(Math.cos(s.faceA), Math.sin(s.faceA)), 0, true);
   }
 
   teleportButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (event) => {
       const key = btn.getAttribute('data-teleport');
       const loc = TELEPORT_LOCATIONS[key];
       if (loc) {
+        if (!foodDelivery.confirmTeleport()) { event.preventDefault(); return; }
         // a place to arrive at on foot (the Cube, to push it)
         if (loc.foot && controllerManager.activeMode !== 'person') selectMode('person');
         // a trail to ride (the Border to Border Trail): on the bike
         if (loc.bike && controllerManager.activeMode !== 'cyclist') selectMode('cyclist');
-        const at = teleportTo(loc.x, loc.z, loc.heading, loc.lookUp);
+        const at = teleportTo(loc.x, loc.z, loc.heading, loc.lookUp, true);
         // the place label names the landmark arrived at while the player stays at its viewpoint (city-config.js)
         if (LANDMARKS.some((l) => l.id === key)) arrival = { id: key, x: at.x, z: at.z };
       }
