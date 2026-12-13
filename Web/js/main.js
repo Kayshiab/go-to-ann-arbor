@@ -2953,6 +2953,7 @@ async function initApp() {
   const foodDelivery = new FoodDelivery({
     restaurants: deliveryRestaurants(GEO.signs, (i) => SHOP_TYPES[signType(i)], signPlace, inTown),
     loadAddresses: () => loadDeliveryAddresses(asset, inTown),
+    deliveryArea: (address) => foodDeliveryHighlight.deliveryArea(address),
     position: () => controllerManager.getActiveEntity().position,
     canInteract: () => {
       const p = controllerManager.entities.person;

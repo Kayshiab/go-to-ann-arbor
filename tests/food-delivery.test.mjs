@@ -33,8 +33,8 @@ test('round starts with one phone offer, quota two, four minutes, and no active 
   assert.equal(JSON.stringify(s).includes('Main St'),false);
 });
 
-test('accepting starts the pickup clock; offered orders neither count down nor become interactable',async()=>{
-  const ctx=setup(),{activity}=ctx;await activity.startShift();activity.update(30);
+test('accepting starts the pickup clock; offers have separate decision timers and cannot be picked up',async()=>{
+  const ctx=setup(),{activity}=ctx;await activity.startShift();activity.update(10);
   assert.equal(activity.status().orders[0].remaining,120);assert.equal(activity.selectOrder(1),false);
   assert.equal(activity.acceptOrder(1),true);assert.equal(activity.acceptOrder(1),false);
   activity.update(10);assert.equal(activity.status().remaining,110);
@@ -42,7 +42,7 @@ test('accepting starts the pickup clock; offered orders neither count down nor b
   ctx.move({x:16,z:0});assert.equal(activity.interact(),false);ctx.move({x:15,z:0});assert.equal(activity.interact(),true);
   assert.equal(activity.status().remaining,120);assert.equal(activity.status().carried,1);
   assert.equal(activity.status().stop.name,'300 Main St');
-  ctx.move({x:313,z:0});assert.equal(activity.interact(),false);ctx.move({x:312,z:0});assert.equal(activity.interact(),true);
+  ctx.move({x:305.01,z:0});assert.equal(activity.interact(),false);ctx.move({x:305,z:0});assert.equal(activity.interact(),true);
   assert.equal(activity.status().rating,3.25);
 });
 
@@ -51,6 +51,32 @@ test('declining does not affect rating or failures and cannot be reversed',async
   assert.equal(activity.declineOrder(1),false);assert.equal(activity.acceptOrder(1),false);
   assert.equal(activity.status().rating,3);assert.equal(activity.status().failed,0);assert.equal(activity.status().declined,1);
   assert.equal(map.waypoint.name,'Original route');activity.update(45);assert.equal(activity.status().offers,1);
+});
+
+test('unanswered offers auto-decline at exactly 15 seconds without rating or failure penalties',async()=>{
+  const {activity,map}=setup();await activity.startShift();activity.update(14);
+  assert.equal(activity.status().orders[0].stage,'offered');assert.equal(activity.status().orders[0].offerRemaining,1);
+  activity.update(1);const s=activity.status();
+  assert.equal(s.orders[0].stage,'declined');assert.equal(s.orders[0].autoDeclined,true);
+  assert.equal(s.declined,1);assert.equal(s.rating,3);assert.equal(s.failed,0);assert.equal(s.state,'active');
+  assert.equal(activity.acceptOrder(1),false);assert.equal(activity.interact(),false);
+  assert.equal(map.waypoint.name,'Original route');
+  activity.update(30);assert.equal(activity.status().orders[1].offerRemaining,15);
+});
+
+test('accepting just before the decision deadline starts a full pickup timer and prevents auto-decline',async()=>{
+  const {activity}=setup();await activity.startShift();activity.update(14.9);
+  assert.equal(activity.acceptOrder(1),true);assert.equal(activity.status().remaining,120);
+  activity.update(10);assert.equal(activity.status().orders[0].stage,'to-pickup');
+  assert.equal(activity.status().remaining,110);assert.equal(activity.status().declined,0);
+});
+
+test('large updates assign and auto-decline later offers at their own deadlines',async()=>{
+  const a=setup().activity,b=setup().activity;await a.startShift();await b.startShift();
+  a.update(100);for(let i=0;i<100;i++)b.update(1);
+  assert.deepEqual(a.status(),b.status());
+  const s=a.status();assert.equal(s.issued,3);assert.equal(s.declined,2);
+  assert.equal(s.orders[2].stage,'offered');assert.equal(s.orders[2].offerRemaining,5);
 });
 
 test('offers keep arriving every 45 seconds until the deadline even after meeting quota',async()=>{
@@ -89,7 +115,7 @@ test('accepted pickup failure deducts rating but the round and incoming offers c
   const s=activity.status();assert.equal(s.failed,1);assert.equal(s.rating,2.5);assert.equal(s.state,'active');
   assert.equal(s.orders[0].expiredStage,'to-pickup');assert.equal(s.orders[0].stop.name,'Restaurant A');
   assert.equal(activity.acceptOrder(1),false);assert.equal(activity.selectOrder(1),false);
-  assert.ok(s.orders.some(o=>o.stage==='offered'));
+  assert.equal(s.issued,3);assert.equal(s.declined,2);
 });
 
 test('rating exactly two remains active; falling below two fails immediately and stops offers',async()=>{
@@ -155,6 +181,27 @@ test('ending during loading cancels startup; load failures permit a fresh start'
 test('public phone status is immutable and hides unaccepted and uncollected addresses',async()=>{
   const {activity}=setup();await activity.startShift();const s=activity.status();assert.equal(JSON.stringify(s).includes('Main St'),false);
   assert.ok(Object.isFrozen(s.orders[0].stop));assert.throws(()=>{s.orders[0].remaining=1;},TypeError);
+});
+
+test('drop-off accepts any side of the assigned building within 5 metres and still requires pickup and availability',async()=>{
+  const building={minX:280,maxX:420,minZ:-20,maxZ:20,bottom:0,top:10,
+    polygon:{outer:[{x:280,z:-20},{x:420,z:-20},{x:420,z:20},{x:280,z:20}],holes:[]}};
+  const ctx=setup({deliveryArea:address=>address.x===300?building:null}),{activity,map}=ctx;
+  await activity.startShift();activity.acceptOrder(1);ctx.move({x:425,z:0});assert.equal(activity.interact(),false);
+  ctx.move(map.waypoint);assert.equal(activity.interact(),true);
+  assert.equal(activity.targetStatus().building,building);
+  ctx.move({x:425.01,z:0});assert.equal(activity.interact(),false);
+  ctx.move({x:425,z:0});assert.equal(activity.status().distance,5);
+  ctx.able(false);assert.equal(activity.interact(),false);ctx.able(true);
+  assert.equal(activity.interactionLabel(),'Drop off food');assert.equal(activity.interact(),true);
+  assert.equal(activity.status().delivered,1);assert.equal(activity.status().rating,3.25);
+});
+
+test('a neighboring building cannot complete a delivery assigned to a different footprint',async()=>{
+  const building={polygon:{outer:[{x:280,z:-20},{x:420,z:-20},{x:420,z:20},{x:280,z:20}],holes:[]}};
+  const ctx=setup({deliveryArea:()=>building});await ctx.activity.startShift();ctx.activity.acceptOrder(1);
+  ctx.move(ctx.map.waypoint);ctx.activity.interact();ctx.move({x:500,z:0});
+  assert.equal(ctx.activity.interact(),false);assert.equal(ctx.activity.status().distance,80);
 });
 
 test('spatial index matches brute-force distance bands, exclusions, and nearest fallback',()=>{

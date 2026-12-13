@@ -1,6 +1,7 @@
 // Session-only delivery rounds with phone offers. Dependencies are supplied by main.js so the rules can run without the renderer.
-export const DELIVERY_RULES = Object.freeze({ seconds: 120, pickupRadius: 15, dropOffRadius: 12,
-  minDistance: 250, maxDistance: 900, restaurantRadius: 600, arrivalSeconds: 45, historyLimit: 8, startingRating: 3, maxRating: 5, minimumRating: 2, deliveryRating: 0.25, failureRating: 0.5, hudInterval: 0.1 });
+import { deliveryBuildingDistance } from './food-delivery-buildings.js';
+export const DELIVERY_RULES = Object.freeze({ seconds: 120, pickupRadius: 15, dropOffRadius: 5,
+  minDistance: 250, maxDistance: 900, restaurantRadius: 600, arrivalSeconds: 45, acceptanceSeconds: 15, historyLimit: 8, startingRating: 3, maxRating: 5, minimumRating: 2, deliveryRating: 0.25, failureRating: 0.5, hudInterval: 0.1 });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const usable = (p) => Number.isFinite(p.x) && Number.isFinite(p.z);
 
@@ -78,8 +79,8 @@ export class DeliveryAddressIndex {
 }
 
 export class FoodDelivery {
-  constructor({ restaurants, loadAddresses, position, canInteract, map, notice = () => {}, onChange = () => {}, random = Math.random }) {
-    Object.assign(this, { restaurants, loadAddresses, position, canInteract, map, notice, onChange, random });
+  constructor({ restaurants, loadAddresses, position, canInteract, map, deliveryArea = () => null, notice = () => {}, onChange = () => {}, random = Math.random }) {
+    Object.assign(this, { restaurants, loadAddresses, position, canInteract, map, deliveryArea, notice, onChange, random });
     this.state = 'idle'; this.round = 0; this.delivered = 0; this.failed = 0; this.declined = 0; this.total = 0;
     this.rating = DELIVERY_RULES.startingRating; this.roundRemaining = 0; this.quota = 2; this.failureReason = '';
     this.loading = false; this.revision = 0; this._generation = 0; this._ownsRoute = false;
@@ -152,13 +153,15 @@ export class FoodDelivery {
     if (!address) return false;
     this._used.add(address.name); this._lastRestaurant = restaurant;
     this._orders.push({ id: ++this._issued, restaurant, address, stage: 'offered', remaining: DELIVERY_RULES.seconds,
-      expiredStage: null, pickupStop: Object.freeze({ ...restaurant }), deliveryStop: Object.freeze({ ...address }) });
+      offerRemaining: DELIVERY_RULES.acceptanceSeconds, autoDeclined: false,
+      expiredStage: null, pickupStop: Object.freeze({ ...restaurant }), deliveryStop: Object.freeze({ ...address }),
+      dropOffBuilding: this.deliveryArea(address) });
     this._trimHistory(); return true;
   }
 
   acceptOrder(id) {
     const order = this._orders.find((o) => o.id === id && o.stage === 'offered');
-    if (this.state !== 'active' || !order) return false;
+    if (this.state !== 'active' || !order || order.offerRemaining <= 0) return false;
     order.stage = 'to-pickup'; order.remaining = DELIVERY_RULES.seconds;
     if (this._selected === null) this._routeTo(order);
     this.notice(`Order #${id} accepted. Pickup timer: 2:00.`, 3);
@@ -195,13 +198,18 @@ export class FoodDelivery {
     if (this.state !== 'active' || !this.canInteract()) return null;
     const position = this.position();
     const nearby = this._orders.filter((o) => pending(o) && o.remaining > 0
-      && distance(position, targetOf(o)) <= (o.stage === 'to-pickup' ? DELIVERY_RULES.pickupRadius : DELIVERY_RULES.dropOffRadius));
+      && this._stopDistance(o, position) <= (o.stage === 'to-pickup' ? DELIVERY_RULES.pickupRadius : DELIVERY_RULES.dropOffRadius));
     const order = nearby.find((o) => o.id === this._selected)
       || nearby.find((o) => o.stage === 'to-drop-off') || nearby[0];
     if (!order) return null;
     const orders = order.stage === 'to-pickup' ? nearby.filter((o) => o.stage === 'to-pickup'
       && o.restaurant.name === order.restaurant.name && distance(o.restaurant, order.restaurant) < 1) : [order];
     return { pickup: order.stage === 'to-pickup', orders };
+  }
+
+  _stopDistance(order, position) {
+    return order.stage === 'to-drop-off' && order.dropOffBuilding
+      ? deliveryBuildingDistance(order.dropOffBuilding, position) : distance(position, targetOf(order));
   }
 
   interactionLabel() {
@@ -260,19 +268,29 @@ export class FoodDelivery {
     while (remaining > 0 && this.state === 'active') {
       let step = Math.min(remaining, this._nextArrival, this.roundRemaining);
       // Include individual deadlines for deterministic failures and ratings on large frames.
-      for (const order of this._orders) if (pending(order)) step = Math.min(step, order.remaining);
-      for (const order of this._orders) if (pending(order)) order.remaining = Math.max(0, order.remaining - step);
+      for (const order of this._orders) {
+        if (pending(order)) step = Math.min(step, order.remaining);
+        else if (order.stage === 'offered') step = Math.min(step, order.offerRemaining);
+      }
+      for (const order of this._orders) {
+        if (pending(order)) order.remaining = Math.max(0, order.remaining - step);
+        else if (order.stage === 'offered') order.offerRemaining = Math.max(0, order.offerRemaining - step);
+      }
       this.roundRemaining = Math.max(0, this.roundRemaining - step);
       this._nextArrival = Math.max(0, this._nextArrival - step); remaining = Math.max(0, remaining - step);
-      let expired = 0, selectedExpired = false;
+      let expired = 0, autoDeclined = 0, selectedExpired = false;
+      for (const order of this._orders) if (order.stage === 'offered' && !order.offerRemaining) {
+        order.stage = 'declined'; order.autoDeclined = true; this.declined++; autoDeclined++;
+      }
       for (const order of this._orders) if (pending(order) && !order.remaining) {
         selectedExpired ||= order.id === this._selected; this._expire(order); expired++;
       }
-      if (expired) { changed = true; this._trimHistory(); }
+      if (expired || autoDeclined) { changed = true; this._trimHistory(); }
       if (this.rating < DELIVERY_RULES.minimumRating) { this._finishRound('rating'); changed = true; break; }
       if (!this.roundRemaining) { this._finishRound(); changed = true; break; }
       if (selectedExpired) this._nextStop();
       if (expired) this.notice(`${expired} ${expired === 1 ? 'order expired' : 'orders expired'} · rating ${this.rating.toFixed(2)}/5`, 3);
+      else if (autoDeclined) this.notice('Offer automatically declined: acceptance time ran out.', 3);
       if (!this._nextArrival) {
         if (this._addOffer()) { this.notice('New order offer on your phone.', 3); changed = true; }
         this._nextArrival = DELIVERY_RULES.arrivalSeconds;
@@ -289,7 +307,8 @@ export class FoodDelivery {
   targetStatus() {
     const order = this.state === 'active' && this._orders.find((o) => o.id === this._selected && pending(o));
     return { state: this.state, stage: order?.stage || null, carrying: order?.stage === 'to-drop-off',
-      stop: order ? order.stage === 'to-pickup' ? order.pickupStop : order.deliveryStop : null };
+      stop: order ? order.stage === 'to-pickup' ? order.pickupStop : order.deliveryStop : null,
+      building: order?.stage === 'to-drop-off' ? order.dropOffBuilding : null, radius: DELIVERY_RULES.dropOffRadius };
   }
 
   status() {
@@ -299,9 +318,11 @@ export class FoodDelivery {
         || o.expiredStage === 'to-pickup' || o.stage === 'cancelled';
       const stop = hidden ? o.pickupStop : o.deliveryStop;
       return Object.freeze({ id: o.id, stage: o.stage, expiredStage: o.expiredStage, remaining: o.remaining,
-        selected: o.id === this._selected, restaurant: o.restaurant.name, stop, distance: distance(position, stop) });
+        offerRemaining: o.offerRemaining, autoDeclined: o.autoDeclined,
+        selected: o.id === this._selected, restaurant: o.restaurant.name, stop,
+        distance: o.stage === 'to-drop-off' ? this._stopDistance(o, position) : distance(position, stop) });
     });
-    const target = this.targetStatus(), selected = orders.find((o) => o.selected);
+    const { building, ...target } = this.targetStatus(), selected = orders.find((o) => o.selected);
     return Object.freeze({ ...target, loading: this.loading, round: this.round, quota: this.quota, roundRemaining: this.roundRemaining,
       failureReason: this.failureReason, rating: this.rating, minimumRating: DELIVERY_RULES.minimumRating,
       delivered: this.delivered, failed: this.failed, declined: this.declined, total: this.total, issued: this._issued,
@@ -371,11 +392,19 @@ export function deliveryHud(activity, root) {
         : s.state === 'round-failed' ? s.failureReason === 'rating' ? 'Rating too low' : 'Delivery quota missed'
         : s.stop ? s.carrying ? 'Deliver food' : 'Pick up food' : 'Accept an order to start',
       stop: s.stop?.name || (s.state === 'round-failed' ? 'Retry this round or end your shift.' : `${s.offers} offers waiting`),
-      distance: s.stop ? `${Math.round(s.distance)} m away · Walk to interact` : 'Accept or decline incoming orders below.',
+      distance: s.stop ? s.carrying ? s.distance <= DELIVERY_RULES.dropOffRadius ? 'In delivery area · Use the drop-off action'
+        : `${Math.round(s.distance)} m from destination · Deliver within ${DELIVERY_RULES.dropOffRadius} m`
+        : `${Math.round(s.distance)} m away · Walk to interact` : 'Accept or decline incoming orders below.',
       total: `${s.total} deliveries this shift` };
     for (const [name, text] of Object.entries(values)) setText(find(name), text);
-    for (const [id, row] of rows) if (!s.orders.some((o) => o.id === id)) { row.card.remove(); rows.delete(id); }
-    for (const o of s.orders) {
+    const visibleOrders = s.orders.filter((o) => !o.autoDeclined);
+    const focused = root.ownerDocument?.activeElement;
+    let removedFocus = false;
+    for (const [id, row] of rows) if (!visibleOrders.some((o) => o.id === id)) {
+      removedFocus ||= Boolean(focused && row.card.contains(focused));
+      row.card.remove(); rows.delete(id);
+    }
+    for (const o of visibleOrders) {
       let row = rows.get(o.id);
       if (!row) {
         const card = document.createElement('article'), route = document.createElement('button');
@@ -392,11 +421,12 @@ export function deliveryHud(activity, root) {
       }
       const offered = o.stage === 'offered', actionable = pending(o);
       const label = offered ? 'New offer' : o.stage === 'to-pickup' ? 'Pick up' : o.stage === 'to-drop-off' ? 'Deliver'
-        : o.stage === 'expired' ? 'Failed' : o.stage === 'declined' ? 'Declined' : o.stage === 'cancelled' ? 'Cancelled' : 'Delivered';
+        : o.stage === 'expired' ? 'Failed' : o.stage === 'declined' ? o.autoDeclined ? 'Auto-declined' : 'Declined' : o.stage === 'cancelled' ? 'Cancelled' : 'Delivered';
       setText(row.route, `#${o.id} · ${label} · ${o.stop.name}`);
       setText(row.timer, actionable ? `${o.stage === 'to-pickup' ? 'Pickup' : 'Deliver'} ${clock(o.remaining)}`
-        : offered ? s.roundRemaining < DELIVERY_RULES.seconds ? `Round ends in ${clock(s.roundRemaining)}`
-          : '2 min pickup + 2 min delivery' : o.stage === 'delivered' ? '+0.25 ★' : o.stage === 'expired' ? '−0.50 ★' : '');
+        : offered ? `Accept in ${clock(o.offerRemaining)} · ${s.roundRemaining < DELIVERY_RULES.seconds
+          ? `Round ends in ${clock(s.roundRemaining)}` : '2 min pickup + 2 min delivery'}`
+          : o.stage === 'delivered' ? '+0.25 ★' : o.stage === 'expired' ? '−0.50 ★' : '');
       row.route.disabled = s.state !== 'active' || !actionable;
       row.route.setAttribute('aria-pressed', String(o.selected));
       row.card.classList.toggle('selected', o.selected); row.card.classList.toggle('offered', offered);
@@ -404,6 +434,9 @@ export function deliveryHud(activity, root) {
       row.controls.hidden = !offered || s.state !== 'active';
       row.accept.hidden = row.decline.hidden = row.controls.hidden;
       row.timer.classList.toggle('delivery-urgent', actionable && o.remaining <= 30);
+    }
+    if (removedFocus || (focused && list.contains(focused) && (focused.hidden || focused.disabled))) {
+      ([...rows.values()].find((row) => !row.accept.hidden)?.accept || end).focus();
     }
     details.hidden = s.state === 'idle'; end.hidden = s.state === 'idle' && !s.loading;
     find('carried').hidden = s.state === 'idle';

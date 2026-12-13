@@ -25,6 +25,16 @@ function edgeDistanceSquared(p, a, b) {
   return (p.x - a.x - t * dx) ** 2 + (p.z - a.z - t * dz) ** 2;
 }
 
+export function deliveryBuildingDistance(building, position) {
+  if (polygonContains(building.polygon, position.x, position.z)) return 0;
+  let nearest = Infinity;
+  for (const ring of [building.polygon.outer, ...building.polygon.holes]) {
+    for (let i = 0; i < ring.length; i++) nearest = Math.min(nearest,
+      edgeDistanceSquared(position, ring[i], ring[(i + 1) % ring.length]));
+  }
+  return Math.sqrt(nearest);
+}
+
 export function findDeliveryBuilding(buildings, stop, radius = 25) {
   let best = null, bestDistance = radius * radius;
   for (const b of buildings) {

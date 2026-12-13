@@ -70,14 +70,18 @@ test('phone shows late-offer deadlines, quota failure, retry, and the idle shift
   } finally { globalThis.document=previous; }
 });
 
-test('declining focuses another visible offer instead of its disabled route button', async () => {
+test('acceptance countdown auto-declines an offer and hands keyboard focus to End shift', async () => {
   const previous = globalThis.document; globalThis.document = { createElement: () => new Element() };
   try {
-    const {activity,hud,fields}=setup();await activity.startShift();activity.update(45);hud.update();
-    const first=fields.orders.children[0],second=fields.orders.children[1];
-    const decline=first.children[2].children[1],nextAccept=second.children[2].children[0];
-    fields.orders.events.get('click')({target:decline});
-    assert.equal(first.children[0].disabled,true);assert.equal(nextAccept.focused,true);
+    const {activity,hud,fields,root}=setup();await activity.startShift();hud.update();
+    const card=fields.orders.children[0],accept=card.children[2].children[0];
+    assert.match(card.children[1].textContent,/Accept in 0:15/);
+    root.ownerDocument={activeElement:accept};
+    activity.update(10);hud.update(.1);assert.match(card.children[1].textContent,/Accept in 0:05/);
+    activity.update(5);hud.update(.1);
+    assert.equal(fields.orders.children.length,0);
+    assert.equal(activity.status().orders[0].autoDeclined,true);
+    assert.equal(fields.end.focused,true);assert.equal(activity.status().rating,3);
     hud.dispose();
   } finally { globalThis.document=previous; }
 });

@@ -1,6 +1,6 @@
 # Food Delivery Game Design
 
-**Status:** Core implemented and code-checked. All 37 automated tests pass. Browser playtesting and gameplay tuning are assigned to the user; the agent is using code checks only at the user's request.
+**Status:** Feature implemented and code-checked; all 47 automated tests pass. The user reported that the current feature looks good after playtesting on 2026-12-12. The agent used code checks only; broader gameplay tuning and rendered performance measurement remain follow-up work.
 
 ## Goal
 
@@ -11,11 +11,11 @@ The activity reuses existing restaurants, street addresses, contextual controls,
 ## Phone and core loop
 
 1. Choose **Start shift** on the A2 Eats phone. Round one starts with one incoming offer.
-2. Read the restaurant and choose **Accept** or **Decline**. An offer is not an active pickup until accepted. Its customer address remains hidden.
+2. Read the restaurant and choose **Accept** or **Decline** within 15 seconds. The phone shows the remaining acceptance time; unanswered offers automatically decline at zero without a rating penalty. An offer is not an active pickup until accepted. Its customer address remains hidden.
 3. Acceptance starts that order's 120-second pickup timer. Select an accepted order to set the GPS route and building highlight.
 4. Walk within 15 metres of the restaurant and use **F**, the controller get-in/out action, or the matching touch action. One action collects all accepted meals waiting at that restaurant. Unaccepted offers are not collected.
 5. Pickup reveals the customer address and gives that meal a fresh 120-second delivery timer. Other orders' clocks continue unchanged. Players can collect meals at other restaurants before delivering.
-6. Walk within 12 metres of an assigned address and use the contextual action to complete that delivery. Completing an order improves the rating.
+6. Walk within 5 metres of any part of the assigned destination building’s footprint and use the contextual action to complete that delivery. The green ground area shows the accepted radius around its walls; the original address remains the GPS destination. Completing an order improves the rating.
 7. More offers arrive every 45 seconds until the round deadline. Decline unwanted offers without a rating penalty, or accept more work while managing the remaining round time.
 8. At the deadline, pass if the quota is met and the rating remains high enough. Continue to the next round or retry a failed round.
 
@@ -40,14 +40,15 @@ The user confirmed the initial quota, 45-second pace, and quota-based time allow
 
 | Event | Result |
 | --- | --- |
-| Offer arrives | Await accept/decline; no pickup countdown yet |
+| Offer arrives | Start a 15-second acceptance countdown; no pickup countdown yet |
+| Acceptance countdown expires | Auto-decline without a rating penalty or failed-delivery count |
 | Player accepts | Start a 120-second pickup clock |
 | Player picks up | Start a fresh 120-second delivery clock |
 | Player declines | Resolve the offer without a rating deduction |
 | Either accepted-order clock expires | Fail that order and deduct rating |
 | Round deadline | Fail unfinished accepted orders; close unanswered offers without rating deductions |
 
-All accepted-order clocks are independent. Selecting a different stop or collecting another meal does not reset existing clocks. The round deadline still applies to late acceptances: an accepted order may have less than two minutes of round time left.
+Every acceptance countdown starts at its own offer arrival. Acceptance stops that countdown and starts a full two-minute pickup timer. Offer timeouts do not reset accepted-order clocks, change the selected route, or stop round offers. All accepted-order clocks are independent. Selecting a different stop or collecting another meal does not reset existing clocks. The round deadline still applies to late acceptances: an accepted order may have less than two minutes of round time left.
 
 Use the game's active frame time, including while the full map is open. Suspension does not advance game time. Process arrivals, individual deadlines, and the round deadline chronologically so large and small updates produce the same results. Do not create an offer at the exact round deadline.
 
@@ -68,9 +69,9 @@ Rating carries into successfully advanced rounds. Retrying restores the rating f
 
 ## Phone feedback and selection
 
-The phone shows round number and remaining time, rating, deliveries versus quota, failed orders, time to the next offer, carried meal count, selected stop and distance, incoming accept/decline controls, accepted-order countdowns, and recent outcomes.
+The phone shows round number and remaining time, rating, deliveries versus quota, failed orders, time to the next offer, each incoming offer’s acceptance countdown, carried meal count, selected stop and distance, incoming accept/decline controls, accepted-order countdowns, and recent outcomes.
 
-Unaccepted and uncollected customer addresses stay hidden. Accepted rows can be selected with mouse, touch, or keyboard to update the GPS and highlight. Offer buttons are distinct from route buttons. Preserve DOM elements while clocks update so keyboard focus and touch presses remain stable; phone activation keys must not also trigger movement controls. Accepting moves focus to the accepted route; declining moves focus to another available offer or End shift. Offers arriving with less than two minutes left display the round deadline. The phone is capped at 420 pixels overall, with a shorter scrollable detail area. Resize-driven fitting reserves a 12-pixel gap above the minimap when they share horizontal space; long lists scroll instead of extending over the map.
+Unaccepted and uncollected customer addresses stay hidden. Accepted rows can be selected with mouse, touch, or keyboard to update the GPS and highlight. Offer buttons are distinct from route buttons. Preserve DOM elements while clocks update so keyboard focus and touch presses remain stable; phone activation keys must not also trigger movement controls. Accepting moves focus to the accepted route; declining moves focus to another available offer or End shift. Auto-declined orders disappear from the phone list while retaining the decline count. Focus moves to another offer or End shift if the removed card contained the focused control. Offers arriving with less than two minutes left display the round deadline. The phone is capped at 420 pixels overall, with a shorter scrollable detail area. Resize-driven fitting reserves a 12-pixel gap above the minimap when they share horizontal space; long lists scroll instead of extending over the map.
 
 New offers preserve the selected route. After an interaction, prefer the carried meal with the least time remaining, then an accepted pickup. Expiration changes selection only when the selected order expires. Manually clearing GPS leaves the phone objective and building highlight usable.
 
@@ -78,9 +79,9 @@ New offers preserve the selected route. After an interaction, prefer the carried
 
 Choose named restaurant/fast-food signs near the player when an offer arrives, avoiding consecutive repeats when alternatives exist. Prefer delivery addresses 250–900 metres from pickup. Widen the band only when needed, then use the nearest valid unused address. Preserve distinct active and offered destinations; recycle only resolved addresses after exhausting the book.
 
-A pickup retains its sign index and uses the owning shop bay's actual building footprint and ground elevation. For addresses, prefer a containing footprint, then a footprint within 25 metres. Otherwise show only the exact destination ring and arrow. Build overlays directly in world coordinates and preserve rotated outlines and courtyard holes. Ground spot rings also use exact interaction coordinates in world space, sample terrain at every vertex, and respect depth so they do not draw through walls. The building highlight and overhead arrow retain their existing behavior.
+A pickup retains its sign index and uses the owning shop bay's actual building footprint and ground elevation. For addresses, prefer a containing footprint, then a footprint within 25 metres. Otherwise show only the exact destination ring. Build overlays directly in world coordinates and preserve rotated outlines and courtyard holes. Pickup rings use exact interaction coordinates in world space, sample terrain at every vertex, and respect depth. Drop-off uses a 5-metre radius from the assigned building footprint, including all sides and courtyard walls. A green ground mesh clipped to the same building-distance rule shows the range. Its triangles do not overlap at corners, and it follows the terrain with shared vertices. Refine courtyard joins so triangles do not bridge two valid walls across invalid ground. The visual boundary is sampled and refined; delivery acceptance continues to use the exact footprint distance. Reject points outside that footprint’s radius, including points near an unrelated building. Resolve and store the destination footprint once when the offer is created, then reuse it for interaction and highlighting. If no building can be identified, use a 5-metre address radius and matching ring. The building highlight retains its existing behavior. The overhead arrow has been removed; navigation uses the building highlight, pickup ring, delivery area, and GPS.
 
-The user reported that highlights looked good in limited testing. Existing alignment behavior was retained for this iteration; geometry and storefront-ownership regressions remain covered by automated checks. Broader playtesting can still reveal difficult anchors.
+The user confirmed building/circle highlights in limited testing, requested removal of the overhead arrow, and reported that the current feature looks good after the latest acceptance-timer and list-cleanup changes. Geometry and storefront-ownership regressions remain covered by automated checks. This feedback does not establish exhaustive coverage of all building anchors.
 
 ## Runtime states
 
@@ -97,10 +98,11 @@ Refresh phone snapshots at 10 Hz while active, immediately after choices/state c
 ## Acceptance criteria
 
 - Start each round with one phone offer; require accept/decline before an order becomes actionable.
+- Show a 15-second acceptance countdown and auto-decline at zero without affecting rating or the failed-delivery count; remove the timed-out card from the phone list and hand off focus.
 - Continue offering every 45 seconds until the deadline, even when the quota is already met.
 - Give every accepted order a pickup clock and every collected meal a fresh independent delivery clock.
 - Permit multiple carried meals and batch pickup of accepted meals at one restaurant.
-- Require an available player on foot and in range for pickup/drop-off.
+- Require an available player on foot and in range for pickup/drop-off. Delivery range is measured from the assigned building footprint, rather than its original address point.
 - Add rating for completed deliveries and subtract it for failed accepted orders.
 - Fail below the rating threshold or when the round ends below quota.
 - Offer next-round and retry actions with correct quota, time, rating, and route restoration.
@@ -109,4 +111,4 @@ Refresh phone snapshots at 10 Hz while active, immediately after choices/state c
 
 ## Remaining work
 
-The user will playtest the phone layout and input behavior, quota/time balance, rating penalties, late acceptances, and normal driving performance. Code checks cover phone transitions, focus handoff, deadline text, and HTML/JavaScript field wiring. Rendered layout, real touch behavior, and FPS remain unverified. Measure CPU/GPU frame costs before changing rendering quality. Check City address data reuse terms before public release. Food physics, customer NPCs, persistent scores, and automatic route optimization remain outside scope.
+Initial user playtesting is complete with positive feedback. Further playtesting can assess quota/time balance, rating penalties, late acceptances, additional building anchors, and different screen/input setups. Code checks cover phone transitions, focus handoff, deadline text, and HTML/JavaScript field wiring. The agent did not run browser verification, and overall FPS gains have not been measured. Measure CPU/GPU frame costs before changing rendering quality. Check City address data reuse terms before public release. Food physics, customer NPCs, persistent scores, and automatic route optimization remain outside scope.

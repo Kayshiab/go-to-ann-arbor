@@ -1,6 +1,6 @@
 # Food Delivery Performance Notes
 
-**Status:** Delivery-related optimizations implemented and code-checked. The user will handle browser playtesting and rendered-game profiling; the agent is using code checks only.
+**Status:** Delivery-related optimizations implemented and code-checked. The user reported positive feature playtesting on 2026-12-12. The agent used code checks only; rendered-game profiling and overall FPS comparison remain unmeasured.
 
 ## Findings from code inspection
 
@@ -20,6 +20,7 @@ The wider game already has spatial scene culling, static shadow proxies, device-
 | Address fallback | Widen indexed search, then use a full nearest scan only when necessary | Preserve selection behavior while reducing typical assignment work |
 | Memory | Retain eight resolved rows plus live offers/accepted work | Bound completed-history growth |
 | Phone layout | Fit height on state changes, resize, and resize-observer notifications | Keep long lists clear of the minimap without per-frame layout measurement |
+| Delivery area | Resolve each destination footprint once per offer and reuse it for visuals and range checks | Avoid repeated whole-city building searches while moving |
 
 The existing building highlight alignment was retained. The user reported it looked good in limited playtesting.
 
@@ -47,4 +48,10 @@ Automated checks also verify indexed searches against brute-force results, exclu
 4. If CPU stages dominate, investigate the expensive measured stage and allocation frequency. If GPU rendering dominates, investigate the measured pass or visible geometry load using the existing culling and quality systems.
 5. Compare the same scenario after any change, including worst-frame behavior. Keep phone interactions and timers responsive and avoid lowering unrelated visual quality without evidence.
 
-Browser layout, real touch behavior, and FPS profiling have not yet been completed. The user will perform that playtest. The full 37-test suite, syntax checks, HTML field/ID checks, and whitespace checks pass; those results do not establish rendered-game performance.
+The user has reported that the feature looks good after playtesting. No exhaustive screen/input coverage or FPS comparison is recorded. The full 47-test suite, syntax checks, HTML field/ID checks, and whitespace checks pass; those results do not establish rendered-game performance.
+
+## Delivery area review — 2026-12-11
+
+The original wall-strip and corner-disc overlay drew some valid corner points twice, producing darker green patches. The replacement uses an indexed, non-overlapping ground mesh clipped to the building-distance rule. Adaptive refinement prevents triangles from bridging across invalid courtyard corners. Geometry is built only when the selected stop or radius changes; building highlighting, pickup rings, and the 5-metre acceptance rule are retained.
+
+A local geometry-only check measured median build times over five warmed runs: **1.38 ms** for a 20-metre-square building (**982 triangles**), and **4.55 ms** for an 80-metre-square building (**3,382 triangles**). These are construction timings, not rendered FPS or GPU measurements. New tests verify single-layer coverage, outside-radius rejection, courtyards, rotated/concave footprints, and terrain sampling. The full suite has 47 passing tests. The user reported positive playtest feedback; no rendered performance measurement is recorded.
