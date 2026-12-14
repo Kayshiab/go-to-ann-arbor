@@ -95,3 +95,9 @@ Test on desktop Chrome, on foot, in the third-person camera, with 200 wood (`bui
 
 ## Not in this step
 Ramps (step 8) and roofs (step 9); damaging, editing or removing pieces (step 12); a support rule; head bumps on ceilings; traffic, pedestrians and animals avoiding pieces; bikes riding over floors (a floor's edge is a low wall to a bike); landing the helicopter on pieces; pieces placed over a chest; saving builds across reloads.
+
+## Implementation notes (found while building)
+- `cameras.js` needed no edit: `pullClear` only calls `solidAt`, so the camera change is wholly in `controllers.js solidAt`.
+- `solidAt` tests a built wall against its padded box directly (`nearColliders` returns whole 48 m cells, so the box check is explicit), and skips floors.
+- In `traceRay` the march is cut short at the nearest built piece's slab entry (`limit`), so a nearer world hit still wins. A ray that starts inside a piece, or whose entry is nearer than `minDist`, is not stopped by it. A bottom face reports `kind: 'wall'` with a downward normal.
+- `blockedBy`'s car test is a separating-axis test of the piece's footprint against the car's turned rectangle (`overlapsCar`), skipped while `cm.activeMode === 'car'`.

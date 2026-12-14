@@ -2,8 +2,8 @@ import * as THREE from 'three/webgpu';
 
 // Build placement's data and drawing (Build Mode step 6, build-place.js is the aim and the ghost): the world grid the
 // pieces snap to, the pieces placed, and the instanced meshes that draw them. Placed pieces are visual only for now:
-// each keeps its exact box in the collider shape ({ minX, maxX, minY, maxY, minZ, maxZ }) for step 7 to hand to
-// main.js addColliders through the `onAdd` hook. Steps 8 and 9 add rows to PIECES (a ramp, a roof) and their own slots.
+// each keeps its exact box in the collider shape ({ minX, maxX, minY, maxY, minZ, maxZ }); step 7 makes each a
+// `collider` handed to main.js addColliders through the `onAdd` hook. Steps 8 and 9 add rows to PIECES (a ramp, a roof) and their own slots.
 //
 // The grid: cells CELL m square, one world grid (cells start at world 0); levels LEVEL m tall. A plot is a group of
 // pieces built near each other that share `y0`, the height of their level 0 (so a build on a hill starts on the ground
@@ -14,6 +14,7 @@ import * as THREE from 'three/webgpu';
 export const CELL = 4;
 export const LEVEL = 3;
 export const THICK = 0.2;
+export const STEP_UP = 0.6; // m a floor's top may be over the feet and still be walked onto (controllers.js personRoof's step)
 export const PLOT_RADIUS = 24;
 export const CAPACITY = 500; // per kind and material
 export const PIECES = [
@@ -34,6 +35,16 @@ export function pieceBox(kind, slot, ix, iy, iz, y0) {
   if (kind === 'floor') return { minX: ix * CELL, maxX: (ix + 1) * CELL, minY: base - THICK, maxY: base, minZ: iz * CELL, maxZ: (iz + 1) * CELL };
   if (slot === 'wx') return { minX: ix * CELL - THICK / 2, maxX: ix * CELL + THICK / 2, minY: base, maxY: base + LEVEL, minZ: iz * CELL, maxZ: (iz + 1) * CELL };
   return { minX: ix * CELL, maxX: (ix + 1) * CELL, minY: base, maxY: base + LEVEL, minZ: iz * CELL - THICK / 2, maxZ: iz * CELL + THICK / 2 };
+}
+
+// the collider of a piece (main.js addColliders takes it through `onAdd`): its box, exact (`obb`), marked `build` so
+// controllers.js, paintball.js and build-place.js treat it as a built piece. A floor is no wall to a body whose feet are
+// within STEP_UP of its top (`stepOn`, as the bleachers are), so it's walked or driven onto; a wall always is.
+export function colliderOf(piece) {
+  const b = piece.box;
+  const c = { ...b, obb: { cx: (b.minX + b.maxX) / 2, cz: (b.minZ + b.maxZ) / 2, hx: (b.maxX - b.minX) / 2, hz: (b.maxZ - b.minZ) / 2, cs: 1, sn: 0 }, build: piece };
+  if (piece.kind === 'floor') c.stepOn = (x, z, y, mode) => (mode === 'person' || mode === 'car') && c.maxY <= y + STEP_UP;
+  return c;
 }
 
 export class BuildGrid {
@@ -115,6 +126,7 @@ export class BuildGrid {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere(); // (else pieces at the screen's edge can vanish)
     this.pieces.set(piece.key, piece);
+    piece.collider = colliderOf(piece);
     this.onAdd?.(piece);
     return true;
   }

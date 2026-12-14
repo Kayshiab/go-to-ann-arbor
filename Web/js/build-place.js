@@ -9,7 +9,7 @@ import { PIECES, MATERIALS, CELL } from './build-grid.js';
 
 const REACH = 8;            // m from the player the aim point is found within
 const PULL = 0.1;           // m the hit is pulled back along the ray
-const PLAYER = { w: 0.7, h: 1.8, step: 0.25 }; // (`step`: a floor this far over the feet is stood on, not in the body)
+const PLAYER = { w: 0.96, h: 1.8, step: 0.25 }; // (w: the walking body's 0.48 m radius, twice; `step`: a floor this far over the feet is stood on, not in the body)
 const SHRINK = 0.05;
 const BLUE = 0x4DA3FF, RED = 0xFF3B3B;
 
@@ -29,6 +29,23 @@ function rayBox(o, d, b, lo, hi) {
   _t[0] = lo; _t[1] = hi;
   if (!slab(o.x, d.x, b.minX, b.maxX, _t) || !slab(o.y, d.y, b.minY, b.maxY, _t) || !slab(o.z, d.z, b.minZ, b.maxZ, _t)) return null;
   return _t[0];
+}
+
+// whether `box` overlaps the player's own car (its box, 1.8 m tall), which isn't a collider while it's theirs: the
+// separating-axis test of the box's rectangle against the car's turned one
+function overlapsCar(box, car) {
+  const p = car.position;
+  if (box.maxY <= p.y || box.minY >= p.y + 1.8) return false;
+  const sn = Math.sin(car.heading), cs = Math.cos(car.heading), hw = car.boxW ?? 0.86, hl = car.boxL ?? 2.18;
+  const bx = (box.maxX - box.minX) / 2, bz = (box.maxZ - box.minZ) / 2;
+  const dx = (box.minX + box.maxX) / 2 - p.x, dz = (box.minZ + box.maxZ) / 2 - p.z;
+  // the world's axes: the car's extent along each
+  if (Math.abs(dx) >= bx + Math.abs(cs) * hw + Math.abs(sn) * hl) return false;
+  if (Math.abs(dz) >= bz + Math.abs(sn) * hw + Math.abs(cs) * hl) return false;
+  // the car's own (across: (cs, -sn), along: (sn, cs))
+  if (Math.abs(dx * cs - dz * sn) >= hw + bx * Math.abs(cs) + bz * Math.abs(sn)) return false;
+  if (Math.abs(dx * sn + dz * cs) >= hl + bx * Math.abs(sn) + bz * Math.abs(cs)) return false;
+  return true;
 }
 
 export class BuildPlacer {
@@ -64,7 +81,7 @@ export class BuildPlacer {
     let t = far;
     const hit = castWorldRay(this.cm, o, d, far, behind);
     if (hit) t = Math.min(t, hit.dist);
-    // (placed pieces aren't in the world data yet: step 7)
+    // (placed pieces are colliders now, but a thin one is stepped over by the march: found here by the slab test too)
     const px = player.position.x, pz = player.position.z;
     for (const p of this.grid.pieces.values()) {
       const bx = p.box;
@@ -80,6 +97,8 @@ export class BuildPlacer {
   blockedBy(box, player) {
     const cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
     const px = player.position.x, py = player.position.y, pz = player.position.z, hw = PLAYER.w / 2;
+    const car = this.cm.entities.car;
+    if (car?.position && this.cm.activeMode !== 'car' && overlapsCar(box, car)) return true;
     if (box.maxX > px - hw && box.minX < px + hw && box.maxZ > pz - hw && box.minZ < pz + hw && box.maxY > py + PLAYER.step && box.minY < py + PLAYER.h) return true;
     const xs = [box.minX + SHRINK, cx, box.maxX - SHRINK], zs = [box.minZ + SHRINK, cz, box.maxZ - SHRINK];
     const ys = [box.minY + SHRINK, box.maxY - SHRINK];
@@ -89,7 +108,7 @@ export class BuildPlacer {
     const reach = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) / 2 + 1;
     for (const c of this.cm.nearColliders(cx, cz, reach)) {
       // (a felled tree's, and the stadium's bowl, which paint rays skip too)
-      if (c.maxY < -1e5 || c.stadium) continue;
+      if (c.maxY < -1e5 || c.stadium || c.build) continue; // (a built piece: the grid's keys keep them apart, and they meet and stack)
       // a plain box (a tree, a pole, a parked car): an exact overlap, as roofHeightAt pads it by 0.5 m and the
       // sampled points can miss a thin pole between them
       if (!c.roofs && !c.polygon && !c.obb) {

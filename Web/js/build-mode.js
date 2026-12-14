@@ -24,7 +24,7 @@ const CLICK_MOVE = 5, CLICK_MS = 300;
 const PICK_GAP = 600; // ms between swings of the pickaxe
 
 export class BuildMode {
-  constructor({ scene, cm, cameraSystem, onChange, canScroll, cue, benches = [] }) {
+  constructor({ scene, cm, cameraSystem, onChange, canScroll, cue, addColliders, benches = [] }) {
     this.cue = cue;
     this.cm = cm;
     this.cameraSystem = cameraSystem;
@@ -52,6 +52,7 @@ export class BuildMode {
     this.inventory = { wood: 0, metal: 0 };
     // (build placement, build-grid.js and build-place.js: the piece, its material and its turn)
     this.grid = new BuildGrid(scene, cm);
+    this.grid.onAdd = (p) => addColliders?.([p.collider]); // (pieces are solid: main.js addColliders, step 7)
     this.placer = new BuildPlacer(scene, cm, this.grid);
     this.piece = 0; this.mat = 0; this.rot = 0;
     this.pieceBox = this.hud?.querySelector('.build-piece');

@@ -67,7 +67,8 @@ export function castWorldRays(cm, origin, dirs, maxDist = MAX_RANGE, minDist = 0
 
 function traceRay(cm, near, origin, dir, maxDist, minDist) {
   const inside = (c, x, y, z) => y >= (c.minY ?? -Infinity) && y <= roofHeightAt(c, x, z);
-  const solid = (x, y, z) => { for (const c of near) if (inside(c, x, y, z)) return c; return null; };
+  // (a built piece, c.build, is thin: the march would step over it, so it's found by a slab test below instead)
+  const solid = (x, y, z) => { for (const c of near) if (!c.build && inside(c, x, y, z)) return c; return null; };
   const ground = (x, z) => cm.getGroundHeight(x, z, 'person');
   // the water's surface over the river (and a pool), or null on dry land: paint stops there, not on the bed under it,
   // where it would be hidden
@@ -81,15 +82,42 @@ function traceRay(cm, near, origin, dir, maxDist, minDist) {
     return solid(x, y, z);
   };
 
+  // the nearest built piece the ray enters, the march then stopping there at the most
+  let bt = Infinity, bc = null, bAxis = 0;
+  for (const c of near) {
+    if (!c.build) continue;
+    let a = -Infinity, e = Infinity, axis = 0;
+    // per axis, the slab's entry and exit (no arrays: this runs per shot per piece near it)
+    for (let k = 0; k < 3; k++) {
+      const p = k === 0 ? origin.x : k === 1 ? origin.y : origin.z, v = k === 0 ? dir.x : k === 1 ? dir.y : dir.z;
+      const mn = k === 0 ? c.minX : k === 1 ? c.minY : c.minZ, mx = k === 0 ? c.maxX : k === 1 ? c.maxY : c.maxZ;
+      if (Math.abs(v) < 1e-9) { if (p < mn || p > mx) { e = -Infinity; break; } continue; }
+      let n0 = (mn - p) / v, n1 = (mx - p) / v;
+      if (n0 > n1) { const w = n0; n0 = n1; n1 = w; }
+      if (n0 > a) { a = n0; axis = k; }
+      if (n1 < e) e = n1;
+    }
+    // (a ray that starts inside the piece, or past its entry, isn't stopped by it)
+    if (a > e || a < minDist || a > maxDist || a >= bt) continue;
+    bt = a; bc = c; bAxis = axis;
+  }
+  const limit = bc ? bt : maxDist;
+
   let t0 = minDist, found = null;
-  for (let t = minDist; t <= maxDist; t += STEP) {
+  for (let t = minDist; t <= limit; t += STEP) {
     const b = blocked(t);
     if (b) { found = b; break; }
     t0 = t;
   }
-  if (!found) return null;
+  if (!found) {
+    if (!bc) return null;
+    const point = new THREE.Vector3(origin.x + dir.x * bt, origin.y + dir.y * bt, origin.z + dir.z * bt);
+    const v = bAxis === 0 ? dir.x : bAxis === 1 ? dir.y : dir.z;
+    const normal = new THREE.Vector3(bAxis === 0 ? -Math.sign(v) : 0, bAxis === 1 ? -Math.sign(v) : 0, bAxis === 2 ? -Math.sign(v) : 0);
+    return { point, normal, kind: bAxis === 1 && v < 0 ? 'roof' : 'wall', dist: bt };
+  }
   // the crossing lies between t0 (clear) and t1 (stopped)
-  let t1 = Math.min(maxDist, t0 + STEP);
+  let t1 = Math.min(limit, t0 + STEP);
   for (let i = 0; i < BISECT; i++) {
     const m = (t0 + t1) / 2;
     if (blocked(m)) t1 = m; else t0 = m;

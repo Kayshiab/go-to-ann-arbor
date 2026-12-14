@@ -4470,7 +4470,7 @@ class ThirdPersonControllerManager {
     const sn = Math.sin(c.heading), cs = Math.cos(c.heading);
     let roof = -Infinity;
     for (const k of this.nearColliders(x, z, 4)) {
-      if (isStadium(k) || k.stand || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || k.maxY - (k.minY ?? 0) < 2.2) continue;
+      if (isStadium(k) || k.stand || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
       let top = -Infinity;
       for (const [s, f] of CAR_CORNERS) top = Math.max(top, roofHeightAt(k, x + cs * s + sn * f, z - sn * s + cs * f));
       if (!Number.isFinite(top) || top > lastY + 0.6) continue;
@@ -4489,7 +4489,7 @@ class ThirdPersonControllerManager {
     standing.clear();
     let roof = -Infinity;
     for (const k of this.nearColliders(x, z, 2)) {
-      if (isStadium(k) || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || k.maxY - (k.minY ?? 0) < 2.2) continue;
+      if (isStadium(k) || k.stand || (k.stepOn && !k.build) || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
       const top = roofHeightAt(k, x, z);
       if (!Number.isFinite(top) || top > lastY + 0.6) continue;
       standing.add(k);
@@ -4541,6 +4541,8 @@ class ThirdPersonControllerManager {
   // under its roof; not a tree, a post, a parked car, the stadium's bowl or the bleachers
   solidAt(x, y, z) {
     for (const k of this.nearColliders(x, z, 0.5)) {
+      // a built wall (build-grid.js) counts within 0.5 m of its box, as roofHeightAt pads one, so the camera's samples can't step over it; a floor never
+      if (k.build) { if (k.build.kind === 'wall' && y > k.minY && y < k.maxY && x > k.minX - 0.5 && x < k.maxX + 0.5 && z > k.minZ - 0.5 && z < k.maxZ + 0.5) return true; continue; }
       if (isStadium(k) || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit) continue;
       if (y > (k.minY ?? -Infinity) && y < roofHeightAt(k, x, z) && k.maxY - (k.minY ?? 0) >= 2.2) return true;
     }
