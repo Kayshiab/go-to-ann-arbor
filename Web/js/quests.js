@@ -330,9 +330,10 @@ export class QuestSystem {
     const q = this.active;
     if (!q) return;
     this.status[q.id] = 'won';
+    // (a race's medal kept before the panel is drawn again and the save made, in clear)
+    if (result?.medal) this.medals[q.id] = result;
     log(`[quests] won ${q.id}`);
     this.clear();
-    if (result?.medal) { this.medals[q.id] = result; this.keep(); }
     this.celebrate(q, null, result?.medal ? `${result.name} · ${raceTime(result.time)}` : null);
   }
   lost(words) {
