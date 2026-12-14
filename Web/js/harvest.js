@@ -64,7 +64,7 @@ export function rayBox(origin, dir, c, lo, hi) {
 }
 
 const _o = { x: 0, y: 0, z: 0 }, _d = { x: 0, y: 0, z: 0 };
-const _box = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0 };
+const _box = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0 }, _cut = { ..._box };
 // the same for a box turned about its middle (`o`: { cx, cz, hx, hz, cs, sn }, as controllers.js reads it), from `minY` to
 // `maxY`: the ray moved into the box's own frame, where it's an ordinary box (a rigid move keeps the distances)
 function rayObb(origin, dir, o, minY, maxY, lo, hi) {
@@ -100,7 +100,7 @@ export function pickTarget(cm, origin, dir, minDist, player, worldDist = Infinit
         if (typeof k.height === 'number' && typeof k.g === 'number') top = Math.min(top, k.g + k.height + 0.2);
       }
     } else if (car) {
-      if (car.gone || car.tumble) continue;
+      if (car.gone || (car.tumble && !car.tumble.rested)) continue; // (one lying where it came to rest can be broken)
       kind = 'parked';
     } else continue;
     const o = c.obb;
@@ -108,8 +108,8 @@ export function pickTarget(cm, origin, dir, minDist, player, worldDist = Infinit
     if (o) { if (obbGap(o, player.x, player.z) > REACH) continue; }
     else if (Math.hypot(k.x - player.x, k.z - player.z) > REACH) continue;
     const lo = minDist, hi = minDist + REACH + 6;
-    const t = o ? rayObb(origin, dir, o, c.minY, top, lo, hi)
-      : rayBox(origin, dir, top === c.maxY ? c : { minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, minY: c.minY, maxY: top }, lo, hi);
+    if (!o && top !== c.maxY) { _cut.minX = c.minX; _cut.maxX = c.maxX; _cut.minZ = c.minZ; _cut.maxZ = c.maxZ; _cut.minY = c.minY; _cut.maxY = top; }
+    const t = o ? rayObb(origin, dir, o, c.minY, top, lo, hi) : rayBox(origin, dir, top === c.maxY ? c : _cut, lo, hi);
     if (t == null) continue;
     if (!best || t < best.dist) best = { collider: c, kind, item: k || null, car: car || null, dist: t };
   }

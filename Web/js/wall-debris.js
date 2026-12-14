@@ -84,7 +84,8 @@ function createWallDebris(scene, { ground = null } = {}) {
     // (fewer off a house's thin skin than off masonry, and none of them big)
     const n = wall?.count ?? Math.round((look === 'block' || look === 'brick' || look === 'stone' ? 12 : 9) + strength * 22);
     const tx = -nz, tz = nx;
-    const paint = wall?.hex ?? pick(SIDING);
+    // (a prop with no paint of its own: plain steel or boards, not a house's siding colour)
+    const paint = wall?.hex ?? (look === 'metal' || look === 'wood' ? null : pick(SIDING));
     for (let k = 0; k < n; k++) {
       const r = random();
       // siding and shakes: mostly the wall's own boards, some white trim and a little glass; masonry: pieces and dust
