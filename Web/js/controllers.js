@@ -412,7 +412,7 @@ function roofHeightAt(c, x, z) {
   const o = c.obb;
   if (o) {
     const dx = x - o.cx, dz = z - o.cz;
-    return Math.abs(dx * o.cs - dz * o.sn) <= o.hx && Math.abs(dx * o.sn + dz * o.cs) <= o.hz ? c.maxY : -Infinity;
+    return Math.abs(dx * o.cs - dz * o.sn) <= o.hx && Math.abs(dx * o.sn + dz * o.cs) <= o.hz ? (c.topAt ? c.topAt(x, z) : c.maxY) : -Infinity; // (`topAt`: a built roof's slope)
   }
   return c.maxY;
 }
@@ -4102,7 +4102,13 @@ class ThirdPersonControllerManager {
         p.jumpPrep = 0;
       }
       p.verticalVel -= 14.5 * dt;
+      const jumpFrom = p.position.y;
       p.position.y += p.verticalVel * dt;
+      // rising under a built floor or roof, the head stops at its underside (personCeiling)
+      if (p.verticalVel > 0 && this.buildRamps?.pieces.size) {
+        const ceil = this.personCeiling(p.position.x, p.position.z, jumpFrom);
+        if (p.position.y + 1.9 > ceil) { p.position.y = Math.max(groundY, ceil - 1.9); p.verticalVel = 0; }
+      }
       if (p.position.y <= groundY) {
         p.position.y = groundY;
         p.verticalVel = 0;
@@ -4511,6 +4517,17 @@ class ThirdPersonControllerManager {
     }
     return roof;
   }
+  // The underside of the lowest built floor or roof over (x, z) that's above the head (1.85 m over the feet at `y`), or
+  // Infinity: what stops a jump (updatePerson). Built pieces only; a ramp's `obb` is a band, and it's no ceiling here.
+  personCeiling(x, z, y) {
+    let ceil = Infinity;
+    for (const k of this.nearColliders(x, z, 1)) {
+      if (!k.build || k.ramp || k.minY < y + 1.85 || k.minY >= ceil) continue;
+      const o = k.obb, dx = x - o.cx, dz = z - o.cz;
+      if (Math.abs(dx * o.cs - dz * o.sn) <= o.hx && Math.abs(dx * o.sn + dz * o.cs) <= o.hz) ceil = k.minY;
+    }
+    return ceil;
+  }
   // What the player on foot stands on at (x, z): the ground (getGroundHeight), or the roof they came down on
   personFloor(x, z) {
     let y = this.getGroundHeight(x, z, 'person');
@@ -4555,8 +4572,15 @@ class ThirdPersonControllerManager {
   // under its roof; not a tree, a post, a parked car, the stadium's bowl or the bleachers
   solidAt(x, y, z) {
     for (const k of this.nearColliders(x, z, 0.5)) {
-      // a built wall (build-grid.js) counts within 0.5 m of its box, as roofHeightAt pads one, so the camera's samples can't step over it; a floor never
-      if (k.build) { if (k.build.kind === 'wall' && y > k.minY && y < k.maxY && x > k.minX - 0.5 && x < k.maxX + 0.5 && z > k.minZ - 0.5 && z < k.maxZ + 0.5) return true; continue; }
+      // a built wall (build-grid.js) counts within 0.5 m of its box, as roofHeightAt pads one, so the camera's samples can't step over it;
+      // a floor or a roof within 0.3 m of it, from 0.3 m under it to 0.3 m over its top there (not a ramp: its `obb` is a band)
+      if (k.build) {
+        if (k.ramp) continue;
+        if (k.build.kind === 'wall') { if (y > k.minY && y < k.maxY && x > k.minX - 0.5 && x < k.maxX + 0.5 && z > k.minZ - 0.5 && z < k.maxZ + 0.5) return true; continue; }
+        if (y > k.minY - 0.3 && x > k.minX - 0.3 && x < k.maxX + 0.3 && z > k.minZ - 0.3 && z < k.maxZ + 0.3
+          && y < (k.topAt ? k.topAt(Math.max(k.minX, Math.min(k.maxX, x)), Math.max(k.minZ, Math.min(k.maxZ, z))) : k.maxY) + 0.3) return true;
+        continue;
+      }
       if (isStadium(k) || k.ramp || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit) continue;
       if (y > (k.minY ?? -Infinity) && y < roofHeightAt(k, x, z) && k.maxY - (k.minY ?? 0) >= 2.2) return true;
     }

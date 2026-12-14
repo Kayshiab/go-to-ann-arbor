@@ -59,8 +59,8 @@ export class BuildPlacer {
       new THREE.MeshBasicNodeMaterial({ color: RED, transparent: true, opacity: 0.35, depthWrite: false })];
     this.geometry = new THREE.BoxGeometry(1, 1, 1);
     this.point = new THREE.Vector3();
-    this.ghosts = PIECES.map(() => {
-      const mesh = new THREE.Mesh(this.geometry, this.mats[0]);
+    this.ghosts = PIECES.map((def) => {
+      const mesh = new THREE.Mesh(def.shape?.() ?? this.geometry, this.mats[0]);
       mesh.visible = false;
       mesh.renderOrder = 5;
       mesh.frustumCulled = false;
@@ -163,11 +163,13 @@ export class BuildPlacer {
     return false;
   }
 
-  // whether a piece can't go where a built one is: a ramp under a floor (or a floor over a ramp) of the cell's own
-  // stack, as the ramp's high end would meet the floor
+  // whether a piece can't go where a built one is: a ramp under a floor or a roof (or a floor or a roof over a ramp) of the
+  // cell's own stack, as the ramp's high end would meet it, and the walker going up it would be stopped at the head (the
+  // ceiling rule, step 9, doesn't lift this: it only stops a jump); a ramp and a roof at one level share the cell's space
   stacked(piece) {
-    if (piece.kind === 'ramp') return this.grid.has(`${piece.plot}:f:${piece.ix}:${piece.iy + 1}:${piece.iz}`);
-    if (piece.kind === 'floor') return this.grid.has(`${piece.plot}:r:${piece.ix}:${piece.iy - 1}:${piece.iz}`);
+    const g = this.grid, at = (slot, dy) => g.has(`${piece.plot}:${slot}:${piece.ix}:${piece.iy + dy}:${piece.iz}`);
+    if (piece.kind === 'ramp') return at('f', 1) || at('o', 1) || at('o', 0);
+    if (piece.kind === 'floor' || piece.kind === 'roof') return at('r', -1) || (piece.kind === 'roof' && at('r', 0));
     return false;
   }
 

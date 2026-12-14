@@ -24,11 +24,13 @@ export const CAPACITY = 500; // per kind and material
 export const RAMP_THICK = 0.25; // m a ramp's slab is thick straight up (0.2 m square to the slope)
 const SIDEWALK = 0.22; // m getGroundHeight lifts a walker on a sidewalk (city-config.js TOWN_BOUNDS.sidewalkHeight), already in a plot's y0
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // a ramp's `dir`: the way it rises, 0 +x, 1 +z, 2 -x, 3 -z (the wall's edge order)
-// (step 9 appends its Roof row, with a `shape`, after the Ramp)
+export const RISE = 1.5; // m a roof's slopes rise over 2 m (the ramp's 37 degrees)
+// (a piece with a `shape` has its own mesh geometry, made once, instead of the unit box)
 export const PIECES = [
   { id: 'wall', name: 'Wall', cost: 10 },
   { id: 'floor', name: 'Floor', cost: 10 },
-  { id: 'ramp', name: 'Ramp', cost: 10 }
+  { id: 'ramp', name: 'Ramp', cost: 10 },
+  { id: 'roof', name: 'Roof', cost: 10, shape: roofGeometry }
 ];
 export const MATERIALS = [
   { id: 'wood', name: 'Wood', color: 0xB07A45, roughness: 0.85, metalness: 0 },
@@ -38,6 +40,36 @@ export const MATERIALS = [
 const CORNERS = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
+
+// A gable roof's mesh, centred on its 4 m by 1.7 m by 4 m box: a closed prism with a 0.2 m eave band, two slopes up to a
+// ridge along x, and the two gable ends closed. Made once.
+let _roofGeo = null;
+export function roofGeometry() {
+  if (_roofGeo) return _roofGeo;
+  const h = (THICK + RISE) / 2, e = CELL / 2, pos = [], nor = [];
+  // a convex polygon (in order round it) of outward normal n, fanned to triangles wound to face along n
+  const face = (pts, n) => {
+    for (let i = 1; i < pts.length - 1; i++) {
+      let a = pts[0], b = pts[i], c = pts[i + 1];
+      const cx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), cy = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+        cz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      if (cx * n[0] + cy * n[1] + cz * n[2] < 0) { const t = b; b = c; c = t; }
+      pos.push(...a, ...b, ...c); nor.push(...n, ...n, ...n);
+    }
+  };
+  const lo = -h, ev = -h + THICK, k = Math.hypot(RISE, e);
+  face([[-e, lo, -e], [e, lo, -e], [e, lo, e], [-e, lo, e]], [0, -1, 0]);
+  for (const z of [-e, e]) {
+    face([[-e, lo, z], [e, lo, z], [e, ev, z], [-e, ev, z]], [0, 0, Math.sign(z)]);
+    face([[-e, ev, z], [e, ev, z], [e, h, 0], [-e, h, 0]], [0, e / k, Math.sign(z) * RISE / k]);
+  }
+  for (const x of [-e, e]) face([[x, lo, -e], [x, lo, e], [x, ev, e], [x, h, 0], [x, ev, -e]], [Math.sign(x), 0, 0]);
+  _roofGeo = new THREE.BufferGeometry();
+  _roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  _roofGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  _roofGeo.computeBoundingSphere();
+  return _roofGeo;
+}
 
 // The slope shared by ramps (step 8) and roofs (step 9). s = { cx, cz (the cell's middle), ux, uz (the unit direction it
 // rises along; across the ridge for a gable), half (m from the middle to the low edge along it), low (the height at the low
@@ -93,7 +125,8 @@ export function rampBand(piece, y, top) {
 }
 
 // the instance matrix of a piece into `m`: its box (a wall, a floor), or for a ramp the 5 m by 0.2 m by 4 m slab, tilted to
-// the slope about the axis across its rise and turned to its `dir`. (step 9 adds its roof's turn here)
+// the slope about the axis across its rise and turned to its `dir`, or for a roof its own mesh at the box's middle, turned
+// a quarter turn for each `dir` (0 runs the ridge along x)
 export function pieceMatrix(piece, m) {
   const b = piece.box;
   if (piece.kind === 'ramp') {
@@ -105,6 +138,7 @@ export function pieceMatrix(piece, m) {
     return m.compose(_p, _q2, _s.set(Math.hypot(CELL, s.rise), THICK, CELL));
   }
   _p.set((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2);
+  if (piece.kind === 'roof') return m.compose(_p, _q.setFromAxisAngle(_Y, piece.dir * Math.PI / 2), _s.set(1, 1, 1));
   return m.compose(_p, _q.identity(), _s.set(b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ));
 }
 
@@ -112,6 +146,7 @@ export function pieceMatrix(piece, m) {
 export function pieceBox(kind, slot, ix, iy, iz, y0) {
   const base = y0 + iy * LEVEL;
   if (kind === 'ramp') return { minX: ix * CELL, maxX: (ix + 1) * CELL, minY: base - RAMP_THICK, maxY: base + LEVEL, minZ: iz * CELL, maxZ: (iz + 1) * CELL };
+  if (kind === 'roof') return { minX: ix * CELL, maxX: (ix + 1) * CELL, minY: base, maxY: base + THICK + RISE, minZ: iz * CELL, maxZ: (iz + 1) * CELL };
   if (kind === 'floor') return { minX: ix * CELL, maxX: (ix + 1) * CELL, minY: base - THICK, maxY: base, minZ: iz * CELL, maxZ: (iz + 1) * CELL };
   if (slot === 'wx') return { minX: ix * CELL - THICK / 2, maxX: ix * CELL + THICK / 2, minY: base, maxY: base + LEVEL, minZ: iz * CELL, maxZ: (iz + 1) * CELL };
   return { minX: ix * CELL, maxX: (ix + 1) * CELL, minY: base, maxY: base + LEVEL, minZ: iz * CELL - THICK / 2, maxZ: iz * CELL + THICK / 2 };
@@ -147,6 +182,17 @@ export function colliderOf(piece) {
     };
     c.ray = (o2, d, lo, hi) => raySlope(s, c, o2, d, lo, hi);
   }
+  if (piece.kind === 'roof') {
+    // not ground (no `ramp`): its top is roofHeightAt's through `topAt`, stood on by personRoof and carRoof. A wall to a body
+    // whose feet are more than STEP_UP under the top at the nearest point of it (so from an eave you step on, and at a
+    // gable end near the ridge it's a wall), and none to a walker whose head only reaches its underside (as a floor)
+    const s = piece.slope, bx = c.minX, bz = c.minZ;
+    c.slope = s;
+    c.topAt = (x, z) => slopeTop(s, x, z);
+    c.stepOn = (x, z, y, mode) => (mode === 'person' || mode === 'car') && slopeTop(s, Math.max(bx, Math.min(c.maxX, x)), Math.max(bz, Math.min(c.maxZ, z))) <= y + STEP_UP
+      || (mode === 'person' && c.minY >= y + HEAD_ROOM);
+    c.ray = (o, d, lo, hi) => raySlope(s, c, o, d, lo, hi);
+  }
   if (piece.kind === 'floor') c.stepOn = (x, z, y, mode) => (mode === 'person' || mode === 'car') && c.maxY <= y + STEP_UP
     || (mode === 'person' && c.minY >= y + HEAD_ROOM);
   return c;
@@ -167,7 +213,7 @@ export class BuildGrid {
     this.meshes = new Map(); // `${kind}:${mat}` to its InstancedMesh
     for (const p of PIECES) {
       for (const m of MATERIALS) {
-        const mesh = new THREE.InstancedMesh(this.geometry, new THREE.MeshStandardNodeMaterial({ color: m.color, roughness: m.roughness, metalness: m.metalness }), CAPACITY);
+        const mesh = new THREE.InstancedMesh(p.shape?.() ?? this.geometry, new THREE.MeshStandardNodeMaterial({ color: m.color, roughness: m.roughness, metalness: m.metalness }), CAPACITY);
         mesh.count = 0;
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.name = `build-${p.id}-${m.id}`;
@@ -242,6 +288,12 @@ export class BuildGrid {
     if (kind === 'floor') return { slot: 'f', ix, iy: clamp(Math.round((point.y - plot.y0) / LEVEL)), iz };
     // (a little lenient: an aim on the ground, at or just under the plot's y0, is level 0)
     const iy = clamp(Math.floor((point.y - plot.y0 + 0.3) / LEVEL));
+    if (kind === 'roof') {
+      // the ridge runs along x (0) or z (1): the slope nearest the player faces them (the look, if they stand in the cell), then turned
+      let rx = (ix + 0.5) * CELL - from.x, rz = (iz + 0.5) * CELL - from.z;
+      if (Math.abs(rx) < CELL / 2 && Math.abs(rz) < CELL / 2) { rx = look.x; rz = look.z; }
+      return { slot: 'o', ix, iy: clamp(Math.round((point.y - plot.y0) / LEVEL)), iz, dir: ((Math.abs(rx) > Math.abs(rz) ? 1 : 0) + rot) % 2 };
+    }
     if (kind === 'ramp') {
       // it rises away from the player (along the look if they stand in its cell), then turned by `rot`
       let rx = (ix + 0.5) * CELL - from.x, rz = (iz + 0.5) * CELL - from.z;
@@ -266,6 +318,8 @@ export class BuildGrid {
     if (s.dir != null) p.dir = s.dir; // (a ramp's, and step 9's roof's: the turn the key doesn't hold)
     if (kind === 'ramp') p.slope = { cx: (s.ix + 0.5) * CELL, cz: (s.iz + 0.5) * CELL, ux: DIRS[s.dir][0], uz: DIRS[s.dir][1], half: CELL / 2,
       low: plot.y0 + s.iy * LEVEL, rise: LEVEL, gable: false, thick: RAMP_THICK };
+    if (kind === 'roof') p.slope = { cx: (s.ix + 0.5) * CELL, cz: (s.iz + 0.5) * CELL, ux: s.dir, uz: 1 - s.dir, half: CELL / 2,
+      low: plot.y0 + s.iy * LEVEL + THICK, rise: RISE, gable: true }; // (across the ridge: dir 0, along z; dir 1, along x)
     return p;
   }
 
@@ -292,5 +346,6 @@ export class BuildGrid {
   dispose() {
     for (const mesh of this.meshes.values()) { mesh.removeFromParent(); mesh.material.dispose(); mesh.dispose(); }
     this.geometry.dispose();
+    _roofGeo?.dispose(); _roofGeo = null;
   }
 }
