@@ -9,24 +9,26 @@ import { PIECES, MATERIALS, CELL } from './build-grid.js';
 
 const REACH = 8;            // m from the player the aim point is found within
 const PULL = 0.1;           // m the hit is pulled back along the ray
-const PLAYER = { w: 0.7, h: 1.8 };
+const PLAYER = { w: 0.7, h: 1.8, step: 0.25 }; // (`step`: a floor this far over the feet is stood on, not in the body)
 const SHRINK = 0.05;
 const BLUE = 0x4DA3FF, RED = 0xFF3B3B;
 
 const _v = new THREE.Vector3();
 
-// the distance along the ray at which it first enters `b` (a box), from `lo` to `hi`, or null (the slab test)
+// the distance along the ray at which it first enters `b` (a box), from `lo` to `hi`, or null (the slab test, per axis:
+// no arrays, as it runs for each piece near the player every frame)
+function slab(p, v, min, max, t) {
+  if (Math.abs(v) < 1e-9) return p >= min && p <= max;
+  let a = (min - p) / v, c = (max - p) / v;
+  if (a > c) { const s = a; a = c; c = s; }
+  t[0] = Math.max(t[0], a); t[1] = Math.min(t[1], c);
+  return t[0] <= t[1];
+}
+const _t = [0, 0];
 function rayBox(o, d, b, lo, hi) {
-  let t0 = lo, t1 = hi;
-  const axes = [[o.x, d.x, b.minX, b.maxX], [o.y, d.y, b.minY, b.maxY], [o.z, d.z, b.minZ, b.maxZ]];
-  for (const [p, v, min, max] of axes) {
-    if (Math.abs(v) < 1e-9) { if (p < min || p > max) return null; continue; }
-    let a = (min - p) / v, c = (max - p) / v;
-    if (a > c) [a, c] = [c, a];
-    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
-    if (t0 > t1) return null;
-  }
-  return t0;
+  _t[0] = lo; _t[1] = hi;
+  if (!slab(o.x, d.x, b.minX, b.maxX, _t) || !slab(o.y, d.y, b.minY, b.maxY, _t) || !slab(o.z, d.z, b.minZ, b.maxZ, _t)) return null;
+  return _t[0];
 }
 
 export class BuildPlacer {
@@ -37,6 +39,7 @@ export class BuildPlacer {
     this.mats = [new THREE.MeshBasicNodeMaterial({ color: BLUE, transparent: true, opacity: 0.35, depthWrite: false }),
       new THREE.MeshBasicNodeMaterial({ color: RED, transparent: true, opacity: 0.35, depthWrite: false })];
     this.geometry = new THREE.BoxGeometry(1, 1, 1);
+    this.point = new THREE.Vector3();
     this.ghosts = PIECES.map(() => {
       const mesh = new THREE.Mesh(this.geometry, this.mats[0]);
       mesh.visible = false;
@@ -70,14 +73,14 @@ export class BuildPlacer {
       if (s != null) t = Math.min(t, s);
     }
     const pull = t < far ? PULL : 0;
-    return new THREE.Vector3(o.x + d.x * (t - pull), o.y + d.y * (t - pull), o.z + d.z * (t - pull));
+    return this.point.set(o.x + d.x * (t - pull), o.y + d.y * (t - pull), o.z + d.z * (t - pull));
   }
 
   // whether the box can't stand: in a collider, on the player, or wholly underground
   blockedBy(box, player) {
     const cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
     const px = player.position.x, py = player.position.y, pz = player.position.z, hw = PLAYER.w / 2;
-    if (box.maxX > px - hw && box.minX < px + hw && box.maxZ > pz - hw && box.minZ < pz + hw && box.maxY > py && box.minY < py + PLAYER.h) return true;
+    if (box.maxX > px - hw && box.minX < px + hw && box.maxZ > pz - hw && box.minZ < pz + hw && box.maxY > py + PLAYER.step && box.minY < py + PLAYER.h) return true;
     const xs = [box.minX + SHRINK, cx, box.maxX - SHRINK], zs = [box.minZ + SHRINK, cz, box.maxZ - SHRINK];
     const ys = [box.minY + SHRINK, box.maxY - SHRINK];
     let under = true;
@@ -85,7 +88,15 @@ export class BuildPlacer {
     if (under) return true;
     const reach = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) / 2 + 1;
     for (const c of this.cm.nearColliders(cx, cz, reach)) {
-      if (c.maxY < -1e5) continue;
+      // (a felled tree's, and the stadium's bowl, which paint rays skip too)
+      if (c.maxY < -1e5 || c.stadium) continue;
+      // a plain box (a tree, a pole, a parked car): an exact overlap, as roofHeightAt pads it by 0.5 m and the
+      // sampled points can miss a thin pole between them
+      if (!c.roofs && !c.polygon && !c.obb) {
+        if (c.maxX > box.minX + SHRINK && c.minX < box.maxX - SHRINK && c.maxZ > box.minZ + SHRINK && c.minZ < box.maxZ - SHRINK
+          && c.maxY > box.minY + SHRINK && (c.minY ?? -Infinity) < box.maxY - SHRINK) return true;
+        continue;
+      }
       for (const x of xs) for (const z of zs) for (const y of ys) {
         if (y >= (c.minY ?? -Infinity) && y <= roofHeightAt(c, x, z)) return true;
       }

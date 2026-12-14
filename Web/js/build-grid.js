@@ -25,6 +25,7 @@ export const MATERIALS = [
   { id: 'metal', name: 'Metal', color: 0x9AA5B1, roughness: 0.4, metalness: 0.8 }
 ];
 
+const CORNERS = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
 // the box of a piece in a plot whose level 0 is at `y0`
@@ -69,7 +70,7 @@ export class BuildGrid {
       if (dx * dx + dz * dz <= r2) return this.plots[p.plot];
     }
     let top = -Infinity;
-    for (const [ox, oz] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) top = Math.max(top, this.cm.getGroundHeight(x + ox * CELL / 2, z + oz * CELL / 2, 'person'));
+    for (const [ox, oz] of CORNERS) top = Math.max(top, this.cm.getGroundHeight(x + ox * CELL / 2, z + oz * CELL / 2, 'person'));
     return { id: this.plots.length, y0: top + 0.02, isNew: true };
   }
 
@@ -119,7 +120,7 @@ export class BuildGrid {
   }
 
   dispose() {
-    for (const mesh of this.meshes.values()) { mesh.removeFromParent(); mesh.material.dispose(); }
+    for (const mesh of this.meshes.values()) { mesh.removeFromParent(); mesh.material.dispose(); mesh.dispose(); }
     this.geometry.dispose();
   }
 }

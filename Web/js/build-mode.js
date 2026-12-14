@@ -172,6 +172,9 @@ export class BuildMode {
     const t0 = performance.now();
     const cur = this.placer.current;
     if (!cur) return;
+    // (checked again: a second click before the next frame's update would find the same, now taken, slot)
+    if (cur.reason === 'ok' && this.grid.has(cur.piece.key)) cur.reason = 'taken';
+    if (cur.reason === 'ok' && (this.inventory[cur.mat] || 0) < cur.cost) cur.reason = 'cost';
     if (cur.reason === 'cost') { this.pop(`Need ${cur.cost} ${cur.mat}`); return; }
     if (cur.reason !== 'ok') { this.pop('Blocked'); return; }
     if (this.grid.full(cur.piece.kind, cur.piece.mat) || !this.grid.add(cur.piece, cur.plot)) { this.pop('No room for more'); return; }
