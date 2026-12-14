@@ -89,3 +89,10 @@ Test on desktop Chrome in Build Mode, on foot, with the Pickaxe, within 3 m of t
 
 ## Not in this step
 Cars in traffic; curb carts and picnic shelters; bleachers, ball-diamond benches and other props with no `knock` (merged in chunks, no box to pick); a plastic or third material (step 12); respawning broken things; building (steps 6 to 9); chests (step 10); new sounds (step 11).
+
+## Implementation notes (found while building)
+- `rayBox` wasn't exported from `harvest.js` before; it is now (unchanged otherwise). `pickTree` stays as a thin wrapper over `pickTarget` (trees only); nothing calls it.
+- `wallDebris.smash` had no way to throw only 3 to 5 chips (its minimum was 9 pieces, spread over a wall's width), so its `wall` argument gained two optional fields: `count` (exact piece count) and `tight` (thrown from close about the point). The car burst uses `count: 28` to stay under about 30 pieces.
+- `pickTarget` also skips a parked car that is mid-`tumble` (being shoved), and searches `REACH + 4` for colliders so a long car or fence whose middle is farther than 3 m but whose edge is in reach is still found.
+- The last hit on a tree also sets `item.harvested`, harmless since it is `down` afterward.
+- The `Tree` material rule is `treeProps(trunk)` in `harvest.js`, so `PROPS` holds only props and cars.

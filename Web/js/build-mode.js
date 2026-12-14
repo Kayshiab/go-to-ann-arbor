@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { log } from '../lamp-game.js';
 import { isTypingInField } from './city-config.js';
 import { castWorldRay, castWorldRays, spreadDirections, SplatPool, MAX_RANGE, GUNS } from './paintball.js';
-import { pickTree, treeHits, WOOD_PER_HIT, WOOD_BONUS } from './harvest.js';
+import { pickTarget, treeProps, PROPS } from './harvest.js';
 import { HeldItems } from './held-items.js';
 
 export const TOOLS = [
@@ -153,9 +153,9 @@ export class BuildMode {
     if (this.toolId === 'gun') this.fire(); else this.chop();
   }
 
-  // a swing of the pickaxe at the tree under the crosshair, if one is within reach: wood for the hit, and the tree goes
-  // over on the last of the hits it takes (felled by knockdowns.js, which tips it away with its thud and leaves its
-  // trunk lying where it fell)
+  // a swing of the pickaxe at the tree or prop under the crosshair, if one is within reach: its material for the hit and
+  // a few chips off it, and it breaks on the last of the hits it takes (harvest.js has what each gives; a knock item is
+  // tipped or thrown by knockdowns.js, a parked car goes in a burst of metal)
   chop() {
     const t0 = performance.now();
     this.held.swing();
@@ -163,33 +163,52 @@ export class BuildMode {
     const ray = this.aimRay();
     const behind = ray.origin.distanceTo(player.position);
     const world = castWorldRay(this.cm, ray.origin, ray.direction, MAX_RANGE, behind);
-    const hit = pickTree(this.cm, ray.origin, ray.direction, behind, player.position, world ? world.dist : Infinity);
+    const hit = pickTarget(this.cm, ray.origin, ray.direction, behind, player.position, world ? world.dist : Infinity);
     if (!hit) { log(`[build] swing at nothing, ${(performance.now() - t0).toFixed(2)} ms`); return; }
-    const need = treeHits(hit.item.trunk), taken = (this.chopped.get(hit.collider) || 0) + 1;
+    const def = hit.kind === 'tree' ? treeProps(hit.item.trunk) : PROPS[hit.kind];
+    const need = def.hits, taken = (this.chopped.get(hit.collider) || 0) + 1;
     this.chopped.set(hit.collider, taken);
-    const felled = taken >= need;
-    const wood = WOOD_PER_HIT + (felled ? WOOD_BONUS : 0);
-    this.inventory.wood += wood;
-    if (felled) {
-      // away from the player (the knock helper takes a direction, and a mass so large that any speed fells it, gently)
-      const dx = hit.item.x - player.position.x, dz = hit.item.z - player.position.z;
-      this.cm.knockdowns?.hit(hit.collider, 4, 1e6, dx || ray.direction.x, dz || ray.direction.z);
-    }
-    this.cue?.('thud', hit.point, felled ? 0.9 : 0.5);
-    this.pop(`+${wood}`);
+    const last = taken >= need;
+    const amount = def.per + (last ? def.bonus : 0);
+    this.inventory[def.mat] += amount;
+    // (out from the player: where the break leans, and the way chips fly back toward them)
+    const fx = (hit.item ? hit.item.x : hit.car.x) - player.position.x, fz = (hit.item ? hit.item.z : hit.car.z) - player.position.z;
+    const fl = Math.hypot(fx, fz) || 1;
+    const nx = -fx / fl, nz = -fz / fl;
+    const look = def.mat;
+    const hex = hit.car ? new THREE.Color(hit.car.hex).getHex() : undefined;
+    const debris = this.cm.wallDebris;
+    debris?.smash(hit.point.x, hit.point.y, hit.point.z, nx, nz, 0, { look, hex, count: 3 + Math.floor(Math.random() * 3), tight: true });
+    if (last) {
+      if (hit.car) {
+        // a parked car goes in a burst of metal (parkedCars.forget: gone, its box dropped, nothing saved)
+        this.cm.parkedCars?.forget(hit.car);
+        debris?.smash(hit.car.x, hit.collider.minY, hit.car.z, nx, nz, 1, { look: 'metal', hex, count: 28 });
+        this.cue?.('crash', hit.point, 0.8);
+      } else {
+        // (marked, so a thing that stands up again after being thrown, like a trash can, isn't harvested twice)
+        hit.item.harvested = true;
+        // away from the player (the knock helper takes a direction, and a mass so large that any speed breaks it, gently;
+        // its own sounds and effects follow: a hydrant's gush, a lamp going dark, a tree's thud)
+        this.cm.knockdowns?.hit(hit.collider, 4, 1e6, fx || ray.direction.x, fz || ray.direction.z);
+        debris?.smash(hit.point.x, hit.point.y, hit.point.z, nx, nz, 0.5, { look, hex });
+      }
+    } else this.cue?.(look === 'metal' ? 'crash' : 'thud', hit.point, look === 'metal' ? 0.25 : 0.5);
+    this.pop(`+${amount} ${def.mat}`, def.mat);
     this.draw();
-    log(`[build] chop tree hit ${taken}/${need}, +${wood} wood (${this.inventory.wood}), ${felled ? 'felled, ' : ''}${(performance.now() - t0).toFixed(2)} ms`);
+    log(`[build] chop ${hit.kind} hit ${taken}/${need}, +${amount} ${def.mat} (${this.inventory[def.mat]}), ${last ? 'broken, ' : ''}${(performance.now() - t0).toFixed(2)} ms`);
   }
 
-  // a number rising from the crosshair, and the wood count pulsing
-  pop(text) {
+  // a number rising from the crosshair, and the counter of the material it's of pulsing
+  pop(text, mat = 'wood') {
     if (!this.hud) return;
     const el = document.createElement('div');
     el.className = 'build-pop';
     el.textContent = text;
     this.hud.appendChild(el);
     setTimeout(() => el.remove(), 900);
-    if (this.woodEl) { this.woodEl.classList.remove('pulse'); void this.woodEl.offsetWidth; this.woodEl.classList.add('pulse'); }
+    const counter = mat === 'metal' ? this.metalEl : this.woodEl;
+    if (counter) { counter.classList.remove('pulse'); void counter.offsetWidth; counter.classList.add('pulse'); }
   }
 
   // the gun's pellets along the crosshair, from the player outward (the camera is behind them, and what's between is
