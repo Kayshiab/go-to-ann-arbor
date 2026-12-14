@@ -15,6 +15,7 @@ export const CELL = 4;
 export const LEVEL = 3;
 export const THICK = 0.2;
 export const STEP_UP = 0.6; // m a floor's top may be over the feet and still be walked onto (controllers.js personRoof's step)
+const HEAD_ROOM = 1.6; // m over the feet a floor's underside may be and only meet the head (the body is 1.9 m tall)
 export const PLOT_RADIUS = 24;
 export const CAPACITY = 500; // per kind and material
 export const PIECES = [
@@ -43,7 +44,10 @@ export function pieceBox(kind, slot, ix, iy, iz, y0) {
 export function colliderOf(piece) {
   const b = piece.box;
   const c = { ...b, obb: { cx: (b.minX + b.maxX) / 2, cz: (b.minZ + b.maxZ) / 2, hx: (b.maxX - b.minX) / 2, hz: (b.maxZ - b.minZ) / 2, cs: 1, sn: 0 }, build: piece };
-  if (piece.kind === 'floor') c.stepOn = (x, z, y, mode) => (mode === 'person' || mode === 'car') && c.maxY <= y + STEP_UP;
+  // (nor to one on foot under it whose head only reaches it: a jump under a level-1 floor pokes the head in, and a wall
+  // there would shove them out from under it to its edge)
+  if (piece.kind === 'floor') c.stepOn = (x, z, y, mode) => (mode === 'person' || mode === 'car') && c.maxY <= y + STEP_UP
+    || (mode === 'person' && c.minY >= y + HEAD_ROOM);
   return c;
 }
 

@@ -109,6 +109,8 @@ function traceRay(cm, near, origin, dir, maxDist, minDist) {
     if (b) { found = b; break; }
     t0 = t;
   }
+  // (the march's last sample can fall up to a step short of the piece: something of the world's at its face is nearer)
+  if (!found && bc) found = blocked(bt);
   if (!found) {
     if (!bc) return null;
     const point = new THREE.Vector3(origin.x + dir.x * bt, origin.y + dir.y * bt, origin.z + dir.z * bt);
