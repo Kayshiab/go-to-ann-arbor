@@ -1690,6 +1690,16 @@ body.touch-enabled .pop-item { min-height: 44px; }
   font-variant-numeric: tabular-nums; box-shadow: 0 8px 28px rgba(0, 0, 0, .3); pointer-events: none;
 }
 .race-hud.hidden { display: none; }
+.race-rival-marker {
+  position: fixed; z-index: 56; display: flex; align-items: center; gap: 5px; transform: translate(-50%, -50%);
+  padding: 5px 9px; border: 2px solid #111923; border-radius: 999px; background: #ffcb05; color: #111923;
+  font: 900 12px/1 system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap;
+  box-shadow: 0 2px 12px #0009, 0 0 14px #ffcb0580; pointer-events: none;
+}
+.race-rival-marker.hidden { display: none; }
+.race-rival-arrow { display: inline-block; font-size: 16px; line-height: 1; transform-origin: center; }
+.race-rival-marker.offscreen { border-color: #fff; }
+.race-rival-icon { font-size: 23px; line-height: .9; }
 .race-dialog {
   position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
   overflow: auto; background: rgba(4, 11, 18, .72); backdrop-filter: blur(5px); color: #f4f7fb; font-family: system-ui, sans-serif;

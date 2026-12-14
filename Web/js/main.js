@@ -2954,9 +2954,12 @@ async function initApp() {
     ground: (x, z) => groundHeight(x, z),
     notice: showNotice,
     audio: audioSystem,
+    roadNetwork: trafficSystem.network,
+    resetCamera: () => cameraSystem.resetForTeleport(),
     modeChanged: (active) => trafficSystem.setRaceExclusion(active ? (x, z) => racingZones?.isOnTrack(x, z) : null)
   });
   mapSystem.raceRoute = null;
+  mapSystem.raceRival = null;
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.workSites = (roadWork?.closures || []).map((e) => ({ x: e.sx + e.dx * e.len / 2, z: e.sz + e.dz * e.len / 2 }));
@@ -3536,8 +3539,9 @@ async function initApp() {
       controllerManager.swings.update(dt, swingFoci, swingCreak);
     }
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
-    racingZones?.update(dt);
+    racingZones?.update(dt, cameraSystem.camera);
     mapSystem.raceRoute = racingZones?.raceRoute || null;
+    mapSystem.raceRival = racingZones?.npc ? { x: racingZones.npc.position.x, z: racingZones.npc.position.z } : null;
     {
       const cm = controllerManager, look = cm.carLook;
       const mode = cm.activeMode, inCar = mode === 'car' && !cm.entities.car.bike;

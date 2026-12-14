@@ -7,36 +7,24 @@ const PACES = {
   cycling: { Easy: 18, Intermediate: 22, Difficult: 26 }
 };
 
-// Points follow the mapped campus walks and roads (world coordinates are metres, north is -z).
-// Gate names correspond to the landmarks racers must pass, in order.
+// Course starts and checkpoints are landmark anchors. At runtime they are snapped to the
+// existing road graph and connected by road segments (world coordinates are metres).
 export const RACE_COURSES = [
   {
     id: 'north', name: 'North Campus Loop', zone: { x: 2480, z: -1273 },
-    route: [
-      { x: 2480, z: -1273 }, { x: 2480, z: -1325 }, { x: 2535, z: -1350 },
-      { x: 2580, z: -1370 }, { x: 2614, z: -1390 }, { x: 2644, z: -1483, gate: 'BBB' },
-      { x: 2620, z: -1484 }, { x: 2595, z: -1475, gate: 'EECS' },
-      { x: 2608, z: -1408 }, { x: 2648, z: -1338 }, { x: 2698, z: -1277, gate: 'Duderstadt' },
-      { x: 2756, z: -1236 }, { x: 2740, z: -1165 }, { x: 2650, z: -1172 },
-      { x: 2560, z: -1150 }, { x: 2500, z: -1170 }, { x: 2480, z: -1273, finish: true }
-    ],
-    gates: [5, 7, 10], distanceLabel: 'about 0.7 mi'
+    checkpoints: [
+      { x: 2644, z: -1483, gate: 'BBB' },
+      { x: 2595, z: -1475, gate: 'EECS' },
+      { x: 2698, z: -1277, gate: 'Duderstadt' }
+    ]
   },
   {
-    id: 'central', name: 'Central Campus Diag Loop', zone: { x: 620, z: 610 },
-    route: [
-      { x: 620, z: 610 }, { x: 634, z: 603 }, { x: 634, z: 523 },
-      { x: 650, z: 445 }, { x: 650, z: 380 }, { x: 730, z: 320 },
-      { x: 854, z: 284, gate: 'The Diag' }, { x: 900, z: 300 },
-      { x: 900, z: 250 }, { x: 820, z: 250 }, { x: 790, z: 320 },
-      { x: 820, z: 220 }, { x: 850, z: 160 }, { x: 820, z: 113, gate: 'Ingalls Mall' },
-      { x: 815, z: 95, gate: 'Hill Auditorium' }, { x: 920, z: 108 },
-      { x: 1039, z: 119 }, { x: 1136, z: 238 }, { x: 1136, z: 481 },
-      { x: 1039, z: 517 }, { x: 900, z: 520 }, { x: 900, z: 620 },
-      { x: 838, z: 702 }, { x: 600, z: 705 }, { x: 464, z: 700 },
-      { x: 636, z: 705 }, { x: 634, z: 603 }, { x: 620, z: 610, finish: true }
-    ],
-    gates: [6, 13, 14], distanceLabel: 'about 2 mi'
+    id: 'central', name: 'Central Campus Diag Loop', zone: { x: 648, z: 470 },
+    checkpoints: [
+      { x: 854, z: 284, gate: 'The Diag' },
+      { x: 820, z: 113, gate: 'Ingalls Mall' },
+      { x: 815, z: 95, gate: 'Hill Auditorium' }
+    ]
   }
 ];
 
@@ -57,6 +45,128 @@ function routeMetrics(course) {
   } };
 }
 
+function roadGraph(network) {
+  const adjacency = new Map();
+  const segments = new Map();
+  const addNode = (node) => { if (!adjacency.has(node)) adjacency.set(node, []); };
+  for (const edge of network?.edges || []) {
+    const a = edge.from, b = edge.to;
+    if (!a || !b || a === b) continue;
+    addNode(a); addNode(b);
+    const key = a.id < b.id ? `${a.id}:${b.id}` : `${b.id}:${a.id}`;
+    if (segments.has(key)) continue;
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    if (length < 5) continue;
+    const segment = { a, b, length };
+    segments.set(key, segment);
+    adjacency.get(a).push({ node: b, length });
+    adjacency.get(b).push({ node: a, length });
+  }
+  return { adjacency, segments: [...segments.values()] };
+}
+
+function nearestRoadAnchor(point, graph) {
+  let best = null;
+  for (const segment of graph.segments) {
+    const hit = pointSegment(point, segment.a, segment.b);
+    if (!best || hit.d < best.d) best = { ...hit, a: segment.a, b: segment.b, length: segment.length };
+  }
+  if (!best || best.d > 240) throw new Error(`No nearby road found for racing waypoint (${point.x}, ${point.z}); closest road is ${best?.d.toFixed(0) ?? 'unknown'} m away.`);
+  return { x: best.x, z: best.z, a: best.a, b: best.b, t: best.t, length: best.length, d: best.d };
+}
+
+class MinHeap {
+  constructor() { this.items = []; }
+  push(item) {
+    const items = this.items; items.push(item);
+    let i = items.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (items[parent].distance <= item.distance) break;
+      items[i] = items[parent]; i = parent;
+    }
+    items[i] = item;
+  }
+  pop() {
+    const items = this.items, first = items[0], last = items.pop();
+    if (items.length && last) {
+      let i = 0;
+      while (true) {
+        const left = i * 2 + 1, right = left + 1;
+        if (left >= items.length) break;
+        const child = right < items.length && items[right].distance < items[left].distance ? right : left;
+        if (items[child].distance >= last.distance) break;
+        items[i] = items[child]; i = child;
+      }
+      items[i] = last;
+    }
+    return first;
+  }
+  get size() { return this.items.length; }
+}
+
+function roadPath(from, to, graph) {
+  const starts = [{ node: from.a, cost: from.t * from.length }, { node: from.b, cost: (1 - from.t) * from.length }];
+  const ends = [{ node: to.a, cost: to.t * to.length }, { node: to.b, cost: (1 - to.t) * to.length }];
+  if ((from.a === to.a && from.b === to.b) || (from.a === to.b && from.b === to.a)) {
+    return [{ x: from.x, z: from.z }, { x: to.x, z: to.z }];
+  }
+  const distance = new Map(), previous = new Map(), origin = new Map(), heap = new MinHeap();
+  for (const start of starts) {
+    if (start.cost >= (distance.get(start.node) ?? Infinity)) continue;
+    distance.set(start.node, start.cost); origin.set(start.node, start.node); heap.push({ node: start.node, distance: start.cost });
+  }
+  let endChoice = null;
+  const endCost = new Map();
+  for (const end of ends) endCost.set(end.node, Math.min(end.cost, endCost.get(end.node) ?? Infinity));
+  while (heap.size) {
+    const current = heap.pop();
+    if (current.distance !== distance.get(current.node)) continue;
+    if (endChoice && current.distance >= endChoice.distance) break;
+    const finalCost = endCost.get(current.node);
+    if (finalCost != null && current.distance + finalCost < (endChoice?.distance ?? Infinity)) endChoice = { node: current.node, distance: current.distance + finalCost };
+    for (const link of graph.adjacency.get(current.node) || []) {
+      const nextDistance = current.distance + link.length;
+      if (nextDistance >= (distance.get(link.node) ?? Infinity)) continue;
+      distance.set(link.node, nextDistance); previous.set(link.node, current.node); origin.set(link.node, origin.get(current.node));
+      heap.push({ node: link.node, distance: nextDistance });
+    }
+  }
+  if (!endChoice) throw new Error(`Could not connect the road route near (${from.x}, ${from.z}) to (${to.x}, ${to.z}).`);
+  const nodes = [];
+  for (let node = endChoice.node; node; node = previous.get(node)) {
+    nodes.push({ x: node.x, z: node.z });
+    if (node === origin.get(endChoice.node)) break;
+  }
+  nodes.reverse();
+  return [{ x: from.x, z: from.z }, ...nodes, { x: to.x, z: to.z }];
+}
+
+function buildRoadCourse(definition, network) {
+  const graph = roadGraph(network);
+  if (!graph.segments.length) throw new Error('The road network is not available for racing courses.');
+  const anchors = [nearestRoadAnchor(definition.zone, graph), ...definition.checkpoints.map((point) => nearestRoadAnchor(point, graph))];
+  const points = [{ x: anchors[0].x, z: anchors[0].z }];
+  const gates = [];
+  for (let i = 1; i <= anchors.length; i++) {
+    const isFinish = i === anchors.length;
+    const target = isFinish ? anchors[0] : anchors[i];
+    const segment = roadPath(anchors[i - 1], target, graph);
+    for (const point of segment.slice(1)) {
+      const attrs = !isFinish && point === segment.at(-1) ? { gate: definition.checkpoints[i - 1].gate } : {};
+      const last = points.at(-1);
+      if (Math.hypot(point.x - last.x, point.z - last.z) < 0.2) Object.assign(last, attrs);
+      else points.push({ x: point.x, z: point.z, ...attrs });
+    }
+    if (!isFinish) gates.push(points.length - 1);
+  }
+  points[points.length - 1].finish = true;
+  const course = { ...definition, route: points, gates };
+  const metrics = routeMetrics(course);
+  course.distanceLabel = `about ${(metrics.length / 1609.344).toFixed(1)} mi`;
+  return { ...course, ...metrics };
+}
+
 function mesh(geometry, material) {
   const m = new THREE.Mesh(geometry, material);
   m.castShadow = false;
@@ -66,9 +176,9 @@ function mesh(geometry, material) {
 
 function makeRacer(mode, color) {
   const root = new THREE.Group();
-  const jersey = new THREE.MeshStandardMaterial({ color, roughness: 0.82 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xc58d68, roughness: 0.9 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x202733, roughness: 0.8 });
+  const jersey = new THREE.MeshBasicMaterial({ color, toneMapped: false, depthTest: false });
+  const skin = new THREE.MeshBasicMaterial({ color: 0xffd6ad, toneMapped: false, depthTest: false });
+  const dark = new THREE.MeshBasicMaterial({ color: 0x17202c, toneMapped: false, depthTest: false });
   const head = mesh(new THREE.SphereGeometry(0.19, 10, 8), skin);
   head.position.set(0, 1.55, 0);
   const torso = mesh(new THREE.CapsuleGeometry(0.22, 0.48, 3, 7), jersey);
@@ -96,19 +206,23 @@ function makeRacer(mode, color) {
     }
     root.userData.arms = arms; root.userData.legs = legs;
   }
+  const marker = mesh(new THREE.ConeGeometry(0.25, 0.48, 4), new THREE.MeshBasicMaterial({ color: 0xff6b35, toneMapped: false, depthTest: false }));
+  marker.position.y = 2.45; marker.rotation.y = Math.PI / 4; marker.renderOrder = 999; root.add(marker);
+  root.traverse((object) => { if (object.isMesh) object.renderOrder = 998; });
   root.userData.materials = [jersey, skin, dark];
   return root;
 }
 
 export class RacingZones {
-  constructor({ scene, controllerManager, ground, notice, audio, modeChanged }) {
+  constructor({ scene, controllerManager, ground, notice, audio, modeChanged, roadNetwork, resetCamera }) {
     this.scene = scene;
     this.cm = controllerManager;
     this.ground = ground;
     this.notice = notice;
     this.audio = audio;
     this.modeChanged = modeChanged;
-    this.courses = RACE_COURSES.map((course) => ({ ...course, ...routeMetrics(course) }));
+    this.resetCamera = resetCamera;
+    this.courses = RACE_COURSES.map((course) => buildRoadCourse(course, roadNetwork));
     this.state = 'idle';
     this.mode = null;
     this.course = null;
@@ -131,6 +245,7 @@ export class RacingZones {
     scene.add(this.trackGroup);
     this.npc = null;
     this.penaltyFlash = null;
+    this.rivalMarker = null;
     this.buildCourses();
     this.buildDialog();
   }
@@ -157,12 +272,18 @@ export class RacingZones {
       ring.rotation.x = Math.PI / 2; ring.position.set(course.zone.x, this.ground(course.zone.x, course.zone.z) + 0.12, course.zone.z);
       group.add(ring);
 
-      const verts = [];
-      for (let i = 0; i < course.points.length; i++) {
-        const p = course.points[i]; verts.push(new THREE.Vector3(p.x, this.ground(p.x, p.z) + 0.18, p.z));
+      const path = new THREE.Group();
+      for (let i = 1; i < course.points.length; i++) {
+        const a = course.points[i - 1], b = course.points[i];
+        const start = new THREE.Vector3(a.x, this.ground(a.x, a.z) + 0.22, a.z);
+        const end = new THREE.Vector3(b.x, this.ground(b.x, b.z) + 0.22, b.z);
+        const direction = end.clone().sub(start), length = direction.length();
+        if (length < 0.1) continue;
+        const segment = mesh(new THREE.CylinderGeometry(0.22, 0.22, length, 6), trackMat);
+        segment.position.copy(start).add(end).multiplyScalar(0.5);
+        segment.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+        path.add(segment);
       }
-      const curve = new THREE.CatmullRomCurve3(verts, false, 'centripetal');
-      const path = mesh(new THREE.TubeGeometry(curve, Math.max(100, Math.ceil(course.points.length * 9)), 0.18, 5, false), trackMat);
       path.visible = false; group.add(path); this.lines.push({ course, path });
       const first = course.points[0], second = course.points[1], startYaw = Math.atan2(second.x - first.x, second.z - first.z);
       const startLine = mesh(new THREE.BoxGeometry(8.5, 0.055, 0.45), startMat);
@@ -228,6 +349,11 @@ export class RacingZones {
     wrap.className = 'race-dialog hidden'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-labelledby', 'race-title');
     wrap.innerHTML = `<div class="race-card"><button class="race-close" type="button" aria-label="Close race dialog">×</button><p class="race-kicker">ANN ARBOR TIME TRIAL</p><h2 id="race-title"></h2><p class="race-summary"></p><div class="race-fields"><label for="race-difficulty">Opponent difficulty</label><select id="race-difficulty"><option>Easy</option><option>Intermediate</option><option>Difficult</option></select></div><div class="race-actions"><button class="race-start" type="button">Start race</button><button class="race-cancel" type="button">Cancel</button></div><div class="race-leaderboard"></div></div>`;
     document.body.appendChild(wrap); this.dialog = wrap;
+    const rivalMarker = document.createElement('div');
+    rivalMarker.id = 'race-rival-marker'; rivalMarker.className = 'race-rival-marker hidden';
+    rivalMarker.setAttribute('aria-hidden', 'true');
+    rivalMarker.innerHTML = '<span class="race-rival-icon">🏃</span><span class="race-rival-arrow">▲</span><span>RIVAL</span>';
+    document.body.appendChild(rivalMarker); this.rivalMarker = rivalMarker;
     wrap.querySelector('.race-close').addEventListener('click', () => {
       if (this.state === 'results') this.dismissResults();
       else this.closeDialog(true);
@@ -270,9 +396,10 @@ export class RacingZones {
     const course = this.course, start = course.points[0], next = course.points[1];
     this.blockedZone = course.id;
     const heading = Math.atan2(next.x - start.x, next.z - start.z);
-    this.cm.teleportActiveTo(start.x - Math.cos(heading) * 2, start.z + Math.sin(heading) * 2, heading);
+    this.cm.teleportActiveTo(start.x - Math.sin(heading) * 2.2, start.z - Math.cos(heading) * 2.2, heading);
     const entity = this.cm.getActiveEntity();
     entity.heading = heading; entity.speed = 0; entity.position.y = this.cm.getGroundHeight(entity.position.x, entity.position.z, this.cm.activeMode);
+    this.resetCamera?.();
     this.state = 'countdown'; this.countdown = 3.2; this.elapsed = 0; this.penalty = 0;
     this.checkpoint = 0; this.npcCheckpoint = 0; this.checkpointDeadline = null; this.finishDeadline = null; this.finishDeadlineFor = null; this.npcDistance = 0; this.playerFinish = null; this.npcFinish = null;
     this.playerProgress = 0;
@@ -283,7 +410,7 @@ export class RacingZones {
     objects.path.visible = true; objects.rails.visible = true; objects.startLine.visible = true;
     objects.spectators.bodies.visible = objects.spectators.heads.visible = true;
     objects.gates.forEach((g) => { g.visible = true; });
-    this.npc = makeRacer(this.mode, 0xd33b45);
+    this.npc = makeRacer(this.mode, 0xff5638);
     this.scene.add(this.npc);
     this.makePenaltyEffect();
     this.setNpcAtDistance(0, heading, start);
@@ -323,7 +450,7 @@ export class RacingZones {
     this.npc.userData.wheels?.forEach((wheel) => { wheel.rotation.x += 0.45; });
   }
 
-  update(dt) {
+  update(dt, camera = null) {
     if (this.touchCooldown > 0) this.touchCooldown = Math.max(0, this.touchCooldown - dt);
     const entity = this.cm.getActiveEntity(), pos = entity?.position;
     if (this.state === 'idle' && pos) {
@@ -334,6 +461,9 @@ export class RacingZones {
     }
     if (this.state === 'inviting' && (!pos || !this.course || Math.hypot(pos.x - this.course.zone.x, pos.z - this.course.zone.z) > 18)) this.closeDialog();
     if (!['countdown', 'racing'].includes(this.state) || !pos) return;
+    const rivalIcon = this.rivalMarker?.querySelector('.race-rival-icon');
+    if (rivalIcon) rivalIcon.textContent = this.mode === 'cycling' ? '🚴' : '🏃';
+    this.updateRivalMarker(camera);
     const now = performance.now();
     const raceDt = Math.max(0, (now - (this.lastWallClock ?? now)) / 1000);
     this.lastWallClock = now;
@@ -408,6 +538,28 @@ export class RacingZones {
     if (this.elapsed % 0.15 < dt) this.hud(this.hudText());
   }
 
+  updateRivalMarker(camera) {
+    const marker = this.rivalMarker;
+    if (!marker || !this.npc || !camera) return;
+    marker.classList.remove('hidden');
+    const point = this.npc.position.clone(); point.y += 2.8; point.project(camera);
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    const toRival = this.npc.position.clone().sub(camera.position);
+    let x = point.x, y = point.y;
+    const behind = forward.dot(toRival) < 0;
+    if (behind) { x = -x; y = -y; }
+    const outside = behind || point.z < -1 || point.z > 1 || Math.abs(point.x) > 0.88 || Math.abs(point.y) > 0.72;
+    if (outside) {
+      const scale = Math.max(1, Math.abs(x) / 0.82, Math.abs(y) / 0.66);
+      x /= scale; y /= scale;
+    }
+    marker.style.left = `${(x * 0.5 + 0.5) * window.innerWidth}px`;
+    marker.style.top = `${(-y * 0.5 + 0.5) * window.innerHeight}px`;
+    marker.classList.toggle('offscreen', outside);
+    const arrow = marker.querySelector('.race-rival-arrow');
+    if (arrow) arrow.style.transform = `rotate(${Math.atan2(-y, x) + Math.PI / 2}rad)`;
+  }
+
   strike(entity) {
     this.penalty = 5;
     this.cm.raceFrozen = true;
@@ -447,7 +599,12 @@ export class RacingZones {
     const completed = ['Winner', 'Opponent wins', 'You finished'].includes(result);
     if (completed && this.course && this.mode) this.saveResult(this.course, this.mode, this.playerFinish ?? this.elapsed, result);
     this.state = 'results'; this.raceRoute = null;
-    if (this.npc) { this.scene.remove(this.npc); this.npc.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); this.npc = null; }
+    if (this.npc) {
+      this.scene.remove(this.npc);
+      this.npc.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+      this.npc = null;
+    }
+    this.rivalMarker?.classList.add('hidden');
     if (this.penaltyFlash) { this.scene.remove(this.penaltyFlash); this.penaltyFlash.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); this.penaltyFlash = null; }
     this.setCourseVisible(this.course, false);
     this.cm.raceFrozen = false;
@@ -492,6 +649,7 @@ export class RacingZones {
 
   dismissResults() {
     this.dialog.classList.add('hidden'); this.state = 'idle'; this.course = null; this.mode = null;
+    this.rivalMarker?.classList.add('hidden');
     this.cm.raceFrozen = false;
     this.playerFinish = this.npcFinish = null; this.finishDeadline = this.checkpointDeadline = null;
   }
@@ -543,7 +701,7 @@ export class RacingZones {
   }
 
   dispose() {
-    this.dialog?.remove(); this.scene.remove(this.trackGroup);
+    this.dialog?.remove(); this.rivalMarker?.remove(); this.scene.remove(this.trackGroup);
     this.trackGroup.traverse((o) => { o.geometry?.dispose?.(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material?.dispose?.(); });
     this.audioContext?.close?.();
   }

@@ -23,20 +23,20 @@ Give players two short, replayable races that make use of the Ann Arbor campus m
 
 ## Courses
 
-Each course is one lap. The North Campus loop is deliberately compact; the Central Campus loop is about 1.7 miles and follows additional paths around the Diag.
+Each course is one lap. Both routes use the game's connected road network. Start and checkpoint landmarks are snapped to nearby roads, then joined with connected road segments so the route avoids building footprints. The displayed distance is calculated from the resulting road route.
 
 ### North Campus
 
 - Start and finish near Panda Express at Pierpont Commons.
-- Follow a mix of campus paths and roads.
+- Stay on roads around North Campus.
 - Pass the Bob and Betty Beyster Building (BBB), the EECS Building, and the Duderstadt Center in that order, then return to Pierpont Commons.
-- Keep the route short and avoid unnecessary detours. The current mapped route is about 0.7 miles.
+- Keep the route short and avoid unnecessary detours.
 
 ### Central Campus
 
 - Start and finish at the Michigan Union.
-- Make one loop around the Diag using nearby Central Campus paths and landmarks.
-- Use landmarks along the route as checkpoints. The current mapped loop is about 1.7 miles.
+- Make one loop around the Diag on nearby Central Campus roads.
+- Use nearby road positions at landmarks along the route as checkpoints.
 
 The routes use the project's metre-based campus coordinates. The North checkpoints are BBB, EECS, and Duderstadt in order. Central checkpoints are the Diag, Ingalls Mall, and Hill Auditorium. All checkpoints are mandatory and the final segment connects to the start line.
 
