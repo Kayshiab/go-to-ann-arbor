@@ -8,7 +8,7 @@ import { isTypingInField } from './city-config.js';
 import { castWorldRay, castWorldRays, spreadDirections, SplatPool, MAX_RANGE, GUNS } from './paintball.js';
 import { pickTree, treeHits, WOOD_PER_HIT, WOOD_BONUS } from './harvest.js';
 import { HeldItems } from './held-items.js';
-import { Chests, rollLoot } from './chests.js';
+import { Chests, rollLoot, REACH } from './chests.js';
 
 export const TOOLS = [
   { id: 'gun', name: 'Gun' },
@@ -123,12 +123,12 @@ export class BuildMode {
     const person = this.cm.entities.person;
     if (person) person.hold = this.held; // (stays set: the arms ease off the tool after the mode ends, controllers.js)
     this.held.update(dt, person, this.active, this.toolId, this.gunDef.color, this.cameraSystem.camera);
-    if (person) this.chests.update(dt, person.position, this.active);
+    if (person) this.chests.update(dt, person, this.active);
     // the chest under the crosshair, if one is within reach (the ray and the world's distance only worked out near one)
     let aim = null;
     if (this.active && person && this.chests.near(person.position)) {
       const ray = this.aimRay(), behind = ray.origin.distanceTo(person.position);
-      aim = this.chests.aimed(ray, behind, person.position, () => castWorldRay(this.cm, ray.origin, ray.direction, MAX_RANGE, behind)?.dist ?? Infinity);
+      aim = this.chests.aimed(ray, behind, person.position, () => castWorldRay(this.cm, ray.origin, ray.direction, behind + REACH + 6, behind)?.dist ?? Infinity);
     }
     this.chestAim = aim;
     this.promptEl?.classList.toggle('show', !!aim);
