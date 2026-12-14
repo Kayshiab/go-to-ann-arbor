@@ -263,13 +263,14 @@
   <!-- Build Mode (build-mode.js): the crosshair, the tools (mouse wheel) and the materials, shown while it's on -->
   <div id="build-hud" class="build-hud" aria-hidden="true">
     <div class="build-crosshair"></div>
+    <div class="build-prompt"><kbd>F</kbd> Open</div>
     <div class="build-bar panel">
       <div class="build-tools">
         <span class="build-tool active" data-tool="gun">Gun</span>
         <span class="build-tool" data-tool="pickaxe">Pickaxe</span>
         <span class="build-tool" data-tool="build">Build</span>
       </div>
-      <div class="build-gun"><kbd>[</kbd><span class="build-swatch" data-gun-swatch></span><span data-gun-name>Marker</span><kbd>]</kbd></div>
+      <div class="build-gun"><kbd>[</kbd><span class="build-swatch" data-gun-swatch></span><span data-gun-name>Marker</span><kbd>]</kbd><span class="build-pips"><i class="build-gun-pip" data-gun-pip="marker"></i><i class="build-gun-pip" data-gun-pip="rapid"></i><i class="build-gun-pip" data-gun-pip="scatter"></i></span></div>
       <div class="build-piece dim"><kbd>Z</kbd><span data-piece-name>Wall</span><span data-piece-mat>Wood</span><span data-piece-cost>10</span></div>
       <div class="build-mats"><span>Wood <b data-count="wood">0</b></span><span>Metal <b data-count="metal">0</b></span></div>
     </div>

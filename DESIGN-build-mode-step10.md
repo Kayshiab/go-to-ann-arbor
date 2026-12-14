@@ -89,3 +89,12 @@ Test on desktop Chrome in Build Mode, on foot, starting from the Diag after a re
 
 ## Not in this step
 Chests built with the Build tool, chests that respawn, rarer chest tiers, new guns beyond the three in `GUNS`, ammo, keeping unlocks across reloads, a chest glow or sound that draws the player from a distance, a minimap marker for chests, and anything for the second split-screen player.
+
+## Implementation notes (found while building)
+- The worktree started from `main`, which lacks Build Mode; it was fast-forwarded to the `build-mode` branch before the work.
+- `chestSpots(benches, cm)` checks colliders at load (both ends of the picked bench, kept in order), but the ground-height check is lazy, as specced: `Chests.level(spot)` runs the first time a spot comes within draw range and may drop it, so the number of live chests can be slightly under the logged spot count. The collider check ignores a small (at most 3 m) box that contains the bench's middle, taken to be the bench's own.
+- `rollLoot(locked, first)` is a pure function taking the ids of locked guns and whether this is the first chest; `Chests.openedCount` counts opens (the first chest is `openedCount === 1` right after `open()`).
+- `Chests.aimed(ray, minDist, player, worldDist)` also accepts a function for `worldDist`, so the world ray march only happens when a chest is actually met. `BuildMode.update` also skips all aim work unless `Chests.near(player)` (an unopened, modelled chest within 3 m) is true.
+- `controlHints.build` got `pad: [BUTTON.X]` on the F row, like every other mode's.
+- `pop(text, pulse)`: the second argument is the element to pulse (default the wood count, `null` for none).
+- Gun pips are `<i>` elements inside `.build-gun`; the colour is set inline from `GUNS[i].css` when unlocked and removed when locked.

@@ -1899,6 +1899,30 @@ body.hud-minimized .hud-bottom-left:has(#wanted-stars.show) > :not(#wanted-stars
 .build-piece [data-piece-mat] { color: var(--text-2); font-weight: 500; }
 .build-piece [data-piece-cost] { color: #FFCB05; }
 .build-piece [data-piece-cost].short { color: #FF3B3B; }
+.build-pips { display: flex; gap: 4px; margin-left: 2px; }
+.build-gun-pip { position: relative; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.build-gun-pip.locked { background: #5b6068; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+/* a padlock: a small body with a shackle above it */
+.build-gun-pip.locked::before { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 3px; border-radius: 1px; background: #cfd3d8; transform: translate(-50%, -20%); }
+.build-gun-pip.locked::after { content: ''; position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; border: 1px solid #cfd3d8; border-bottom: 0; border-radius: 2px 2px 0 0; transform: translate(-50%, -105%); }
+.build-prompt {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 40px);
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.build-prompt.show { display: flex; }
+.build-prompt kbd { padding: 1px 6px; border-radius: 4px; font-size: 12px; background: rgba(255, 255, 255, 0.18); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
 .build-swatch { width: 12px; height: 12px; border-radius: 50%; background: #FFCB05; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
 .build-pop {
   position: absolute;

@@ -1243,6 +1243,7 @@ async function initApp() {
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // Build Mode (build-mode.js): Y on foot toggles it; a crosshair, tools and materials, the player free to walk
   const build = new BuildMode({ scene, cm: controllerManager, cameraSystem, canScroll: () => !mapSystem.isFullMapOpen,
+    benches: (details.made.obstacles || []).filter((o) => o.kind === 'bench' && o.yaw != null),
     cue: (kind, at, intensity) => audioSystem?.cue(kind, at, intensity),
     onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
@@ -1671,7 +1672,8 @@ async function initApp() {
   // forward and back change the bait
   controlHints.fishing = [{ keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Cast · Reel' }, { keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Bait' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop fishing' }];
   // Build Mode (build-mode.js): the mouse aims (the crosshair is the middle of the screen), the wheel changes the tool
-  controlHints.build = [{ keys: ['Mouse'], does: 'Aim' }, { keys: ['Click'], does: 'Fire' }, { keys: ['Wheel'], does: 'Tool' }, { keys: ['KeyZ'], does: 'Piece' }, { keys: ['Right click'], does: 'Turn' }, { keys: ['[', ']'], does: 'Gun · Material' }, { keys: ['KeyY'], does: 'Leave Build Mode' }];
+  controlHints.build = [{ keys: ['Mouse'], does: 'Aim' }, { keys: ['Click'], does: 'Fire' }, { keys: ['Wheel'], does: 'Tool' }, { keys: ['KeyZ'], does: 'Piece' }, { keys: ['Right click'], does: 'Turn' }, { keys: ['[', ']'], does: 'Gun · Material' }, { keys: ['KeyY'], does: 'Leave Build Mode' },
+    { keys: ['KeyF'], pad: [BUTTON.X], does: '', getIn: true }];
   // On a playground swing: forward and back pump it, F jumps off
   controlHints.swing = [{ keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Pump' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Jump off' }];
   // Getting out of a car on the move or the helicopter in the air is a jump, and its hint says so
@@ -1712,6 +1714,7 @@ async function initApp() {
     if (p.onBus) return 'Get off';
     if (golf.active) return 'Stop golfing';
     if (fishing.active) return 'Stop fishing';
+    if (build.chestAim) return 'Open chest';
     if (p.swing) return 'Jump off';
     if (!p.sitting && teeToPlay(p) >= 0) return 'Play golf';
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
@@ -2180,6 +2183,7 @@ async function initApp() {
     // golf: from a tee, a round; while playing, stopped
     if (was === 'person' && golf.active) { golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
+    if (was === 'person' && build.openChest()) return;
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
       const tee = teeToPlay(p);
       if (tee >= 0) { golf.start(tee); return; }
