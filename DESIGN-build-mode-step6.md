@@ -89,3 +89,10 @@ Test on desktop Chrome in Build Mode, on foot, with the Build tool and at least 
 
 ## Not in this step
 Collision with placed pieces (step 7); ramps (step 8) and roofs (step 9), beyond room for them in `PIECES` and the slots; a held item for the Build tool (a hammer or blueprint, with grips and a rest pose in `held-items.js`); drag-building and hold-to-place; editing, damaging or removing pieces (step 12); a support rule; building in a vehicle or on water; saving builds across reloads.
+
+## Implementation notes (found while building)
+- The worktree started at `main`, which lacks Build Mode steps 1 to 4b, so `build-mode` was fast-forwarded in first.
+- **Level rounding.** A wall's level is `floor((y - y0 + 0.3) / 3)`, not `floor((y - y0) / 3)`: a plot's `y0` is the highest ground plus 2 cm, so an aim point on the ground is just under `y0` and would otherwise land on level -1. Levels are also clamped to 0 or more (no basements), then to one below to two above the player's level.
+- **Hints.** The `[` `]` hint now reads `Gun · Material` since the keys do both.
+- `BuildGrid` takes `(scene, cm)` and `add(piece, plot)` also keeps the plot (a plot is only recorded when its first piece is placed). `slotFor` takes the player's position and `rot` as extra arguments.
+- The player box test uses `player.position.y` as the feet.

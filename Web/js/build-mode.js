@@ -8,6 +8,8 @@ import { isTypingInField } from './city-config.js';
 import { castWorldRay, castWorldRays, spreadDirections, SplatPool, MAX_RANGE, GUNS } from './paintball.js';
 import { pickTarget, treeProps, PROPS } from './harvest.js';
 import { HeldItems } from './held-items.js';
+import { BuildGrid, PIECES, MATERIALS } from './build-grid.js';
+import { BuildPlacer } from './build-place.js';
 
 export const TOOLS = [
   { id: 'gun', name: 'Gun' },
@@ -42,11 +44,16 @@ export class BuildMode {
     this.chopped = new WeakMap(); // (a tree's collider to the hits it has taken)
     this.gun = 0; // (which of GUNS: kept while the page is open)
     this.inventory = { wood: 0, metal: 0 };
+    // (build placement, build-grid.js and build-place.js: the piece, its material and its turn)
+    this.grid = new BuildGrid(scene, cm);
+    this.placer = new BuildPlacer(scene, cm, this.grid);
+    this.piece = 0; this.mat = 0; this.rot = 0;
+    this.pieceBox = this.hud?.querySelector('.build-piece');
     this.lastShot = -Infinity;
     // (the paint outlives the mode: it stays until the page is reloaded)
     this.press = null;
     // (`dragged`: the mouse has moved too far for a click, so it's the camera's; `held`: an auto gun has taken over)
-    this.onDown = (e) => { if (e.button === 0 && e.pointerType !== 'touch') this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), dragged: false, held: false }; else this.press = null; };
+    this.onDown = (e) => { if (e.button === 0 && !e.ctrlKey && e.pointerType !== 'touch') this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), dragged: false, held: false }; else this.press = null; };
     this.onMove = (e) => {
       const p = this.press;
       if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= CLICK_MOVE) p.dragged = true;
@@ -62,8 +69,15 @@ export class BuildMode {
     this.onKey = (e) => {
       if (!this.active || e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTypingInField(e)) return;
       if (this.canScroll && !this.canScroll()) return;
-      if (e.code === 'BracketRight') this.nextGun(1);
-      else if (e.code === 'BracketLeft') this.nextGun(-1);
+      if (e.code === 'BracketRight') { if (this.toolId === 'build') this.nextMat(1); else this.nextGun(1); }
+      else if (e.code === 'BracketLeft') { if (this.toolId === 'build') this.nextMat(-1); else this.nextGun(-1); }
+      else if (e.code === 'KeyZ') { this.piece = ((this.piece + (e.shiftKey ? -1 : 1)) % PIECES.length + PIECES.length) % PIECES.length; this.draw(); }
+    };
+    // (a right-click turns the piece; the browser's menu never opens while the mode is on)
+    this.onMenu = (e) => {
+      if (!this.active) return;
+      e.preventDefault();
+      if (this.toolId === 'build' && (!this.canScroll || this.canScroll())) { this.rot = (this.rot + 1) % 4; this.draw(); }
     };
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('blur', this.onCancel);
@@ -73,6 +87,7 @@ export class BuildMode {
     canvas.addEventListener('pointermove', this.onMove, true);
     canvas.addEventListener('pointerup', this.onUp, true);
     canvas.addEventListener('pointercancel', this.onCancel, true);
+    canvas.addEventListener('contextmenu', this.onMenu, true);
     this.canvas = canvas;
     this.onWheel = (e) => this.wheel(e);
     // (in the capture phase, so the wheel changes the tool and no longer also zooms the camera: cameras.js has its own
@@ -111,6 +126,7 @@ export class BuildMode {
       p.held = true;
       this.act();
     }
+    this.placer.update(this.active && this.toolId === 'build', this.active && this.toolId === 'build' ? this.aimRay() : null, this);
     const person = this.cm.entities.person;
     if (person) person.hold = this.held; // (stays set: the arms ease off the tool after the mode ends, controllers.js)
     this.held.update(dt, person, this.active, this.toolId, this.gunDef.color, this.cameraSystem.camera);
@@ -123,6 +139,11 @@ export class BuildMode {
 
   nextGun(step) {
     this.gun = ((this.gun + step) % GUNS.length + GUNS.length) % GUNS.length;
+    this.draw();
+  }
+
+  nextMat(step) {
+    this.mat = ((this.mat + step) % MATERIALS.length + MATERIALS.length) % MATERIALS.length;
     this.draw();
   }
 
@@ -139,10 +160,30 @@ export class BuildMode {
     this.draw();
   }
 
-  // a click: a shot with the Gun, a swing with the Pickaxe
+  // a click: a shot with the Gun, a swing with the Pickaxe, a piece placed with the Build tool
   click() {
-    if (!this.active || (this.toolId !== 'gun' && this.toolId !== 'pickaxe') || (this.canScroll && !this.canScroll())) return;
-    this.act();
+    if (!this.active || (this.canScroll && !this.canScroll())) return;
+    if (this.toolId === 'build') this.place();
+    else this.act();
+  }
+
+  // the piece the ghost shows, if it can go: its cost taken from the inventory
+  place() {
+    const t0 = performance.now();
+    const cur = this.placer.current;
+    if (!cur) return;
+    // (checked again: a second click before the next frame's update would find the same, now taken, slot)
+    if (cur.reason === 'ok' && this.grid.has(cur.piece.key)) cur.reason = 'taken';
+    if (cur.reason === 'ok' && (this.inventory[cur.mat] || 0) < cur.cost) cur.reason = 'cost';
+    if (cur.reason === 'cost') { this.pop(`Need ${cur.cost} ${cur.mat}`); return; }
+    if (cur.reason !== 'ok') { this.pop('Blocked'); return; }
+    if (this.grid.full(cur.piece.kind, cur.piece.mat) || !this.grid.add(cur.piece, cur.plot)) { this.pop('No room for more'); return; }
+    this.inventory[cur.mat] -= cur.cost;
+    const b = cur.piece.box;
+    this.cue?.('thud', { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2, z: (b.minZ + b.maxZ) / 2 }, 0.3);
+    this.pop(`-${cur.cost}`);
+    this.draw();
+    log(`[build] place ${cur.piece.kind} ${cur.mat} ${cur.piece.key} (${this.grid.pieces.size} pieces), ${(performance.now() - t0).toFixed(2)} ms`);
   }
 
   // one use of the tool in hand, if its gap since the last has passed
@@ -244,6 +285,13 @@ export class BuildMode {
     if (this.gunName) this.gunName.textContent = g.name;
     if (this.gunSwatch) this.gunSwatch.style.background = g.css;
     this.gunBox?.classList.toggle('dim', this.toolId !== 'gun');
+    if (this.pieceBox) {
+      const def = PIECES[this.piece], m = MATERIALS[this.mat];
+      const set = (k, v) => { const el = this.pieceBox.querySelector(`[data-piece-${k}]`); if (el) el.textContent = v; };
+      set('name', def.name); set('mat', m.name); set('cost', def.cost);
+      this.pieceBox.classList.toggle('dim', this.toolId !== 'build');
+      this.pieceBox.querySelector('[data-piece-cost]')?.classList.toggle('short', this.inventory[m.id] < def.cost);
+    }
     if (this.woodEl) this.woodEl.textContent = this.inventory.wood;
     if (this.metalEl) this.metalEl.textContent = this.inventory.metal;
   }
@@ -256,6 +304,9 @@ export class BuildMode {
     this.canvas.removeEventListener('pointermove', this.onMove, true);
     this.canvas.removeEventListener('pointerup', this.onUp, true);
     this.canvas.removeEventListener('pointercancel', this.onCancel, true);
+    this.canvas.removeEventListener('contextmenu', this.onMenu, true);
+    this.placer.dispose();
+    this.grid.dispose();
     this.splats.dispose();
     this.quit();
     if (this.cm.entities.person?.hold === this.held) this.cm.entities.person.hold = null;
