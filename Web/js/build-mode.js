@@ -8,6 +8,7 @@ import { isTypingInField } from './city-config.js';
 import { castWorldRay, castWorldRays, spreadDirections, SplatPool, MAX_RANGE, GUNS } from './paintball.js';
 import { pickTree, treeHits, WOOD_PER_HIT, WOOD_BONUS } from './harvest.js';
 import { HeldItems } from './held-items.js';
+import { Chests, rollLoot } from './chests.js';
 
 export const TOOLS = [
   { id: 'gun', name: 'Gun' },
@@ -21,7 +22,7 @@ const CLICK_MOVE = 5, CLICK_MS = 300;
 const PICK_GAP = 600; // ms between swings of the pickaxe
 
 export class BuildMode {
-  constructor({ scene, cm, cameraSystem, onChange, canScroll, cue }) {
+  constructor({ scene, cm, cameraSystem, onChange, canScroll, cue, benches = [] }) {
     this.cue = cue;
     this.cm = cm;
     this.cameraSystem = cameraSystem;
@@ -41,6 +42,11 @@ export class BuildMode {
     this.held = new HeldItems(scene);
     this.chopped = new WeakMap(); // (a tree's collider to the hits it has taken)
     this.gun = 0; // (which of GUNS: kept while the page is open)
+    this.unlocked = new Set(['marker']); // (the guns had: chests give the rest, step 10; kept while the page is open)
+    this.chests = new Chests(scene, cm, benches);
+    this.chestAim = null; // (the unopened chest under the crosshair, in reach: chests.js)
+    this.promptEl = this.hud?.querySelector('.build-prompt');
+    this.pipEls = this.hud ? [...this.hud.querySelectorAll('[data-gun-pip]')] : [];
     this.inventory = { wood: 0, metal: 0 };
     this.lastShot = -Infinity;
     // (the paint outlives the mode: it stays until the page is reloaded)
@@ -96,6 +102,9 @@ export class BuildMode {
   quit() {
     if (!this.active) return;
     this.active = false;
+    this.chestAim = null;
+    this.chests.hide();
+    this.promptEl?.classList.remove('show');
     this.hud?.classList.remove('show');
     log('[build] build mode off');
     this.onChange?.();
@@ -114,6 +123,36 @@ export class BuildMode {
     const person = this.cm.entities.person;
     if (person) person.hold = this.held; // (stays set: the arms ease off the tool after the mode ends, controllers.js)
     this.held.update(dt, person, this.active, this.toolId, this.gunDef.color, this.cameraSystem.camera);
+    if (person) this.chests.update(dt, person.position, this.active);
+    // the chest under the crosshair, if one is within reach (the ray and the world's distance only worked out near one)
+    let aim = null;
+    if (this.active && person && this.chests.near(person.position)) {
+      const ray = this.aimRay(), behind = ray.origin.distanceTo(person.position);
+      aim = this.chests.aimed(ray, behind, person.position, () => castWorldRay(this.cm, ray.origin, ray.direction, MAX_RANGE, behind)?.dist ?? Infinity);
+    }
+    this.chestAim = aim;
+    this.promptEl?.classList.toggle('show', !!aim);
+  }
+
+  // F on a chest in sight (main.js getInOrOut): opens it for its loot, and says whether there was one
+  openChest() {
+    const spot = this.chestAim;
+    if (!this.active || !spot) return false;
+    const t0 = performance.now();
+    this.chests.open(spot);
+    this.chestAim = null;
+    this.promptEl?.classList.remove('show');
+    this.cue?.('creak', { x: spot.x, y: spot.y + 0.3, z: spot.z }, 0.8);
+    const loot = rollLoot(GUNS.filter((g) => !this.unlocked.has(g.id)).map((g) => g.id), this.chests.openedCount === 1);
+    this.inventory.wood += loot.wood;
+    this.inventory.metal += loot.metal;
+    const found = [];
+    if (loot.gun) { this.unlocked.add(loot.gun); found.push([`${GUNS.find((g) => g.id === loot.gun).name} unlocked`, null]); }
+    found.push([`+${loot.wood} wood`, this.woodEl], [`+${loot.metal} metal`, this.metalEl]);
+    found.forEach(([text, el], i) => setTimeout(() => this.pop(text, el), i * 250));
+    this.draw();
+    log(`[build] chest opened: ${loot.gun || 'no gun'}, +${loot.wood} wood, +${loot.metal} metal, ${(performance.now() - t0).toFixed(2)} ms`);
+    return true;
   }
 
   get gunDef() { return GUNS[this.gun]; }
@@ -121,8 +160,15 @@ export class BuildMode {
   get auto() { return this.toolId === 'gun' ? this.gunDef.auto : this.toolId === 'pickaxe'; }
   get gap() { return this.toolId === 'gun' ? this.gunDef.gap : PICK_GAP; }
 
+  // the next gun had, in this direction (those not yet found by a chest are passed over)
   nextGun(step) {
-    this.gun = ((this.gun + step) % GUNS.length + GUNS.length) % GUNS.length;
+    let g = this.gun;
+    for (let i = 0; i < GUNS.length; i++) {
+      g = ((g + step) % GUNS.length + GUNS.length) % GUNS.length;
+      if (this.unlocked.has(GUNS[g].id)) break;
+    }
+    if (g === this.gun) { this.pop('Open chests for more guns', null); return; }
+    this.gun = g;
     this.draw();
   }
 
@@ -182,14 +228,14 @@ export class BuildMode {
   }
 
   // a number rising from the crosshair, and the wood count pulsing
-  pop(text) {
+  pop(text, pulse = this.woodEl) {
     if (!this.hud) return;
     const el = document.createElement('div');
     el.className = 'build-pop';
     el.textContent = text;
     this.hud.appendChild(el);
     setTimeout(() => el.remove(), 900);
-    if (this.woodEl) { this.woodEl.classList.remove('pulse'); void this.woodEl.offsetWidth; this.woodEl.classList.add('pulse'); }
+    if (pulse) { pulse.classList.remove('pulse'); void pulse.offsetWidth; pulse.classList.add('pulse'); }
   }
 
   // the gun's pellets along the crosshair, from the player outward (the camera is behind them, and what's between is
@@ -225,6 +271,11 @@ export class BuildMode {
     if (this.gunName) this.gunName.textContent = g.name;
     if (this.gunSwatch) this.gunSwatch.style.background = g.css;
     this.gunBox?.classList.toggle('dim', this.toolId !== 'gun');
+    this.pipEls.forEach((el, i) => {
+      const open = this.unlocked.has(GUNS[i].id);
+      el.classList.toggle('locked', !open);
+      el.style.background = open ? GUNS[i].css : '';
+    });
     if (this.woodEl) this.woodEl.textContent = this.inventory.wood;
     if (this.metalEl) this.metalEl.textContent = this.inventory.metal;
   }
@@ -241,5 +292,6 @@ export class BuildMode {
     this.quit();
     if (this.cm.entities.person?.hold === this.held) this.cm.entities.person.hold = null;
     this.held.dispose();
+    this.chests.dispose();
   }
 }

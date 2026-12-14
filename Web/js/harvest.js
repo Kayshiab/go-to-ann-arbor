@@ -14,7 +14,7 @@ export const treeHits = (trunk) => Math.min(12, Math.max(3, Math.round(trunk * 2
 
 // the distance along the ray (from `origin` along unit `dir`) at which it first enters box `c`, from `lo` to `hi`, or
 // null if it misses (the slab test)
-function rayBox(origin, dir, c, lo, hi) {
+export function rayBox(origin, dir, c, lo, hi) {
   let t0 = lo, t1 = hi;
   const axes = [[origin.x, dir.x, c.minX, c.maxX], [origin.y, dir.y, c.minY, c.maxY], [origin.z, dir.z, c.minZ, c.maxZ]];
   for (const [o, d, min, max] of axes) {
