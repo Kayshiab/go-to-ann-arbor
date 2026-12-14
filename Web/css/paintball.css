@@ -9,6 +9,10 @@
 
 #btn-foam-blaster[aria-pressed="true"] { color: #ffd792; background: #284a81; }
 
+@media (pointer: fine) {
+  body:not([data-input="controller"]) #btn-foam-blaster kbd { display: inline-flex; }
+}
+
 #foam-reticle {
   position: fixed;
   z-index: 12;
