@@ -111,7 +111,9 @@ export class BuildMode {
       p.held = true;
       this.act();
     }
-    this.held.update(dt, this.cm.entities.person, this.active, this.toolId, this.gunDef.color, this.cameraSystem.camera);
+    const person = this.cm.entities.person;
+    if (person) person.hold = this.held; // (stays set: the arms ease off the tool after the mode ends, controllers.js)
+    this.held.update(dt, person, this.active, this.toolId, this.gunDef.color, this.cameraSystem.camera);
   }
 
   get gunDef() { return GUNS[this.gun]; }
@@ -236,7 +238,8 @@ export class BuildMode {
     this.canvas.removeEventListener('pointerup', this.onUp, true);
     this.canvas.removeEventListener('pointercancel', this.onCancel, true);
     this.splats.dispose();
-    this.held.dispose();
     this.quit();
+    if (this.cm.entities.person?.hold === this.held) this.cm.entities.person.hold = null;
+    this.held.dispose();
   }
 }

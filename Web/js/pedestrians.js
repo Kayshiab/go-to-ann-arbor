@@ -1224,6 +1224,9 @@ const _pole = new THREE.Vector3();
 const _bend = new THREE.Vector3();
 const _front = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
+const _hand = new THREE.Vector3();
+const _vh = new THREE.Vector3();
+const _qh = new THREE.Quaternion();
 const _bx = new THREE.Vector3();
 const _by = new THREE.Vector3();
 const _bz = new THREE.Vector3();
@@ -1996,6 +1999,39 @@ class PersonRig {
   jointFrom(parent, child, q, parentPos, out) {
     const j = this.bind;
     return out.copy(j[child]).sub(j[parent]).multiplyScalar(this.s).applyQuaternion(q).add(parentPos);
+  }
+
+  // Where a hand is now (i: 0 left, 1 right), the end of the forearm bone as the pose has it, whatever wrote it
+  handPosition(i, out) {
+    const a = this.pose, s = this.s, b = LIMB.forearm[i], o = b * 8;
+    _qh.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
+    out.copy(this.bind[b]).applyQuaternion(_qh).multiplyScalar(a[o + 7] || s).add(_vh.set(a[o + 4], a[o + 5], a[o + 6]));
+    // (the forearm's bind direction hangs ARM_BIND_ABDUCTION out from the body: limb() and solve() turn the bone so)
+    const l = (FOREARM + 0.07) * s;
+    return out.add(_vh.set(SIDES[i] * Math.sin(ARM_BIND_ABDUCTION) * l, -Math.cos(ARM_BIND_ABDUCTION) * l, 0).applyQuaternion(_qh));
+  }
+
+  /**
+   * Build Mode: after update() has posed the walking body, put the hands on `grips` ([right, left] in the world, or
+   * null for a hand left as walked), blended in by `weight` (0 to 1: 0 does nothing). Only the four arm bones are
+   * rewritten: legs, chest and head stay as walked. (Not named `hold`: that's the umbrella's.)
+   */
+  holdGrips(grips, weight) {
+    if (!(weight > 0)) return;
+    const a = this.pose, s = this.s, o = BONE.CHEST * 8;
+    _qChest.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
+    _chest.copy(this.bind[BONE.CHEST]).applyQuaternion(_qChest).multiplyScalar(a[o + 7] || s).add(_vh.set(a[o + 4], a[o + 5], a[o + 6]));
+    _fwd.set(0, 0, 1).applyQuaternion(_qChest);
+    for (let i = 0; i < 2; i++) {
+      const g = grips[1 - i]; // (grips are [right, left]; the rig's arm 0 is the left)
+      if (!g) continue;
+      const side = SIDES[i];
+      this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+      this.handPosition(i, _hand);
+      _target.lerpVectors(_hand, g, Math.min(1, weight));
+      _pole.set(side * 0.6, -1, -0.4).applyQuaternion(_qChest);
+      this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _fwd, side * ARM_BIND_ABDUCTION);
+    }
   }
 
   // Lamp: where the head is now, whatever pose it's in (walking, riding, limp): its position and turn, from the pose
