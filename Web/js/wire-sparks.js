@@ -52,9 +52,9 @@ function createWireSparks(scene, { cue = null } = {}) {
   }
 
   function charge(at, strength) {
-    if (clock < chargeAt) return;
-    chargeAt = clock + 0.12 - strength * 0.065;
-    burst(at.x, at.y, at.z, 1 + Math.floor(strength * 2), 1.2 + strength * 1.6);
+    if (strength < 0.2 || clock < chargeAt) return;
+    chargeAt = clock + 0.36;
+    burst(at.x, at.y, at.z, 1, 1.2 + strength * 1.3);
   }
 
   // a pole going over: the lines tearing at its crossarm (x, y, z)

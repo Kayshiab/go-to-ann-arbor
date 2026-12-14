@@ -572,6 +572,15 @@ function apartmentInteriorBehind(coverage, uCoord, vCoord, winUV, cellId, winW, 
 // Street fronts may have shops; courtyard walls have windows and shared lot-line walls are solid masonry.
 const WALL_KINDS = { shop: 0, front: 1, rear: 2, lotLine: 3 };
 
+// Keep the same base masonry tint when the city switches between a detailed façade and its distant block.
+const MASONRY_FINISH = { repeat: 13, cool: [0.76, 0.85, 0.96], warm: [1.20, 1.09, 0.91] };
+
+export function surveyedMasonryColor(hex, tone) {
+  const t = Math.abs(tone * MASONRY_FINISH.repeat % 1 - 0.5) * 2;
+  const rgb = MASONRY_FINISH.cool.map((v, i) => THREE.MathUtils.lerp(v, MASONRY_FINISH.warm[i], t));
+  return new THREE.Color(hex).multiply(new THREE.Color(...rgb)).getHex();
+}
+
 /**
  * Shared facade coordinates and masks. World-space by default; createFacadeBoxes and createBuildingFootprints
  * supply wall dimensions to fit whole window bays between the corners. `cornerPier` reserves solid masonry
@@ -1277,6 +1286,9 @@ function createCurtainWallMaterial(opts = {}) {
   // shader carries a single copy of them (and evaluates the interior mapping once per pixel)
   const facade = facadeCell(uWindowWidth, uFloorHeight, boxLocal || footprintLocal, 0, footprintLocal);
   const { isRoof, uCoord, vCoord, gridV, cellId, cellUV, fw, bayWidth, solid, coping } = facade;
+  const finish = fract(facade.tone.mul(17.13));
+  const glaze = footprintLocal ? mix(vec3(0.89, 0.99, 1.13), vec3(1.13, 1.05, 0.88), finish) : vec3(1);
+  const frame = footprintLocal ? cFrame.mul(mix(0.87, 1.14, finish)) : cFrame;
   // Pane UV inside the mullions and spandrel.
   const winUV = clamp(
     vec2(
@@ -1343,11 +1355,11 @@ function createCurtainWallMaterial(opts = {}) {
     const grime = float(0.56).add(pooledDirt).clamp(0.0, 0.92);
     const glazedBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, grime);
 
-    const glassColor = mix(glazedBase, envReflection, fresnel.mul(uReflectivity).add(0.18))
+    const glassColor = mix(glazedBase, envReflection, fresnel.mul(uReflectivity).add(0.18)).mul(glaze)
       .add(cityUniforms.uSunColor.mul(sunSpec));
 
-    const spandrelDark = cFrame.mul(0.52);
-    const frameBase = mix(cFrame, spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y));
+    const spandrelDark = frame.mul(0.52);
+    const frameBase = mix(frame, spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y));
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
     const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.16));
@@ -1356,11 +1368,11 @@ function createCurtainWallMaterial(opts = {}) {
     const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise);
 
     const facadeCol = mix(frameBase, glassColor, isGlassPane.mul(float(1.0).sub(isMechFloor))).add(canyonGlow);
-    const mechCol = mix(cFrame.mul(0.36), cFrame.mul(0.76), louverStripes);
+    const mechCol = mix(frame.mul(0.36), frame.mul(0.76), louverStripes);
     const finalWall = mix(facadeCol, mechCol, isMechFloor.mul(float(1.0).sub(isRoof)));
 
     // Brushed-aluminium coping capping every wall
-    const withCap = mix(finalWall, mix(cFrame, color(0xc9ced3), 0.45), coping);
+    const withCap = mix(finalWall, mix(frame, color(0xc9ced3), 0.45), coping);
 
     const surface = mix(mix(withCap, roofColor, isRoof), storefront.color, storefront.mask);
     return mix(surface, entrance.color, entrance.mask);
@@ -1489,8 +1501,17 @@ function createPreWarBuildingMaterial(opts = {}) {
   const { wallS, wallW, wallH, exposedHeight, fromTop, boxSeed } = facade;
   const open = float(1.0).sub(solid);
   const front = float(1.0).sub(back);
-  const effHalfX = float(halfWinX);
-  const effHalfY = float(halfWinY);
+  // Reuse the existing per-building tone carried by the footprint. Older lot fronts get three window
+  // proportions within each material family. All window passes share the same dimensions.
+  const historicFronts = footprintLocal && lotFronts;
+  const finish = abs(fract(tone.mul(MASONRY_FINISH.repeat)).sub(0.5)).mul(2.0);
+  const proportions = fract(tone.mul(19.31));
+  const profile = historicFronts ? step(0.33, proportions).add(step(0.67, proportions)).sub(1.0) : float(0.0);
+  const effHalfX = float(halfWinX).add(profile.mul(0.032));
+  const effHalfY = float(halfWinY).sub(profile.mul(0.026));
+  const stone = footprintLocal ? min(cStone.mul(mix(vec3(...MASONRY_FINISH.cool), vec3(...MASONRY_FINISH.warm), finish)), vec3(1)) : cStone;
+  const trim = footprintLocal ? cTrim.mul(mix(0.81, 1.19, fract(tone.mul(23.7)))) : cTrim;
+  const glassTint = footprintLocal ? cGlass.mul(mix(vec3(0.87, 1.02, 1.22), vec3(1.16, 1.08, 0.88), fract(tone.mul(11.17)))) : cGlass;
   // Glazing UV inside the apartment window opening.
   const winUV = clamp(
     vec2(
@@ -1511,7 +1532,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     mat.maskShadowNode = bool(true);
     mat.userData.wholeShadow = true; // (so its shadow can still be cast by plain stand-ins: scene-culling.js)
   }
-  const entrance = createBuildingEntrance(facade, cTrim, boxLocal || footprintLocal);
+  const entrance = createBuildingEntrance(facade, trim, boxLocal || footprintLocal);
   // Window AC units (~12% of upper-floor windows), none in the floor the band course covers
   const beltFloor = step(5.0, mod(floor(gridV), 6.0)).mul(front);
   const acRand = hash2D(cellId.add(vec2(uSeed.mul(1.3).add(7.1), 91.7)));
@@ -1656,7 +1677,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     // Lamp: a long low front on an old downtown street is a row of buildings on 25-foot lots, each its own brick or
     // paint, a pier between them (the city's footprints join party-wall rows into one: Main St's east side between
     // Liberty and Washington is four shapes for a dozen fronts)
-    let frontStone = cStone, lotPier = float(0.0);
+    let frontStone = stone, lotPier = float(0.0);
     if (lotFronts) {
       const rowWall = step(11.0, wallW).mul(step(exposedHeight, 22.0)).mul(front);
       const lotN = max(float(1.0), floor(wallW.div(7.6).add(0.5)));
@@ -1665,24 +1686,25 @@ function createPreWarBuildingMaterial(opts = {}) {
       // (a sine hash of small inputs: a building seed in the thousands left every lot the same)
       const lh = fract(sin(lotId.mul(12.9898).add(fract(boxSeed.mul(0.0731)).mul(78.233)).add(tone.mul(37.7))).mul(43758.5453));
       const lh2 = fract(lh.mul(17.31));
-      const pick = mix(mix(mix(color(0xa45a45), color(0xc4a87e), step(0.3, lh2)), mix(color(0xe0dbd0), color(0x6e4838), step(0.72, lh2)), step(0.55, lh2)),
-        mix(color(0x8a9488), color(0xd6c9ae), step(0.92, lh2)), step(0.84, lh2));
+      const pick = mix(mix(mix(color(0xa35540), color(0xc6a476), step(0.3, lh2)), mix(color(0xe6d9bf), color(0x794f51), step(0.72, lh2)), step(0.55, lh2)),
+        mix(color(0x648579), color(0xd4ad6f), step(0.92, lh2)), step(0.84, lh2));
       // (the lots at the wall's two ends keep the building's own brick, as its side walls do: a corner never shows one
       // brick on the front and another round the side)
       const inner = step(0.5, lotId).mul(step(lotId, lotN.sub(1.5)));
-      frontStone = mix(cStone, pick, step(0.3, lh).mul(rowWall).mul(inner));
+      frontStone = mix(stone, pick, step(0.3, lh).mul(rowWall).mul(inner));
       const lotU = fract(wallS.div(lotLen));
       lotPier = max(float(1.0).sub(smoothstep(0.0, 0.35 / 7.6, lotU)), smoothstep(1.0 - 0.35 / 7.6, 1.0, lotU)).mul(rowWall).mul(step(1.5, lotN));
     }
-    const wallTint = mix(mix(mix(frontStone, cTrim, lotPier.mul(0.7)), lotFronts ? mix(backTint, cStone, float(1).sub(parged).mul(0.85)) : backTint, back), signPaint.xyz, signPaint.w);
+    const wallTint = mix(mix(mix(frontStone, trim, lotPier.mul(0.7)), lotFronts ? mix(backTint, stone, float(1).sub(parged).mul(0.85)) : backTint, back), signPaint.xyz, signPaint.w);
     // Trim stone on the band courses, the storefront fascia, the coping capping every wall, and the hillside foundation plinth
     const trimMix = max(isCornice.mul(0.62), coping.mul(0.8));
     const foundationPlinth = float(1.0).sub(smoothstep(0.18, 0.24, vCoord)).mul(float(1.0).sub(isRoof));
-    const masonryTint = mix(mix(wallTint, cTrim, trimMix), mix(cTrim, cStone, 0.35).mul(0.78), foundationPlinth)
+    const masonryTint = mix(mix(wallTint, trim, trimMix), mix(trim, stone, 0.35).mul(0.78), foundationPlinth)
       .mul(brickRnd.mul(0.14).add(1.0))
       .mul(brickShiftVec);
     const masonryWithMortar = mix(masonryTint, masonryTint.mul(0.62), mortarJoint);
-    const masonryWeathered = mix(masonryWithMortar, cSoot, sootDirt)
+    const sillTint = historicFronts ? mix(masonryWithMortar, trim, isSillTop.mul(front).mul(0.75)) : masonryWithMortar;
+    const masonryWeathered = mix(sillTint, cSoot, sootDirt)
       .mul(float(1.0).sub(corniceShadow))
       .mul(float(1.0).sub(isSillUnderShadow.mul(0.42)))
       .mul(float(1.0).sub(acUnderShadow))
@@ -1698,10 +1720,11 @@ function createPreWarBuildingMaterial(opts = {}) {
     const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorldGeometry))), 0.0, 1.0), 2.0);
     const recessShade = float(1.0).sub(max(lintelShadow, jambShadow));
 
-    const upperGlassBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, upperGrime);
+    const upperGlassBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), glassTint, upperGrime);
     const glassCol = mix(upperGlassBase, cityUniforms.uSkyHorizonColor, fresnel.mul(0.52).add(0.08)).mul(recessShade);
 
-    const frameCol = masonryTint.mul(0.46).mul(recessShade);
+    const sashPaint = mix(mix(color(0x344a41), color(0x634039), step(0.35, finish)), color(0xb7ad95), step(0.72, finish));
+    const frameCol = (historicFronts ? mix(masonryTint.mul(0.46), sashPaint, front.mul(0.7)) : masonryTint.mul(0.46)).mul(recessShade);
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
     const roofCol = mix(cTrim.mul(0.42), cTrim.mul(0.62), roofNoise);
 
@@ -1714,11 +1737,11 @@ function createPreWarBuildingMaterial(opts = {}) {
 
   mat.roughnessNode = Fn(() => {
     const belt = filteredPulse(gridV.div(6.0), 0.86, 1.0, fw.y.div(6.0)).mul(front);
-    const inX = filteredPulse(cellUV.x, halfWinX, 1.0 - halfWinX, fw.x).mul(open).mul(float(1.0).sub(belt));
-    const inY = filteredPulse(cellUV.y, halfWinY, 1.0 - halfWinY, fw.y);
+    const inX = filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), fw.x).mul(open).mul(float(1.0).sub(belt));
+    const inY = filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), fw.y);
     const isWindow = inX.mul(inY).mul(float(1.0).sub(isRoof));
 
-    const winY = clamp(cellUV.y.sub(halfWinY).div(max(0.01, 1.0 - 2.0 * halfWinY)), 0.0, 1.0);
+    const winY = clamp(cellUV.y.sub(effHalfY).div(max(0.01, float(1.0).sub(effHalfY.mul(2.0)))), 0.0, 1.0);
     const pooledRough = float(1.0).sub(smoothstep(0.0, 0.32, winY)).mul(0.38);
     const glassRough = float(0.14).add(pooledRough);
 
@@ -1753,7 +1776,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     const brickDome = smoothstep(0.0, 0.018, distU).mul(smoothstep(0.0, 0.018, distV)).mul(0.0045)
       .mul(float(1.0).sub(smoothstep(0.006, 0.012, footprint)));
 
-    const sillLedge = filteredPulse(cellUV.y, effHalfY.sub(0.032), effHalfY, ramp.y).mul(inX).mul(0.016);
+    const sillLedge = filteredPulse(cellUV.y, effHalfY.sub(0.032), effHalfY, ramp.y).mul(inX)
+      .mul(historicFronts ? mix(0.016, 0.034, front) : 0.016);
     const corniceLedge = belt.mul(0.022);
 
     const inACBox = filteredPulse(cellUV.x, 0.31, 0.69, ramp.x)
@@ -1771,8 +1795,8 @@ function createPreWarBuildingMaterial(opts = {}) {
 
   mat.emissiveNode = Fn(() => {
     // The glow stays a hair inside the glazing
-    const glowHalfX = float(halfWinX + 0.015);
-    const glowHalfY = float(halfWinY + 0.015);
+    const glowHalfX = effHalfX.add(0.015);
+    const glowHalfY = effHalfY.add(0.015);
 
     const inX = filteredPulse(cellUV.x, glowHalfX, float(1.0).sub(glowHalfX), fw.x).mul(open);
     const inY = filteredPulse(cellUV.y, glowHalfY, float(1.0).sub(glowHalfY), fw.y);

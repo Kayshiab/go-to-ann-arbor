@@ -2459,6 +2459,7 @@ class PersonRig {
     const trialAction = combat?.trialAction;
     const actionWeight = trialAction ? combat.amount : 0;
     const brace = trialAction === 'brace' ? actionWeight : 0;
+    const backhand = trialAction === 'backhand';
     const bow = trialAction === 'bow';
     const starFan = trialAction === 'starFan';
     const fanSide = starFan && combat.beat === 1 ? -1 : 1;
@@ -2562,15 +2563,16 @@ class PersonRig {
     const chestLean = 0.012 + (0.018 * g + (0.065 + 0.035 * sprint) * run) * fwdLean
       + 0.2 * prepSquat * (1 - 0.5 * run) - 0.07 * airB * clamp01(vyNorm) + 1.15 * landNorm;
     const stickSwing = this.trialWeapon ? combat?.stickMode : null;
-    const slam = stickSwing === 'slam' || stickSwing === 'overhead';
-    const staffJab = stickSwing === 'staff';
+    const overhead = stickSwing === 'overhead';
+    const slam = stickSwing === 'slam' || overhead;
     const stickAmount = stickSwing ? combat.amount : 0;
     const stickProgress = stickSwing ? combat.swing : 0;
     const swingAngle = stickSwing ? (2 * stickProgress - 1) * combat.arc : 0;
-    const windupTwist = stickSwing && !slam ? swingAngle * 0.30 * stickAmount
+    const windupTwist = stickSwing && stickSwing !== 'slam' ? swingAngle * 0.30 * stickAmount
       : roundhouse ? (combat.swing * 1.32 - 0.77) * combat.amount
         : bow ? -0.48 * actionWeight
         : starFan ? fanSide * lerp(-0.36, 0.32, combat.swing) * actionWeight
+        : backhand ? lerp(-0.64, 0.63, combat.swing) * actionWeight
         : trialAction === 'slash' || trialAction === 'throw' ? (combat.swing - 0.45) * actionWeight : 0;
     _qChest.copy(_qPelvis)
       .multiply(qY(_q, -1.75 * this.pelvisYaw + windupTwist))
@@ -2597,17 +2599,14 @@ class PersonRig {
       stickGrip = this.trialStickGrip ??= new THREE.Vector3();
       const guard = combat?.block;
       const swingArc = Math.sin(stickProgress * Math.PI);
-      const downstroke = Math.min(1, stickProgress * 2.05);
-      const angle = yaw + lerp(guard ? 1.3 : this.trialWeapon === 'staff' ? 0.1 : 0.48,
-        slam || staffJab ? 0 : swingAngle, stickAmount);
-      const restingPitch = this.trialWeapon === 'staff' ? 0.1 : 0.58;
-      const pitch = lerp(guard ? 0.15 : restingPitch,
-        slam ? lerp(1.7, stickSwing === 'overhead' ? -0.93 : -1.49, downstroke) : 0.05 + swingArc * 0.15, stickAmount);
+      const downstroke = stickProgress;
+      const angle = yaw + lerp(guard ? 1.3 : 0.48, stickSwing === 'slam' ? 0 : swingAngle, stickAmount);
+      const pitch = lerp(guard ? 0.15 : 0.58,
+        slam ? lerp(overhead ? 1.24 : 1.7, overhead ? -0.93 : -1.49, downstroke) : 0.05 + swingArc * 0.15, stickAmount);
       direction.set(Math.sin(angle) * Math.cos(pitch), Math.sin(pitch), Math.cos(angle) * Math.cos(pitch));
-      const gripX = (slam ? 0 : lerp(-0.32, 0.31, stickProgress)) * stickAmount;
+      const gripX = (overhead ? lerp(-0.18, 0.18, downstroke) : slam ? 0 : lerp(-0.32, 0.31, stickProgress)) * stickAmount;
       const gripY = lerp(guard ? 0.23 : -0.07, slam ? lerp(0.44, -0.22, downstroke) : 0.13, stickAmount);
-      const gripZ = lerp(0.32, staffJab ? lerp(0.18, 0.66, swingArc)
-        : slam ? lerp(0.19, 0.49, downstroke) : 0.26 + swingArc * 0.21, stickAmount);
+      const gripZ = lerp(0.32, slam ? lerp(0.19, 0.49, downstroke) : 0.26 + swingArc * 0.21, stickAmount);
       stickGrip.set((cosY * gripX + sinY * gripZ) * s + _chest.x, gripY * s + _chest.y,
         (-sinY * gripX + cosY * gripZ) * s + _chest.z);
     }
@@ -2634,6 +2633,9 @@ class PersonRig {
           _target.lerp(_v.set(side * 0.36, -0.12, i === 1 ? 0.49 : 0.33), tackle);
         } else if (trialAction === 'smash') {
           _target.lerp(_v.set(side * 0.22, lerp(0.62, -0.33, combat.swing), lerp(-0.14, 0.65, combat.swing)), actionWeight);
+        } else if (backhand && i === 1) {
+          const arc = Math.sin(combat.swing * Math.PI);
+          _target.lerp(_v.set(lerp(0.39, -0.73, combat.swing), 0.21 + arc * 0.07, 0.23 + arc * 0.42), actionWeight);
         } else if (brace) {
           _target.lerp(_v.set(side * 0.31, -0.52, 0.37), brace);
         } else if (bow) {

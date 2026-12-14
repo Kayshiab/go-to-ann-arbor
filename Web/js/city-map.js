@@ -709,13 +709,81 @@ function drawWaypoint(ctx, x, y, r) {
   ctx.fill();
 }
 
+function drawShrine(ctx, view, shrine, compact = false) {
+  if (!shrine) return;
+  const x = view.toX(shrine.x), y = view.toY(shrine.z);
+  const { bestCleared, waveCount, active } = shrine.trial;
+  const complete = bestCleared === waveCount;
+  const color = complete ? '#75efae' : '#82e9ff';
+  const radius = shrine.radius * view.s;
+  ctx.save();
+  if (active && radius >= 3) {
+    ctx.strokeStyle = '#82e9ffb0';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (Math.abs(x) > view.w * 0.5 || Math.abs(y) > view.h * 0.5) { ctx.restore(); return; }
+  const pinY = y - (compact ? 9 : 13);
+  const size = compact ? 8 : 10;
+  ctx.beginPath();
+  ctx.moveTo(x, pinY - size);
+  ctx.lineTo(x + size, pinY);
+  ctx.lineTo(x, pinY + size);
+  ctx.lineTo(x - size, pinY);
+  ctx.closePath();
+  ctx.strokeStyle = '#101b2b';
+  ctx.lineWidth = 2;
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#10212d';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${compact ? 9 : 11}px ${FONT}`;
+  ctx.fillText(complete ? '✓' : String(bestCleared), x, pinY);
+  if (!compact) {
+    const left = Math.min(x + 15, view.w * 0.5 - 133);
+    const top = Math.max(pinY - 18, 3 - view.h * 0.5);
+    ctx.beginPath();
+    ctx.roundRect(left, top, 129, 37, 7);
+    ctx.fillStyle = '#101b2bee';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.font = `700 11px ${FONT}`;
+    ctx.fillStyle = '#f4f9ff';
+    ctx.fillText('Diag Shrine', left + 9, top + 11);
+    for (let i = 0; i < waveCount; i++) {
+      const pipX = left + 12 + i * 9, pipY = top + 26;
+      ctx.beginPath();
+      ctx.moveTo(pipX, pipY - 3.2);
+      ctx.lineTo(pipX + 3.2, pipY);
+      ctx.lineTo(pipX, pipY + 3.2);
+      ctx.lineTo(pipX - 3.2, pipY);
+      ctx.closePath();
+      ctx.fillStyle = i < bestCleared ? color : '#486173';
+      ctx.fill();
+    }
+    ctx.fillStyle = color;
+    ctx.font = `700 10px ${FONT}`;
+    ctx.fillText(complete ? 'Complete' : `${bestCleared}/${waveCount} clear`, left + 74, top + 26);
+  }
+  ctx.restore();
+}
+
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
 
 class CityMapSystem {
   // Lamp: the game's code ran again and this map goes with that run (main.js).
   release() { systems.delete(this); }
 
-  constructor({ controllerManager, cameraSystem, trafficSystem, allBlocks = [], onTeleport, onToggle }) {
+  constructor({ controllerManager, cameraSystem, trafficSystem, allBlocks = [], onTeleport, onToggle, canOpen }) {
     systems.add(this);
     this.controllerManager = controllerManager;
     this.cameraSystem = cameraSystem;
@@ -723,6 +791,7 @@ class CityMapSystem {
     this.allBlocks = allBlocks;
     this.onTeleport = onTeleport;
     this.onToggle = onToggle;
+    this.canOpen = canOpen;
 
     this.miniCanvas = document.getElementById('minimap-canvas');
     this.miniCtx = this.miniCanvas ? this.miniCanvas.getContext('2d') : null;
@@ -1220,6 +1289,7 @@ class CityMapSystem {
   }
 
   toggleFullMap(open) {
+    if (open && this.canOpen && !this.canOpen()) return;
     this.isFullMapOpen = Boolean(open);
     if (!this.isFullMapOpen) {
       this.cancelPan();
@@ -1764,6 +1834,7 @@ class CityMapSystem {
     ctx.rotate(-ent.heading + Math.PI);
     drawPlayerArrow(ctx, -9, 6.5, 7);
     ctx.restore();
+    drawShrine(ctx, v, this.shrine, true);
 
     ctx.restore();
   }
@@ -1881,6 +1952,7 @@ class CityMapSystem {
     drawPlayerArrow(ctx, -11, 7.5, 8);
     ctx.restore();
 
+    drawShrine(ctx, v, this.shrine);
     ctx.restore();
     this.drawOverview(ctx, v, ent);
   }

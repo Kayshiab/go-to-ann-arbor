@@ -96,14 +96,15 @@ function buildShopSigns(group) {
   let onAwnings = 0;
   for (let i = 0; i < count; i++) {
     let [x, z, deg, w, y, ni, cat] = list.slice(i * 7, i * 7 + 7);
-    // Nickels Arcade's State St entrance is an open arch (more-landmarks.js): a sign set across it goes on the shop
-    // bay south of it instead
-    if (Math.hypot(x - 616.25, z - 139.75) < 3) { z = 146.15; w = Math.min(w, 4.6); }
+    // The arcade model puts this sign on the shop's entrance inside the gallery.
+    if (names[ni] === 'Comet Coffee' && Math.hypot(x - 616.3, z - 133.7) < 2) continue;
     // over its own bay, where the walls gave it one (shop-types.js)
     const place = signPlace(i);
     // (on a low building the generator hung it low, over what was blank wall: now up over the shopfront's glass)
     if (place) { x = place.x; z = place.z; w = place.w; y = Math.min(3.4, y + 0.5); }
     const name = names[ni];
+    // Van Boven faces State Street from the north wing of the arcade's open portico.
+    if (name === 'Van Boven Inc.' && Math.hypot(x - 616.25, z - 139.75) < 3) { z = 132.6; w = Math.min(w, 3.9); }
     const style = CUISINE_STYLES[SHOP_CUISINES[signCuisine(i)]] || STYLES[SHOP_TYPES[signType(i)]];
     let pick = 0;
     for (let k = 0; k < name.length; k++) pick = (pick * 31 + name.charCodeAt(k)) >>> 0;

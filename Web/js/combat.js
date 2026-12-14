@@ -2,6 +2,12 @@ import { RUN_SPEED, SPRINT_SPEED } from './sprint.js';
 import { createTrialCombat } from './trial-combat.js';
 
 const PLAYER_HP = 100;
+const PLAYER_DAMAGE_MULTIPLIER = 1.95;
+const PLAYER_REGEN_MULTIPLIER = 2;
+const KILL_REGEN_SECONDS = 5;
+const SWORD_DAMAGE_MULTIPLIER = 0.675;
+const SWORD_COMBO_WINDOW = 0.9;
+const SWORD_COMBO_BONUS = 0.2;
 const BLOCK_DAMAGE = 12;
 const ESCAPE_TIME = 30;
 const MAX_OPPONENTS = 2;
@@ -37,12 +43,13 @@ const chargedMoves = {
   crane: { ...moves.kick, reach: 2.25, windup: 0.17, duration: 0.75 },
   flying: { ...moves.kick, reach: 2.55, windup: 0.13, duration: 0.7 }
 };
+const swordSlashTiming = { windup: 0.035, sweep: 0.105, duration: 0.28 };
 const stickMoves = {
   swing: { damage: 33, reach: 2.8, windup: 0.18, duration: 0.60 },
-  slam: { damage: 58, reach: 1.85, minFacing: -1, windup: 0.18, duration: 0.68, knockback: 1.15, knockDown: true },
-  staff: { damage: 30, reach: 3.2, windup: 0.13, duration: 0.44 },
-  sword: { damage: 42, reach: 2.38, windup: 0.12, duration: 0.38 },
-  overhead: { damage: 56, reach: 2.5, windup: 0.23, duration: 0.55 }
+  slam: { damage: 58, reach: 1.85, minFacing: -1, windup: 0, duration: 0.43,
+    slam: true, knockback: 1.15, knockDown: true },
+  sword: { damage: 30, reach: 2.38, ...swordSlashTiming },
+  overhead: { damage: 56, reach: 2.5, height: 2.5, ...swordSlashTiming, slam: true, knockDown: true }
 };
 const ratings = ['MISSED!', 'GLANCING', 'WEAK', 'SOLID', 'HEAVY', 'CRUSHING', 'BOOOOM'];
 const personalities = [
@@ -59,18 +66,31 @@ const angleTo = (x, z) => Math.atan2(x, z);
 const chargeLevel = (heldFor) => clamp((heldFor - CHARGE_DELAY) / CHARGE_RAMP, 0, 1);
 const stickSwingArc = (charge) => 0.72 + charge * 1.4;
 const weaponArc = (mode, charge) => mode === 'swing' ? stickSwingArc(charge)
-  : mode === 'sword' ? 0.82 : mode === 'staff' ? 0.45 : 0.53;
+  : mode === 'sword' ? Math.PI * 0.49 : 0.53;
+const sweepProgress = (time, move) => clamp((time - move.windup) / move.sweep, 0, 1);
 
 function attackPose(attack, blocking) {
   if (!attack) return blocking ? { block: true } : null;
   const { kind, time, style, stickMode } = attack;
   if (stickMode) {
-    const { windup, duration } = stickMoves[stickMode];
+    const move = stickMoves[stickMode];
+    const { windup, duration } = move;
+    const pose = { stickMode, weapon: attack.weapon, arc: weaponArc(stickMode, attack.charge) };
+    if (move.sweep) {
+      const end = windup + move.sweep;
+      const load = 0.68 + 0.32 * clamp(time / windup, 0, 1);
+      return { ...pose, swing: sweepProgress(time, move), sweeping: time >= windup && time <= end,
+        amount: load * (1 - clamp((time - end) / (duration - end), 0, 1)) };
+    }
+    if (move.slam) {
+      if (!attack.landed) return { ...pose, swing: 0, amount: 1 };
+      return { ...pose, swing: 1, amount: 1 - clamp((time - 0.07) / (duration - 0.07), 0, 1) };
+    }
     const follow = clamp((time - windup) / 0.12, 0, 1);
     const swing = time < windup ? time / windup * 0.5 : 0.5 + follow * 0.5;
     const amount = time < windup ? 0.68 + time / windup * 0.32
       : 1 - clamp((time - windup - 0.12) / (duration - windup - 0.12), 0, 1);
-    return { stickMode, arc: weaponArc(stickMode, attack.charge), swing, amount };
+    return { ...pose, swing, amount };
   }
   const { windup, duration } = chargedMoves[style] ?? moves[kind];
   const phase = time < windup ? time / windup : 1 - (time - windup) / (duration - windup);
@@ -97,7 +117,7 @@ function contact(a, b, move, charge = 0) {
   const power = Math.min(MAX_HIT_POWER, 0.4 + clean * 0.6 + charge * 0.5 + momentum * (1 + charge * 0.2));
   const guarded = b.blocking && forward(b.heading, -x, -z) > 0.45;
   const raw = move.damage * power * (a.power ?? 1);
-  const damage = Math.max(0, raw - (guarded ? BLOCK_DAMAGE : 0));
+  const damage = Math.max(0, raw - (guarded ? BLOCK_DAMAGE : 0)) * (a.damageMultiplier ?? 1);
   const impact = raw * (guarded ? 0.38 : 1);
   const knockDown = move.forceDown || (!guarded && (move.knockDown || (a.jumping && approach >= BOOM_SPEED)));
   const push = Math.min(21.5, 4 + raw * (17 / 36)) * (guarded ? 0.38 : (move.knockback ?? 1));
@@ -128,19 +148,22 @@ function bucklePose(reaction, time, blocking = false) {
   return { buckle: reaction.strength * Math.sin(amount * Math.PI / 2), side: reaction.side, block: blocking };
 }
 
-export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPlayerDamage, onRating, onPlayerDown, onRespawn, onHud,
+export function createCombat({ player, canFight, canBeHit, traffic, onHit, onEnemyDamage, onSlamImpact, onGroundPound, onPlayerDamage, onRating, onPlayerDown, onRespawn, onHud,
   onTackleWindup, trialEffects, random = Math.random }) {
   const opponents = new Set();
   const down = new Set();
   const returning = new Set();
   const pending = new Set();
   const person = player();
-  const trial = createTrialCombat({ traffic, opponents, down, moveNpc, npcStrike, projectileStrike, canBeHit,
+  const trial = createTrialCombat({ traffic, opponents, down, moveNpc, npcStrike, projectileStrike, onGroundPound, canBeHit,
     downPhase: () => person.fallen?.getUp ?? null,
     playerCharging: () => !!held && chargeLevel(held.time) > 0.25,
     effects: trialEffects });
   let time = 0, lastExchange = 0, hp = PLAYER_HP, knockoutUntil = 0;
+  let trialRegenMultiplier = 1, regenBoostUntil = 0;
+  let swordComboUntil = 0, swordComboStacks = 0;
   let attack = null, held = null, playerBuckle = null, blocking = false;
+  let practicing = false;
 
   const stateFor = (npc) => {
     if (!npc.fighter) {
@@ -216,7 +239,7 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     const strafe = person.strafeSpeed || 0;
     return { x, y, z, heading: person.heading, jumping: person.jumping && person.manualJump,
       vx: sin * person.speed + cos * strafe, vz: cos * person.speed - sin * strafe,
-      blocking: blocking && !attack, power: 1 };
+      blocking: blocking && !attack, damageMultiplier: PLAYER_DAMAGE_MULTIPLIER };
   }
 
   function findPed(a, reach, strike) {
@@ -253,12 +276,23 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
   }
 
   function setTrialWeapon(weapon) {
-    if ((person.rig.trialWeapon ?? null) === weapon) return;
+    const previous = person.rig.trialWeapon ?? null;
+    if (previous === weapon) return;
     person.rig.trialWeapon = weapon;
+    if (previous && weapon) {
+      // A held charge carries over to the new weapon. An already released attack finishes as it started.
+      if (held?.weapon) held.weapon = weapon;
+      return;
+    }
     person.rig.combatPose = null;
     person.combatHop = false;
     attack = null;
+    swordComboUntil = 0;
     cancelInput();
+  }
+
+  function setTrialRegenMultiplier(multiplier) {
+    trialRegenMultiplier = multiplier;
   }
 
   function useTrialPotion(kind) {
@@ -269,14 +303,14 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
   }
 
   function pressAttack(kind) {
-    if (!knockoutUntil && !playerBuckle && canFight() && !attack && !held && !blocking) {
+    if (kind === 'kick' && person.rig.trialWeapon) return;
+    if (!knockoutUntil && (practicing || !playerBuckle) && canFight() && !attack && !held && !blocking) {
       held = { kind, time: 0, weapon: kind === 'punch' ? person.rig.trialWeapon : null };
     }
   }
 
   function stickMode(weapon, charge) {
-    if (weapon === 'staff') return 'staff';
-    if (weapon === 'sword') return charge >= 0.35 ? 'overhead' : 'sword';
+    if (weapon === 'sword') return person.jumping || charge >= 0.35 ? 'overhead' : 'sword';
     return person.jumping ? 'slam' : 'swing';
   }
 
@@ -285,11 +319,13 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     const { time: heldFor, weapon } = held;
     held = null;
     if (knockoutUntil || !canFight() || attack || blocking) return;
-    if (opponents.size || pending.size) lastExchange = time;
+    if (!practicing && (opponents.size || pending.size)) lastExchange = time;
     const charged = heldFor >= CHARGE_DELAY;
     const charge = chargeLevel(heldFor);
     if (weapon) {
-      attack = { stickMode: stickMode(weapon, charge), charged, charge, time: 0, landed: false };
+      const mode = stickMode(weapon, charge);
+      attack = { stickMode: mode, weapon, charged, charge, jumped: !!(person.jumping && person.manualJump), time: 0, landed: false };
+      if (mode === 'slam') resolveBatSlam();
       return;
     }
     const flying = charged && kind === 'kick' && (person.jumping || person.jumpPrep > 0 || person.speed >= 4.5);
@@ -300,6 +336,44 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
   function cancelInput() {
     held = null;
     blocking = false;
+    if (attack?.stickMode === 'slam' && !attack.landed) attack = null;
+  }
+
+  function setPractice(enabled) {
+    practicing = enabled;
+    cancelInput();
+    attack = null;
+    person.combatBlocking = person.combatHop = false;
+    person.rig.combatPose = null;
+  }
+
+  const weaponTarget = (npc) => npc.trial && npc.placed && !npc.ragdoll && !down.has(npc);
+
+  function batSlamContact(a) {
+    let closest = Infinity, contactY = null;
+    for (const npc of opponents) {
+      if (!weaponTarget(npc)) continue;
+      const radius = 0.325 + (npc.fighter.type.radius ?? 0.325);
+      const distance = Math.hypot(npc.x - a.x, npc.z - a.z);
+      if (distance > radius || distance >= closest) continue;
+      const y = npc.combat.y + (npc.combat.air ?? 0);
+      if (a.y > y + 1.55 * (npc.rig.s ?? 1) || y > a.y + 1.55 * (person.rig.s ?? 1)) continue;
+      if (!traffic.combatLine(a.x, a.z, npc.x, npc.z, y)) continue;
+      closest = distance;
+      contactY = y;
+    }
+    return contactY;
+  }
+
+  function resolveBatSlam() {
+    if (attack?.stickMode !== 'slam' || attack.landed || !canFight()) return;
+    const a = playerPosition();
+    const y = person.jumping || person.grounded === false ? (practicing ? null : batSlamContact(a)) : a.y;
+    if (y === null) return;
+    attack.landed = true;
+    const rating = hitStick({ ...a, y }, attack, stickMoves.slam);
+    if (!practicing) onRating(ratings[rating], rating);
+    person.rig.combatPose = attackPose(attack, blocking);
   }
 
   function hitPed(a, move, charge, kick = false) {
@@ -318,45 +392,85 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     onRating(ratings[hit.rating], hit.rating);
   }
 
-  function hitStick(a, strike, move) {
+  function hitStick(a, strike, move, sweep = null) {
     const { stickMode: mode, charge } = strike;
     const slam = mode === 'slam';
-    const origin = slam ? { ...a, vx: 0, vz: 0 } : a;
-    const impact = slam ? { ...move, damage: move.damage * 0.5 } : { ...move, damage: move.damage * 0.5, minFacing: Math.cos(weaponArc(mode, charge)),
-      knockback: mode === 'staff' ? 0.7 + charge * 1.15 : 1 + charge * 0.6,
-      knockDown: mode === 'swing' && charge >= 0.65 };
+    const arc = weaponArc(mode, charge);
+    if (move.slam) {
+      const x = a.x + Math.sin(a.heading), z = a.z + Math.cos(a.heading);
+      const forwardImpact = !slam && traffic.combatLine(a.x, a.z, x, z, a.y);
+      onSlamImpact?.(forwardImpact ? x : a.x, a.y, forwardImpact ? z : a.z, strike.weapon, charge);
+    }
+    if (practicing) return 0;
+    const origin = move.slam ? { ...a, vx: 0, vz: 0, jumping: false } : a;
+    const impact = slam ? { ...move, damage: move.damage * 0.5 } : { ...move, damage: move.damage * 0.5, minFacing: Math.cos(arc),
+      knockback: 1 + charge * 0.6,
+      knockDown: move.knockDown || (mode === 'swing' && charge >= 0.65) };
     let rating = 0;
     let target = null;
+    const sweepHits = sweep ? [] : null;
     for (const npc of opponents) {
-      if (!npc.trial || !npc.placed || npc.ragdoll || down.has(npc)) continue;
+      if (!weaponTarget(npc)) continue;
+      let bearing;
+      if (sweep) {
+        if (strike.sweptTargets.has(npc)) continue;
+        const dx = npc.x - a.x, dz = npc.z - a.z;
+        const side = Math.cos(a.heading) * dx - Math.sin(a.heading) * dz;
+        bearing = Math.atan2(side, forward(a.heading, dx, dz));
+        if (bearing < (2 * sweep.from - 1) * arc - 0.13 || bearing > (2 * sweep.to - 1) * arc + 0.13) continue;
+      }
       const { y: floor, air = 0, heading, blockUntil } = npc.combat;
       const y = floor + air;
       const hit = contact(origin, { x: npc.x, y, z: npc.z, heading, blocking: !slam && blockUntil > time },
         impact, charge);
-      if (!hit || !traffic.combatLine(origin.x, origin.z, npc.x, npc.z, y)) continue;
-      if (mode === 'staff' || mode === 'overhead') {
+      if (!hit || !traffic.combatLine(a.x, a.z, npc.x, npc.z, y)) continue;
+      if (mode === 'overhead') {
         const distance = Math.hypot(npc.x - origin.x, npc.z - origin.z);
         if (!target || distance < target.distance) target = { npc, y, hit, distance };
         continue;
       }
-      applyHit(npc, y, hit);
+      if (sweepHits) {
+        sweepHits.push({ npc, y, hit, bearing });
+        continue;
+      }
+      applyHit(npc, y, hit, strike);
       rating = Math.max(rating, hit.rating);
     }
+    if (sweepHits) {
+      // Resolve targets in blade order when one frame covers several contacts.
+      for (const { npc, y, hit } of sweepHits.sort((a, b) => a.bearing - b.bearing)) {
+        strike.sweptTargets.add(npc);
+        applyHit(npc, y, hit, strike);
+        rating = Math.max(rating, hit.rating);
+      }
+    }
     if (target) {
-      applyHit(target.npc, target.y, target.hit);
+      applyHit(target.npc, target.y, target.hit, strike);
       rating = target.hit.rating;
     }
-    onRating(ratings[rating], rating);
+    return rating;
   }
 
-  function applyHit(npc, y, hit) {
+  function applyHit(npc, y, hit, strike) {
     const state = npc.combat;
     const { knockbackTaken = 1 } = npc.fighter.type;
     lastExchange = time;
-    npc.fighter.hp = Math.max(0, npc.fighter.hp - hit.damage);
+    if (strike?.weapon === 'sword' && hit.damage > 0) {
+      swordComboStacks = time < swordComboUntil ? swordComboStacks + 1 : 0;
+      swordComboUntil = time + SWORD_COMBO_WINDOW;
+      hit.damage *= SWORD_DAMAGE_MULTIPLIER * (1 + swordComboStacks * SWORD_COMBO_BONUS);
+    }
+    const damage = Math.min(npc.fighter.hp, hit.damage);
+    npc.fighter.hp -= damage;
+    if (damage > 0) onEnemyDamage?.(npc.x, y + 1.9 * (npc.rig.s ?? 1), npc.z, damage, hit.rating, npc);
     const knockedOut = npc.fighter.hp === 0;
-    const falling = knockedOut || (hit.knockDown && knockbackTaken === 1);
-    if (!knockedOut && knockbackTaken < 1 && state.action?.key === 'smash' && !state.action.landed) {
+    if (!knockedOut && knockbackTaken === 0) {
+      onHit?.(npc.x, y, npc.z, hit.damage);
+      return;
+    }
+    const downward = strike?.stickMode === 'slam' || strike?.stickMode === 'overhead';
+    const falling = knockedOut || (hit.knockDown && (downward || knockbackTaken === 1));
+    if (!falling && knockbackTaken < 1 && state.action?.key === 'smash' && !state.action.landed) {
       onHit?.(npc.x, y, npc.z, hit.damage);
       return;
     }
@@ -374,14 +488,18 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
       state.pushZ = hit.z * hit.push * knockbackTaken;
       return;
     }
-    if (knockedOut) opponents.delete(npc);
+    if (knockedOut) {
+      opponents.delete(npc);
+      regenBoostUntil = time + KILL_REGEN_SECONDS;
+    }
     down.add(npc);
     state.knockedOut = knockedOut;
     state.downUntil = time + (knockedOut ? NPC_KNOCKOUT : COMBAT_FALL_TIME);
     state.getUp = null;
     state.buckle = null;
     state.pushX = state.pushZ = 0;
-    traffic.knockDownCombatPed(npc, hit.x * hit.push, hit.lift, hit.z * hit.push);
+    const launch = hit.push * (knockedOut ? 1 : knockbackTaken);
+    traffic.knockDownCombatPed(npc, hit.x * launch, hit.lift, hit.z * launch);
   }
 
   function moveNpc(npc, dx, dz, dt, steer = true) {
@@ -418,7 +536,7 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
       vx: s.vx * momentum, vz: s.vz * momentum, power: npc.fighter.type.power }, a, move);
     if (!hit) return;
     if (hit.guarded) s.buckle = blockRecoil(time);
-    return applyPlayerHit(a, hit, move === tackleMove ? TACKLE_GET_UP_AFTER : move.quickFall ? QUICK_FALL_TIME : undefined,
+    return applyPlayerHit(npc, a, hit, move === tackleMove ? TACKLE_GET_UP_AFTER : move.quickFall ? QUICK_FALL_TIME : undefined,
       move.quickFall ? QUICK_RISE_TIME : undefined);
   }
 
@@ -428,11 +546,18 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     const x = shot.vx / direction, z = shot.vz / direction;
     const origin = { x: a.x - x * 0.65, y: a.y, z: a.z - z * 0.65,
       heading: angleTo(x, z), power: shot.power };
-    const hit = contact(origin, a, { damage: shot.data.damage, reach: 1.2, knockback: shot.data.knockback, knockDown: true });
-    if (hit) applyPlayerHit(a, hit, QUICK_FALL_TIME, QUICK_RISE_TIME);
+    const move = {
+      reach: 1.2,
+      damage: shot.data.damage * (shot.followUp ? 0.56 : 1),
+      knockback: shot.followUp ? 2.2 : shot.data.knockback,
+      knockDown: !shot.followUp && shot.data.knockDown
+    };
+    const hit = contact(origin, a, move);
+    if (hit) applyPlayerHit(shot.owner, a, hit, move.knockDown ? QUICK_FALL_TIME : undefined,
+      move.knockDown ? QUICK_RISE_TIME : undefined);
   }
 
-  function applyPlayerHit(a, hit, getUpAfter, riseTime) {
+  function applyPlayerHit(source, a, hit, getUpAfter, riseTime) {
     lastExchange = time;
     const damage = Math.min(hp, hit.damage);
     hp -= damage;
@@ -463,10 +588,13 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     person.combatPushX = person.combatPushZ = 0;
     if (knockedOut) {
       knockoutUntil = time + PLAYER_KNOCKOUT;
+      regenBoostUntil = 0;
+      swordComboUntil = 0;
       cancelFight();
     }
     onPlayerDown(hit.x * hit.push, riseTime && !knockedOut ? 0.9 : hit.lift, hit.z * hit.push,
       knockedOut, getUpAfter, knockedOut ? undefined : riseTime);
+    if (!knockedOut) trial.queueFollowUp(source, time);
     return true;
   }
 
@@ -504,8 +632,10 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     const dx = a.x - npc.x, dz = a.z - npc.z;
     const distance = Math.max(0.001, Math.hypot(dx, dz));
     if (s.tackle) { stepTackle(npc, a, dt); return; }
-    if (type.tackle && time >= s.tackleAt && !s.buckle && !s.attack && time >= s.next
-      && Math.hypot(s.pushX, s.pushZ) <= 0.08 && distance >= 3.4 && distance <= 13.5
+    const pushing = Math.hypot(s.pushX, s.pushZ) > 0.08;
+    if (trial.isFollowingUp(npc) && !pushing && !s.buckle) { trial.step(npc, a, dt); return; }
+    if (type.tackle && trial.canAdvance(npc) && time >= s.tackleAt && !s.buckle && !s.attack && time >= s.next
+      && !pushing && distance >= 3.4 && distance <= 13.5
       && Math.abs(a.y - s.y) < 0.65 && canBeHit() && traffic.combatLine(npc.x, npc.z, a.x, a.z, s.y)
       && ![...opponents].some((other) => other.combat.tackle)) {
       s.tackle = { windup: TACKLE_WINDUP, remaining: TACKLE_DURATION };
@@ -514,7 +644,6 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
       stepTackle(npc, a, dt);
       return;
     }
-    const pushing = Math.hypot(s.pushX, s.pushZ) > 0.08;
     if (type.tackle && !pushing && !s.buckle && !s.attack && distance < 3.15
       && time >= (s.guardAt ?? 0) && held && chargeLevel(held.time) >= 0.45) {
       s.blockUntil = time + 0.65;
@@ -534,14 +663,15 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
       s.pushX *= drag;
       s.pushZ *= drag;
       s.vx = s.vz = 0;
-    } else if (!type.role && !s.attack && (scared || (pursuing && distance > 1.43))) {
+    } else if (!type.role && !s.attack && (scared || pursuing)) {
       const pace = type.speed * (s.buckle ? 0.7 : 1);
-      const step = Math.min((scared ? pace * 1.12 : pace) * dt, scared ? Infinity : distance - 1.37);
-      if (!scared || distance < 22) moveNpc(npc, dx / distance * step * (scared ? -1 : 1), dz / distance * step * (scared ? -1 : 1), dt);
+      if (scared && distance < 22) moveNpc(npc, -dx / distance * pace * 1.12 * dt, -dz / distance * pace * 1.12 * dt, dt);
+      else if (!scared && (canBeHit() || distance > 1.43)) trial.approach(npc, a, pace, dt, 1.37);
     }
     s.y = traffic.combatGround(npc, npc.x, npc.z);
     s.heading = angleTo(dx, dz) + (scared ? Math.PI : 0);
-    if (!type.role && !scared && !s.buckle && !s.attack && distance <= 2.02 && canBeHit() && time >= s.next && time >= s.blockUntil) {
+    if (!type.role && !scared && !s.buckle && !s.attack && distance <= 2.02
+      && (trial.canAdvance(npc) || distance < 1.25) && canBeHit() && time >= s.next && time >= s.blockUntil) {
       if (random() < type.skill * 0.4) {
         s.blockUntil = time + 0.34 + type.skill * 0.28;
         s.next = s.blockUntil + 0.12;
@@ -600,6 +730,44 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     }
   }
 
+  function stepPlayerAttack(dt) {
+    if (!canFight()) {
+      cancelInput();
+      attack = null;
+      person.combatHop = false;
+      if (!practicing) playerBuckle = null;
+    }
+    if (!practicing && playerBuckle && time >= playerBuckle.until) playerBuckle = null;
+    if (held) held.time = Math.min(CHARGE_DELAY + CHARGE_RAMP, held.time + dt);
+    const a = playerPosition();
+    if (attack?.stickMode === 'slam' && !attack.landed) resolveBatSlam();
+    else if (attack && (practicing || !playerBuckle || attack.landed)) {
+      const move = attack.stickMode ? stickMoves[attack.stickMode] : chargedMoves[attack.style] ?? moves[attack.kind];
+      const previousTime = attack.time;
+      if (previousTime === 0 && attack.style === 'flying') person.combatHop = true;
+      attack.time += dt;
+      const overhead = attack.stickMode === 'overhead';
+      const impactTime = overhead ? move.windup + move.sweep * 0.5 : move.windup;
+      if (move.sweep && !overhead && attack.time >= move.windup && previousTime < move.windup + move.sweep) {
+        attack.landed = true;
+        attack.sweptTargets ??= new Set();
+        const from = sweepProgress(previousTime, move), to = sweepProgress(attack.time, move);
+        const rating = hitStick(a, attack, move, { from, to });
+        attack.rating = Math.max(attack.rating ?? 0, rating);
+        if (!practicing && to === 1) onRating(ratings[attack.rating], attack.rating);
+      } else if (!attack.landed && attack.time >= impactTime) {
+        attack.landed = true;
+        if (attack.stickMode) {
+          const rating = hitStick(a, attack, move);
+          if (!practicing) onRating(ratings[rating], rating);
+        }
+        else if (!practicing) hitPed(a, move, attack.charge, attack.kind === 'kick');
+      }
+      if (attack.time >= move.duration) attack = null;
+    }
+    return a;
+  }
+
   function update(dt) {
     time += dt;
     stepRetired(dt);
@@ -617,32 +785,10 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
         if (!npc || !engage(npc)) traffic.releaseCombatVehicle(vehicle);
       }
       if (time - lastExchange >= ESCAPE_TIME && ambientCount()) cancelFight(false);
-      hp = Math.min(PLAYER_HP, hp + dt * (opponents.size ? REGEN_IN_FIGHT : REGEN_OUTSIDE));
-      if (!canFight()) {
-        cancelInput();
-        attack = null;
-        person.combatHop = false;
-        playerBuckle = null;
-      }
-      if (playerBuckle && time >= playerBuckle.until) playerBuckle = null;
-      if (held) held.time = Math.min(CHARGE_DELAY + CHARGE_RAMP, held.time + dt);
-      const a = playerPosition();
-      if (attack && (!playerBuckle || attack.landed)) {
-        const move = attack.stickMode ? stickMoves[attack.stickMode] : chargedMoves[attack.style] ?? moves[attack.kind];
-        if (attack.time === 0) {
-          if (attack.style === 'flying') person.combatHop = true;
-          if (attack.stickMode === 'slam') person.verticalVel = Math.min(person.verticalVel, -5.5);
-        }
-        attack.time += dt;
-        const airborneSlam = attack.stickMode === 'slam' && person.jumping;
-        if (airborneSlam && !attack.landed) attack.time = Math.min(attack.time, move.windup);
-        if (!airborneSlam && !attack.landed && attack.time >= move.windup) {
-          attack.landed = true;
-          if (attack.stickMode) hitStick(a, attack, move);
-          else hitPed(a, move, attack.charge, attack.kind === 'kick');
-        }
-        if (attack.time >= move.duration) attack = null;
-      }
+      const playerRegen = opponents.size ? REGEN_IN_FIGHT : REGEN_OUTSIDE;
+      const boostedTime = clamp(regenBoostUntil - (time - dt), 0, dt);
+      hp = Math.min(PLAYER_HP, hp + (dt + boostedTime) * playerRegen * PLAYER_REGEN_MULTIPLIER * trialRegenMultiplier);
+      const a = stepPlayerAttack(dt);
       trial.update(a, dt, time);
       for (const npc of opponents) {
         const regen = npc.fighter.type.regen ?? REGEN_IN_FIGHT;
@@ -652,23 +798,34 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
         if (knockoutUntil) break;
       }
     }
+    updatePlayerPose();
+  }
+
+  function updatePractice(dt) {
+    stepPlayerAttack(dt);
+    updatePlayerPose();
+  }
+
+  function updatePlayerPose() {
     const charging = held?.time >= CHARGE_DELAY;
     const charge = charging ? chargeLevel(held.time) : 0;
-    if (playerBuckle) person.rig.combatPose = bucklePose(playerBuckle, time, blocking);
+    if (!practicing && playerBuckle) person.rig.combatPose = bucklePose(playerBuckle, time, blocking);
     else if (held?.weapon) {
       const mode = stickMode(held.weapon, charge);
-      person.rig.combatPose = { stickMode: mode, arc: weaponArc(mode, charge),
+      person.rig.combatPose = { weapon: held.weapon, stickMode: mode, arc: weaponArc(mode, charge),
         charge, charging, amount: 0.62 + charge * 0.38, swing: 0 };
     }
     else if (charging) person.rig.combatPose = { kind: held.kind, style: held.kind === 'punch' ? 'roundhouse' : 'crane',
       charge, charging: true, amount: 0.3 + charge * 0.7, swing: 0 };
     else person.rig.combatPose = attackPose(attack, blocking);
     person.combatBlocking = blocking && !attack;
-    onHud({ hp, max: PLAYER_HP, opponents, pending: pending.size, knockout: !!knockoutUntil,
-      chargeKind: charging ? (held.weapon ?? held.kind) : null, charge });
+    onHud({ hp, max: PLAYER_HP, opponents, pending: pending.size, knockout: !!knockoutUntil, regenBoosted: time < regenBoostUntil,
+      chargeKind: charging ? (held.weapon ?? held.kind) : null, charge,
+      swordComboHits: time < swordComboUntil ? swordComboStacks + 1 : 0 });
   }
 
   function reset() {
+    setPractice(false);
     setTrialWeapon(null);
     trial.clear();
     cancelFight();
@@ -679,6 +836,9 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     down.clear();
     for (const npc of returning) traffic.releaseCombatVehicle(npc.combatVehicle);
     returning.clear();
+    trialRegenMultiplier = 1;
+    regenBoostUntil = 0;
+    swordComboUntil = 0;
     hp = PLAYER_HP;
     knockoutUntil = 0;
     attack = null;
@@ -690,7 +850,17 @@ export function createCombat({ player, canFight, canBeHit, traffic, onHit, onPla
     person.combatPushX = person.combatPushZ = 0;
   }
 
-  return { update, reset, instigate, pressAttack, releaseAttack, cancelInput, setTrialWeapon, useTrialPotion, addTrialOpponent, removeTrialOpponent,
+  return { update, reset, instigate, pressAttack, releaseAttack, resolveBatSlam, cancelInput, setTrialWeapon, setTrialRegenMultiplier,
+    useTrialPotion, addTrialOpponent, removeTrialOpponent, setPractice, updatePractice,
+    get practiceAction() {
+      if (attack?.landed) {
+        const { weapon, stickMode: move, charged, charge, jumped } = attack;
+        return { weapon, move, charged, charge, jumped };
+      }
+      if (person.combatBlocking) return { weapon: person.rig.trialWeapon, move: 'block' };
+      return null;
+    },
+    isOpponent: (npc) => opponents.has(npc),
     clearTrialAttacks: trial.clear,
     get smokeBlindness() { return trial.blindness; },
     block(on) {

@@ -25,11 +25,11 @@ import { boxBlur } from 'three/addons/tsl/display/boxBlur.js';
 // Scene-linear color grading and lens bloom, composed in the existing final render pass.
 
 // Exposure and white balance belong to the camera, independently of the physical lighting presets.
-// Keep exposure restrained for ACES; stronger bloom stays selective so midtones retain their contrast.
+// Keep bloom selective so the camera's midtones retain their contrast.
 // Lamp: brighter than the original (the person found the game too dark), most of all after dark
 const LOOKS = {
   golden:   { exposure: 1.42, contrast: 1.05, saturation: 1.08, balance: [1.045, 1.00, 0.955], bloom: 0.24, threshold: 1.30 },
-  midday:   { exposure: 1.2, contrast: 1.06, saturation: 0.97, balance: [1.015, 1.00, 0.985], bloom: 0.18, threshold: 1.45 },
+  midday:   { exposure: 1.2, contrast: 1.035, saturation: 1.015, balance: [1.015, 1.00, 0.985], bloom: 0.18, threshold: 1.45 },
   twilight: { exposure: 1.85, contrast: 1.03, saturation: 1.08, balance: [1.025, 0.995, 1.015], bloom: 0.28, threshold: 1.20 },
   midnight: { exposure: 2.1, contrast: 1.02, saturation: 1.06, balance: [0.985, 1.00, 1.035], bloom: 0.30, threshold: 1.15 }
 };
@@ -63,10 +63,11 @@ export function createTrialSmokeView() {
 }
 
 function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  // Exposure is applied before bloom so its threshold follows the image's exposed brightness.
-  // RenderPipeline performs ACES and the output color-space conversion exactly once, after this graph.
-  renderer.toneMappingExposure = 1.0;
+  // Compare output curves with ?tone=neutral. ACES remains the default.
+  const neutral = new URLSearchParams(globalThis.location?.search).get('tone') === 'neutral';
+  renderer.toneMapping = neutral ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+  // Match the curves near 18% gray. Apply this gain after bloom so both curves use the same bloom threshold.
+  renderer.toneMappingExposure = neutral ? 1.4 : 1.0;
 
   const exposure = uniform(1.0);
   const contrast = uniform(1.0);
@@ -114,7 +115,7 @@ function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
     // Normalize by the corner radius so the lens falloff remains subtle in portrait and landscape.
     const aspect = screenSize.x.div(screenSize.y);
     const radius = length(screenUV.sub(0.5).mul(vec2(aspect, 1))).div(length(vec2(aspect, 1).mul(0.5)));
-    const vignette = float(1).sub(smoothstep(0.35, 1.0, radius).mul(0.12));
+    const vignette = float(1).sub(smoothstep(0.5, 1.0, radius).mul(0.04));
     if (options.smoke) {
       const { view, depth, uv = screenUV, visible } = options.smoke;
       view.shade(color, depth, uv, visible);

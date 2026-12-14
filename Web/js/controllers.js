@@ -3206,7 +3206,7 @@ class ThirdPersonControllerManager {
   // Pose the skinned characters once every entity has moved: the pedestrian's rig walks (or runs, turns, jumps) it to
   // where it now is, planting its feet on the ground; the cyclist sits on the bike, hands on the grips, feet on the
   // pedals, helmet on its head
-  poseCharacters(dt, focusPos = null) {
+  poseCharacters(dt, focusPos = null, personOnly = false) {
     const focus = focusPos || this.getActiveEntity()?.position;
     const maxDistSq = 320 * 320;
 
@@ -3269,6 +3269,8 @@ class ThirdPersonControllerManager {
         }
       }
     }
+
+    if (personOnly) return;
 
     const b = this.entities.cyclist;
     if (b) {
@@ -3377,7 +3379,7 @@ class ThirdPersonControllerManager {
       && !person.fishing && !person.swing && !person.sitting && !person.chute && !person.swimming && (!person.jumping || person.sprinting);
     updateSprint(person, dt, sprintRequested, canSprint);
     if (this.activeMode === 'person') {
-      this.updatePerson(dt, elapsed);
+      this.updatePerson(dt);
       const p = this.entities.person;
       if (!p.riding && !p.sitting && !p.swing && !p.golf && !p.fishing && !p.onBus) this.trainStrike(p, 0.4);
     } else {
@@ -3996,7 +3998,17 @@ class ThirdPersonControllerManager {
     return o;
   }
 
-  updatePerson(dt) {
+  updateCombatPractice(dt) {
+    const p = this.entities.person;
+    p.speed = p.strafeSpeed = p.combatPushX = p.combatPushZ = 0;
+    p.launched = p.sprinting = false;
+    this.updatePerson(dt, true);
+    p.mesh.position.copy(p.position);
+    p.mesh.rotation.y = p.heading;
+    this.poseCharacters(dt, null, true);
+  }
+
+  updatePerson(dt, stationary = false) {
     if (dt <= 0) return;
     const p = this.entities.person;
     const combatHop = p.combatHop;
@@ -4065,8 +4077,8 @@ class ThirdPersonControllerManager {
     const turnRate = swimming ? 1.7 : 2.6;
 
     // WASD strafes on foot. The arrow keys and analog steering can still turn the player.
-    const forwardInput = (this.keys.forward || 0) - (this.keys.backward || 0);
-    const strafeInput = Number(this._pressedCodes.has('KeyA')) - Number(this._pressedCodes.has('KeyD'));
+    const forwardInput = stationary ? 0 : (this.keys.forward || 0) - (this.keys.backward || 0);
+    const strafeInput = stationary ? 0 : Number(this._pressedCodes.has('KeyA')) - Number(this._pressedCodes.has('KeyD'));
     const turnLeft = Math.max(Number(this._pressedCodes.has('ArrowLeft')), this._gamepadKeys.left || 0, this._touchKeys.left || 0);
     const turnRight = Math.max(Number(this._pressedCodes.has('ArrowRight')), this._gamepadKeys.right || 0, this._touchKeys.right || 0);
     p.heading += turnRate * dt * (turnLeft - turnRight);
@@ -4111,13 +4123,13 @@ class ThirdPersonControllerManager {
     const sweep = Math.hypot(pushX, pushZ) + (horizontalSpeed > RUN_SPEED ? horizontalSpeed * dt : 0);
     const steps = Math.max(1, Math.ceil(sweep / 0.3));
     const stepX = (nextX - prevX) / steps, stepZ = (nextZ - prevZ) / steps;
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; !stationary && i < steps; i++) {
       p.position.x += stepX;
       p.position.z += stepZ;
       this.resolveHorizontalCollision(p.position, 0.48, null, p);
     }
     // walking into a parked car, leaning on it: it's pushed (pushParked)
-    if (this.parkedCars && !p.jumping && (this.keys.forward || 0) > 0.3) this.pushParked(p, sinH, cosH, dt);
+    if (!stationary && this.parkedCars && !p.jumping && (this.keys.forward || 0) > 0.3) this.pushParked(p, sinH, cosH, dt);
 
     // Prevent phantom speed buildup when blocked head-on by a building or shoreline boundary
     if (Math.abs(p.position.x - nextX) > 1e-6 || Math.abs(p.position.z - nextZ) > 1e-6) {

@@ -1,4 +1,5 @@
 import { polygonContains, polygonBoxOverlaps } from './building-collision.js';
+import { nearestRoads } from './city-config.js';
 import { namedFront } from './shop-types.js';
 
 function boxCorners(x, z, w, d, cs, sn) {
@@ -29,7 +30,7 @@ function containsBox(polygon, x, z, w, d, cs, sn) {
   return true;
 }
 
-function addBuildingDetails(b, detail, { masonry, rand, neighbours }) {
+function addBuildingDetails(b, detail, { masonry, rand, neighbours, colliders }) {
   const roofY = b.height + 0.22;
   const streetReserves = [];
   const edges = b.polygons.flatMap((polygon) => polygon.outer.map((a, i, ring) => {
@@ -45,11 +46,54 @@ function addBuildingDetails(b, detail, { masonry, rand, neighbours }) {
   }
 
   if (masonry) {
-    for (const e of edges.slice(0, 16)) {
-      const x = e.x - e.nx * 0.1, z = e.z - e.nz * 0.1;
+    const roofEdges = edges.slice(0, 16);
+    const roofProfile = b.historicStorefront ? Math.floor(b.tone * 19) % 3 : 0;
+    let frontage;
+    if (roofProfile) {
+      const candidates = roofEdges.filter((e) => e.length >= 5 && e.length <= 38);
+      frontage = candidates.find((e) => namedFront(e.x, e.z, e.nx, e.nz, e.length / 2));
+      if (!frontage) {
+        let nearest = Infinity;
+        for (const e of candidates) {
+          const outside = nearestRoads(e.x + e.nx * 2, e.z + e.nz * 2, 25)[0]?.dist ?? Infinity;
+          if (outside >= nearest) continue;
+          const inside = nearestRoads(e.x - e.nx * 2, e.z - e.nz * 2, 25)[0]?.dist ?? Infinity;
+          if (outside + 1 >= inside) continue;
+          nearest = outside;
+          frontage = e;
+        }
+      }
+    }
+
+    // All three profiles use the existing instanced ledge mesh. Raised pieces stand inside the roof outline.
+    function ledge(e, w, h, d, inset, y, color, parapet = false) {
+      const x = e.x - e.nx * inset, z = e.z - e.nz * inset;
       const cs = -e.nz, sn = -e.nx;
-      if (blocked(x, z, e.length - 0.1, 0.65, cs, sn, true)) continue;
-      detail.cornices.push({ x, y: roofY, z, w: e.length - 0.1, h: 0.55, d: 0.65, ry: Math.atan2(sn, cs) });
+      if (blocked(x, z, w, d, cs, sn, true)) return;
+      if (parapet && !containsBox(e.polygon, x, z, w, d, cs, sn)) return;
+      detail.cornices.push({ x, y, z, w, h, d, ry: Math.atan2(sn, cs), color });
+      if (parapet) {
+        const hx = w / 2, hz = d / 2;
+        const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
+        const centerY = b.ground + y;
+        colliders.push({ minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, minY: centerY - h / 2, maxY: centerY + h / 2,
+          solid: true, obb: { cx: x, cz: z, hx, hz, cs, sn } });
+      }
+      return true;
+    }
+
+    const trim = b.historicStorefront ? b.trimColor : 0xc8bca6;
+    for (const e of roofEdges) {
+      if (e === frontage && roofProfile === 1) {
+        ledge(e, e.length - 0.22, 0.29, 0.47, 0.1, roofY - 0.39, b.masonryColor);
+        ledge(e, e.length - 0.1, 0.19, 0.76, 0.09, roofY - 0.16, trim);
+        continue;
+      }
+      ledge(e, e.length - 0.1, 0.55, 0.65, 0.1, roofY - 0.33, trim);
+      if (e === frontage && roofProfile === 2) {
+        const base = ledge(e, e.length * 0.88, 0.48, 0.34, 0.22, roofY + 0.22, b.masonryColor, true);
+        if (base) ledge(e, e.length * 0.53, 0.29, 0.3, 0.22, roofY + 0.56, trim, true);
+      }
     }
   }
 

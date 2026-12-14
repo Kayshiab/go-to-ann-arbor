@@ -81,7 +81,7 @@
     })();
   </script>
   <script type="module" src="./js/main.js"></script>
-  <link rel="stylesheet" href="./css/style.css?v=20261210-mouse-look" />
+  <link rel="stylesheet" href="./css/style.css?v=20261210-combat-effects" />
 </head>
 <body>
   <!-- Icon sprite (24 × 24 stroke icons, drawn in currentColor) -->
@@ -143,6 +143,7 @@
   <!-- 3D WebGPU Viewport Container -->
   <main id="canvas-container" aria-label="3D Interactive Go To Ann Arbor Viewport"></main>
   <div id="mouse-look-hint" class="hud" hidden>Click the scene to aim · <kbd>Esc</kbd> to release</div>
+  <div id="shrine-trial-tint" aria-hidden="true"></div>
   <div id="combat-damage" aria-hidden="true"></div>
 
   <section id="combat-hud" class="hud combat-hud" aria-label="Combat health" hidden>
@@ -150,17 +151,40 @@
     <div id="combat-stick" hidden>
       <kbd>Left click</kbd> <span id="combat-weapon"></span><br />
       <span id="combat-weapon-hint"></span><br />
-      <span id="combat-weapon-choice" hidden><kbd>U</kbd> Switch weapon between waves</span>
-      <span id="combat-potion-hint">Walk over potions to collect</span>
+      <span id="combat-weapon-choice"><kbd>U</kbd> Switch weapon</span> · Walk over potions to collect
     </div>
-    <label class="combat-meter"><span>You</span><progress id="combat-health" max="100" value="100"></progress></label>
-    <label class="combat-meter combat-opponent" hidden><span>Opponent 1</span><progress max="120" value="120"></progress></label>
-    <label class="combat-meter combat-opponent" hidden><span>Opponent 2</span><progress max="120" value="120"></progress></label>
+    <label class="combat-meter"><span>You <span id="combat-regen" hidden>2× regen</span></span><progress id="combat-health" max="100" value="100"></progress></label>
     <label id="combat-charge" class="combat-meter" hidden><span>Charge</span><progress max="100" value="0"></progress></label>
     <div id="combat-pending" role="status" hidden>Opponent getting out…</div>
   </section>
-  <div id="diag-shrine-prompt" class="hud" hidden><kbd>U</kbd><span>Start Diag Shrine Trial</span></div>
+  <div id="diag-shrine-prompt" class="hud" hidden>
+    <div id="shrine-trial-start"><kbd>U</kbd> <span>Start Diag Shrine Trial</span></div>
+    <button type="button" id="shrine-restart-open"><kbd>I</kbd> Restart trial</button>
+  </div>
+  <section id="shrine-restart-dialog" class="shrine-restart-dialog" role="alertdialog" aria-modal="true" aria-labelledby="shrine-restart-title" aria-describedby="shrine-restart-description" hidden>
+    <div class="shrine-restart-panel">
+      <h2 id="shrine-restart-title">Restart the shrine trial?</h2>
+      <p id="shrine-restart-description">This clears your saved checkpoint, cleared waves, and map completion badge. A fresh run starts at Wave 1.</p>
+      <div class="shrine-restart-actions">
+        <button type="button" id="shrine-restart-cancel">Cancel</button>
+        <button type="button" id="shrine-restart-confirm">Restart at Wave 1</button>
+      </div>
+    </div>
+  </section>
+  <section id="shrine-tutorial" class="shrine-tutorial" aria-labelledby="shrine-tutorial-title" hidden>
+    <p class="shrine-tutorial-summary">The city is paused while you practice with the bat and sword.</p>
+    <div role="status" aria-atomic="true">
+      <h2 id="shrine-tutorial-title"></h2>
+      <p class="shrine-tutorial-instruction"></p>
+    </div>
+    <div class="shrine-tutorial-footer">
+      <progress aria-label="Shrine tutorial progress"></progress>
+      <span class="shrine-tutorial-count"></span>
+      <button type="button">Leave practice</button>
+    </div>
+  </section>
   <div id="combat-rating" role="status" aria-atomic="true"></div>
+  <div id="combat-combo" role="status" aria-atomic="true"></div>
   <div id="combat-knockout" role="status" hidden><span>Ur trash</span></div>
 
   <!-- Top-Left: where the player is (the neighbourhood or place, and the street-name signs) -->

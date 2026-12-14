@@ -26,7 +26,7 @@ export function buildTrialEffects(scene) {
   const canvas = matte(0x253d68), trim = matte(0x9b643a), gold = glow(0xffca59);
   const cloth = matte(0x1d2332), violet = matte(0x655486), stone = matte(0xa69b8b);
   const steel = glow(0xb5d8ef);
-  const warningColors = { throw: gold, heavy: glow(0xff6845), leap: glow(0xd39eff),
+  const warningColors = { throw: gold, fireball: glow(0xff9240), heavy: glow(0xff6845), leap: glow(0xd39eff),
     bow: glow(0x5ce6d5), starFan: glow(0x84b8ff) };
 
   function mesh(geometry, material, x = 0, y = 0, z = 0) {
@@ -137,7 +137,19 @@ export function buildTrialEffects(scene) {
     star.scale.setScalar(0.65);
     fan.add(star);
   }
-  const props = { stone: stoneProp, backpack: bag, star: starProp, smoke: smokeProp, arrow };
+  const wizardHat = new THREE.Group();
+  wizardHat.add(mesh(new THREE.CylinderGeometry(0.24, 0.23, 0.028, 16), cloth, 0.25));
+  const hatCrown = mesh(new THREE.ConeGeometry(0.145, 0.33, 12), violet, 0.41);
+  hatCrown.rotation.z = 0.19;
+  wizardHat.add(hatCrown, mesh(new THREE.CylinderGeometry(0.148, 0.154, 0.035, 14), gold, 0.278));
+  const fireball = new THREE.Group();
+  const fire = mesh(new THREE.SphereGeometry(0.24, 14, 10), warningColors.fireball);
+  fire.scale.set(0.95, 0.92, 1.22);
+  fireball.add(fire, mesh(new THREE.SphereGeometry(0.17, 12, 8), gold, 0, 0.025, 0.12));
+  const ember = mesh(new THREE.ConeGeometry(0.16, 0.47, 12), warningColors.heavy, 0, 0, -0.17);
+  ember.rotation.x = -Math.PI / 2;
+  fireball.add(ember);
+  const props = { stone: stoneProp, backpack: bag, star: starProp, smoke: smokeProp, arrow, fireball };
   const signalGeometry = new THREE.TorusGeometry(0.40, 0.024, 6, 25);
   geometries.add(signalGeometry);
   const puffGeometry = new THREE.IcosahedronGeometry(1, 2);
@@ -164,13 +176,13 @@ export function buildTrialEffects(scene) {
     warning.visible = false;
     group.add(warning);
     const gear = role === 'student' ? bag.clone() : role === 'ninja' ? mask.clone()
-      : role === 'athlete' ? wristband.clone() : role === 'thrower' ? stoneProp.clone() : null;
+      : role === 'athlete' ? wristband.clone() : role === 'thrower' ? stoneProp.clone() : role === 'wizard' ? wizardHat.clone() : null;
     const specialty = npc.fighter.type.specialty;
     const weapon = role === 'ninja' ? ({
       sword, karambit, staff, archer: bow, smoke: smokeProp, shuriken: fan
-    }[specialty] ?? sword).clone() : null;
+    }[specialty] ?? sword).clone() : role === 'wizard' ? fireball.clone() : null;
     if (gear) group.add(gear);
-    if (weapon) { weapon.name = specialty ?? 'sword'; group.add(weapon); }
+    if (weapon) { weapon.name = role === 'wizard' ? 'HeldFireball' : (specialty ?? 'sword'); group.add(weapon); }
     const heldArrow = specialty === 'archer' ? arrow.clone() : null;
     const strings = heldArrow ? weapon.children.slice(-2) : null;
     if (heldArrow) {
@@ -265,13 +277,22 @@ export function buildTrialEffects(scene) {
       if (warning.visible) {
         warning.material = warningColors[signal];
         warning.position.set(npc.x, state.y + 0.025, npc.z);
-        warning.scale.setScalar((0.9 + Math.sin(time * 20) * 0.11) * rig.s);
+        const scale = pose?.warningRadius ? pose.warningRadius / 0.4 : (0.9 + Math.sin(time * 20) * 0.11) * rig.s;
+        warning.scale.setScalar(scale);
       }
       if (!gear) continue;
       gear.scale.setScalar(rig.s);
       gear.visible = role === 'student' ? !state.bagMissing
         : role !== 'thrower' || (state.action?.key === 'stone' && !state.action.landed);
-      if (role === 'ninja') {
+      if (role === 'wizard') {
+        rig.boneTransform(PERSON_BONES.HEAD, gear.position, gear.quaternion);
+        weapon.visible = !npc.ragdoll && pose?.warning === 'fireball';
+        if (weapon.visible) {
+          rig.handAt(1, weapon.position);
+          weapon.position.y += 0.16 * rig.s;
+          weapon.scale.setScalar(rig.s * (0.23 + 0.54 * pose.amount));
+        }
+      } else if (role === 'ninja') {
         rig.boneTransform(PERSON_BONES.HEAD, gear.position, gear.quaternion);
         if (kit.heldArrow) poseBow(rig, state, kit, npc.ragdoll ? null : pose);
         else {
@@ -295,7 +316,7 @@ export function buildTrialEffects(scene) {
     for (const [shot, model] of projectiles) {
       model.position.set(shot.x, shot.y, shot.z);
       const yaw = Math.atan2(shot.vx, shot.vz);
-      if (shot.kind === 'arrow') model.rotation.set(-Math.atan2(shot.vy, Math.hypot(shot.vx, shot.vz)), yaw, 0, 'YXZ');
+      if (shot.kind === 'arrow' || shot.kind === 'fireball') model.rotation.set(-Math.atan2(shot.vy, Math.hypot(shot.vx, shot.vz)), yaw, 0, 'YXZ');
       else model.rotation.set(shot.age * 8, yaw, shot.age * (shot.kind === 'star' ? 29 : 6));
     }
     for (const entry of smoke) {
