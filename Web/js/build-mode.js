@@ -52,6 +52,7 @@ export class BuildMode {
     this.inventory = { wood: 0, metal: 0 };
     // (build placement, build-grid.js and build-place.js: the piece, its material and its turn)
     this.grid = new BuildGrid(scene, cm);
+    cm.buildRamps = this.grid; // (placed ramps are ground to walkers and cars: controllers.js rampTop, step 8)
     this.grid.onAdd = (p) => addColliders?.([p.collider]); // (pieces are solid: main.js addColliders, step 7)
     this.placer = new BuildPlacer(scene, cm, this.grid);
     this.piece = 0; this.mat = 0; this.rot = 0;

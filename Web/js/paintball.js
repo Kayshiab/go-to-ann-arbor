@@ -83,9 +83,15 @@ function traceRay(cm, near, origin, dir, maxDist, minDist) {
   };
 
   // the nearest built piece the ray enters, the march then stopping there at the most
-  let bt = Infinity, bc = null, bAxis = 0;
+  let bt = Infinity, bc = null, bAxis = 0, bnx = 0, bny = 0, bnz = 0, bSlope = false;
   for (const c of near) {
     if (!c.build) continue;
+    // (a ramp's slab is tilted: its own exact entry and normal, build-grid.js raySlope)
+    if (c.ray) {
+      const r = c.ray(origin, dir, minDist, Math.min(maxDist, bt));
+      if (r && r.t < bt) { bt = r.t; bc = c; bSlope = true; bnx = r.nx; bny = r.ny; bnz = r.nz; }
+      continue;
+    }
     let a = -Infinity, e = Infinity, axis = 0;
     // per axis, the slab's entry and exit (no arrays: this runs per shot per piece near it)
     for (let k = 0; k < 3; k++) {
@@ -99,7 +105,7 @@ function traceRay(cm, near, origin, dir, maxDist, minDist) {
     }
     // (a ray that starts inside the piece, or past its entry, isn't stopped by it)
     if (a > e || a < minDist || a > maxDist || a >= bt) continue;
-    bt = a; bc = c; bAxis = axis;
+    bt = a; bc = c; bAxis = axis; bSlope = false;
   }
   const limit = bc ? bt : maxDist;
 
@@ -114,6 +120,7 @@ function traceRay(cm, near, origin, dir, maxDist, minDist) {
   if (!found) {
     if (!bc) return null;
     const point = new THREE.Vector3(origin.x + dir.x * bt, origin.y + dir.y * bt, origin.z + dir.z * bt);
+    if (bSlope) return { point, normal: new THREE.Vector3(bnx, bny, bnz), kind: bny > 0.5 ? 'roof' : 'wall', dist: bt };
     const v = bAxis === 0 ? dir.x : bAxis === 1 ? dir.y : dir.z;
     const normal = new THREE.Vector3(bAxis === 0 ? -Math.sign(v) : 0, bAxis === 1 ? -Math.sign(v) : 0, bAxis === 2 ? -Math.sign(v) : 0);
     return { point, normal, kind: bAxis === 1 && v < 0 ? 'roof' : 'wall', dist: bt };

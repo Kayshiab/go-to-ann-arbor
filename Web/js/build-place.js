@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { castWorldRay } from './paintball.js';
 import { roofHeightAt } from './controllers.js';
-import { PIECES, MATERIALS, CELL } from './build-grid.js';
+import { PIECES, MATERIALS, CELL, LEVEL, STEP_UP, RAMP_THICK, pieceMatrix, rampBand, slopeTop } from './build-grid.js';
 
 // Build placement's aim and ghost (Build Mode step 6): where the crosshair points, the grid slot a piece would take
 // there, whether it can go, and the see-through ghost that shows it (blue if it can, red if not). build-grid.js has the
@@ -14,6 +14,8 @@ const SHRINK = 0.05;
 const BLUE = 0x4DA3FF, RED = 0xFF3B3B;
 
 const _v = new THREE.Vector3();
+const _xs = [0, 0, 0], _zs = [0, 0, 0], _ys = [0, 0];
+const _third = { minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0 };
 
 // the distance along the ray at which it first enters `b` (a box), from `lo` to `hi`, or null (the slab test, per axis:
 // no arrays, as it runs for each piece near the player every frame)
@@ -62,6 +64,7 @@ export class BuildPlacer {
       mesh.visible = false;
       mesh.renderOrder = 5;
       mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false; // (set each frame by pieceMatrix)
       scene.add(mesh);
       return mesh;
     });
@@ -86,25 +89,62 @@ export class BuildPlacer {
     for (const p of this.grid.pieces.values()) {
       const bx = p.box;
       if (bx.maxX < px - REACH - 2 || bx.minX > px + REACH + 2 || bx.maxZ < pz - REACH - 2 || bx.minZ > pz + REACH + 2) continue;
-      const s = rayBox(o, d, bx, behind, t);
+      // (a ramp's slab is tilted: its own exact ray test, build-grid.js raySlope, not its box)
+      const s = p.collider?.ray ? p.collider.ray(o, d, behind, t)?.t : rayBox(o, d, bx, behind, t);
       if (s != null) t = Math.min(t, s);
     }
     const pull = t < far ? PULL : 0;
     return this.point.set(o.x + d.x * (t - pull), o.y + d.y * (t - pull), o.z + d.z * (t - pull));
   }
 
-  // whether the box can't stand: in a collider, on the player, or wholly underground
-  blockedBy(box, player) {
+  // whether the piece's box can't stand: in a collider, on the player, or wholly underground. A ramp is tested as three
+  // boxes, one for each third of its run, and against the player's band instead of its box.
+  blockedBy(box, player, piece) {
     const cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
     const px = player.position.x, py = player.position.y, pz = player.position.z, hw = PLAYER.w / 2;
     const car = this.cm.entities.car;
     if (car?.position && this.cm.activeMode !== 'car' && overlapsCar(box, car)) return true;
-    if (box.maxX > px - hw && box.minX < px + hw && box.maxZ > pz - hw && box.minZ < pz + hw && box.maxY > py + PLAYER.step && box.minY < py + PLAYER.h) return true;
-    const xs = [box.minX + SHRINK, cx, box.maxX - SHRINK], zs = [box.minZ + SHRINK, cz, box.maxZ - SHRINK];
-    const ys = [box.minY + SHRINK, box.maxY - SHRINK];
+    const ramp = piece?.kind === 'ramp';
+    if (ramp) {
+      // a ramp under the player's feet is stood on; one whose slab would cut their body isn't allowed
+      const s = piece.slope, band = rampBand(piece, py, PLAYER.h);
+      if (band) {
+        const a = band.u0 - CELL / 2, e = band.u1 - CELL / 2;
+        const x0 = s.cx + Math.min(a * s.ux, e * s.ux), x1 = s.cx + Math.max(a * s.ux, e * s.ux);
+        const z0 = s.cz + Math.min(a * s.uz, e * s.uz), z1 = s.cz + Math.max(a * s.uz, e * s.uz);
+        const ax0 = s.ux ? x0 : box.minX, ax1 = s.ux ? x1 : box.maxX, az0 = s.uz ? z0 : box.minZ, az1 = s.uz ? z1 : box.maxZ;
+        if (ax1 > px - hw && ax0 < px + hw && az1 > pz - hw && az0 < pz + hw
+          && slopeTop(s, Math.max(box.minX, Math.min(box.maxX, px)), Math.max(box.minZ, Math.min(box.maxZ, pz))) > py + STEP_UP) return true;
+      }
+    } else if (box.maxX > px - hw && box.minX < px + hw && box.maxZ > pz - hw && box.minZ < pz + hw && box.maxY > py + PLAYER.step && box.minY < py + PLAYER.h) return true;
+    _xs[0] = box.minX + SHRINK; _xs[1] = cx; _xs[2] = box.maxX - SHRINK;
+    _zs[0] = box.minZ + SHRINK; _zs[1] = cz; _zs[2] = box.maxZ - SHRINK;
+    // (the ramps are the ground there for the grid's own pieces: read without them)
+    this.grid.rampsOff = true;
     let under = true;
-    for (const x of xs) for (const z of zs) if (box.maxY > this.cm.getGroundHeight(x, z, 'person')) under = false;
+    for (let i = 0; i < 3 && under; i++) for (let j = 0; j < 3; j++) if (box.maxY > this.cm.getGroundHeight(_xs[i], _zs[j], 'person')) { under = false; break; }
+    this.grid.rampsOff = false;
     if (under) return true;
+    if (!ramp) return this.inWorld(box, cx, cz);
+    // thirds of the run, each from its low underside to its high top
+    const s = piece.slope, third = CELL / 3;
+    for (let i = 0; i < 3; i++) {
+      const u0 = i * third - CELL / 2, u1 = u0 + third; // (from the middle along the rise)
+      const xa = s.cx + Math.min(u0 * s.ux, u1 * s.ux), xb = s.cx + Math.max(u0 * s.ux, u1 * s.ux);
+      const za = s.cz + Math.min(u0 * s.uz, u1 * s.uz), zb = s.cz + Math.max(u0 * s.uz, u1 * s.uz);
+      _third.minX = s.ux ? xa : box.minX; _third.maxX = s.ux ? xb : box.maxX;
+      _third.minZ = s.uz ? za : box.minZ; _third.maxZ = s.uz ? zb : box.maxZ;
+      _third.minY = s.low + LEVEL * i / 3 - RAMP_THICK; _third.maxY = s.low + LEVEL * (i + 1) / 3;
+      if (this.inWorld(_third, (_third.minX + _third.maxX) / 2, (_third.minZ + _third.maxZ) / 2)) return true;
+    }
+    return false;
+  }
+
+  // whether `box` (middle cx, cz) is in a world collider (a tree, a building, a pole, a parked car)
+  inWorld(box, cx, cz) {
+    _ys[0] = box.minY + SHRINK; _ys[1] = box.maxY - SHRINK;
+    _xs[0] = box.minX + SHRINK; _xs[1] = cx; _xs[2] = box.maxX - SHRINK;
+    _zs[0] = box.minZ + SHRINK; _zs[1] = cz; _zs[2] = box.maxZ - SHRINK;
     const reach = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) / 2 + 1;
     for (const c of this.cm.nearColliders(cx, cz, reach)) {
       // (a felled tree's, and the stadium's bowl, which paint rays skip too)
@@ -116,10 +156,18 @@ export class BuildPlacer {
           && c.maxY > box.minY + SHRINK && (c.minY ?? -Infinity) < box.maxY - SHRINK) return true;
         continue;
       }
-      for (const x of xs) for (const z of zs) for (const y of ys) {
-        if (y >= (c.minY ?? -Infinity) && y <= roofHeightAt(c, x, z)) return true;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 2; k++) {
+        if (_ys[k] >= (c.minY ?? -Infinity) && _ys[k] <= roofHeightAt(c, _xs[i], _zs[j])) return true;
       }
     }
+    return false;
+  }
+
+  // whether a piece can't go where a built one is: a ramp under a floor (or a floor over a ramp) of the cell's own
+  // stack, as the ramp's high end would meet the floor
+  stacked(piece) {
+    if (piece.kind === 'ramp') return this.grid.has(`${piece.plot}:f:${piece.ix}:${piece.iy + 1}:${piece.iz}`);
+    if (piece.kind === 'floor') return this.grid.has(`${piece.plot}:r:${piece.ix}:${piece.iy - 1}:${piece.iz}`);
     return false;
   }
 
@@ -133,17 +181,15 @@ export class BuildPlacer {
     const piece = this.grid.make(def.id, mat.id, plot, this.grid.slotFor(def.id, point, ray.direction, plot, player.position, state.rot));
     let reason = 'ok';
     if (this.grid.has(piece.key)) reason = 'taken';
-    else if (this.blockedBy(piece.box, player)) reason = 'blocked';
+    else if (this.stacked(piece) || this.blockedBy(piece.box, player, piece)) reason = 'blocked';
     else if ((state.inventory[mat.id] || 0) < def.cost) reason = 'cost';
     this.current = { piece, plot, reason, cost: def.cost, mat: mat.id, point };
-    const b = piece.box;
     const i = PIECES.findIndex((p) => p.id === piece.kind);
     this.ghosts.forEach((g, k) => { g.visible = k === i; });
     const g = this.ghosts[i];
     g.material = this.mats[reason === 'ok' ? 0 : 1];
-    g.position.set((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2);
-    g.scale.set(b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ);
-    g.updateMatrixWorld();
+    pieceMatrix(piece, g.matrix);
+    g.updateMatrixWorld(true);
   }
 
   dispose() {

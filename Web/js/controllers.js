@@ -2426,7 +2426,9 @@ class ThirdPersonControllerManager {
       this.livery?.dockTop(x, z) ?? -Infinity, this.docks?.dockTop(x, z) ?? -Infinity, this.skatePark?.top(x, z) ?? -Infinity,
       this.mtbTrails?.top(x, z) ?? -Infinity, this.bikeRoutes?.top(x, z) ?? -Infinity,
       // and a trailer unhitched (trailers.js)
-      this.truckRigs?.rampTop?.(x, z, y, wide) ?? -Infinity);
+      this.truckRigs?.rampTop?.(x, z, y, wide) ?? -Infinity,
+      // and the ramps built in Build Mode (build-grid.js)
+      this.buildRamps?.rampTop(x, z, y, wide) ?? -Infinity);
     const play = this.playTop ? this.playTop(x, z) : -Infinity;
     return play > -Infinity ? Math.max(pile, groundHeight(x, z) + 0.19 + play) : pile;
   }
@@ -4083,8 +4085,11 @@ class ThirdPersonControllerManager {
         p.jumping = true;
       }
     }
-    if (p.jumping || p.position.y > groundY + 0.3) {
-      if (p.position.y > groundY + 0.3) {
+    // (walking on a built ramp, whose slope drops 6 m/s running down it: the body keeps to it, build-grid.js)
+    const glued = p.grounded && !p.jumping && (this.buildRamps?.rampSurface(p.position.x, p.position.z, p.position.y) ?? -Infinity) >= groundY - 1e-3;
+    const leave = glued ? 0.6 : 0.3;
+    if (p.jumping || p.position.y > groundY + leave) {
+      if (p.position.y > groundY + leave) {
         p.jumping = true;
         p.jumpPrep = 0;
       }
@@ -4097,7 +4102,8 @@ class ThirdPersonControllerManager {
       }
     } else if (!(p.jumpPrep > 0)) {
       // Stepping up or down ordinary 0.22 m curbs stays grounded so the IK footsteps carry the body smoothly
-      p.position.y += (groundY - p.position.y) * (1 - Math.exp(-dt * 18));
+      if (glued) p.position.y = groundY;
+      else p.position.y += (groundY - p.position.y) * (1 - Math.exp(-dt * 18));
       if (Math.abs(groundY - p.position.y) < 1e-3) p.position.y = groundY;
       p.verticalVel = 0;
       p.jumping = false;
@@ -4470,7 +4476,7 @@ class ThirdPersonControllerManager {
     const sn = Math.sin(c.heading), cs = Math.cos(c.heading);
     let roof = -Infinity;
     for (const k of this.nearColliders(x, z, 4)) {
-      if (isStadium(k) || k.stand || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
+      if (isStadium(k) || k.ramp || k.stand || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
       let top = -Infinity;
       for (const [s, f] of CAR_CORNERS) top = Math.max(top, roofHeightAt(k, x + cs * s + sn * f, z - sn * s + cs * f));
       if (!Number.isFinite(top) || top > lastY + 0.6) continue;
@@ -4489,7 +4495,7 @@ class ThirdPersonControllerManager {
     standing.clear();
     let roof = -Infinity;
     for (const k of this.nearColliders(x, z, 2)) {
-      if (isStadium(k) || k.stand || (k.stepOn && !k.build) || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
+      if (isStadium(k) || k.ramp || k.stand || (k.stepOn && !k.build) || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
       const top = roofHeightAt(k, x, z);
       if (!Number.isFinite(top) || top > lastY + 0.6) continue;
       standing.add(k);
@@ -4543,7 +4549,7 @@ class ThirdPersonControllerManager {
     for (const k of this.nearColliders(x, z, 0.5)) {
       // a built wall (build-grid.js) counts within 0.5 m of its box, as roofHeightAt pads one, so the camera's samples can't step over it; a floor never
       if (k.build) { if (k.build.kind === 'wall' && y > k.minY && y < k.maxY && x > k.minX - 0.5 && x < k.maxX + 0.5 && z > k.minZ - 0.5 && z < k.maxZ + 0.5) return true; continue; }
-      if (isStadium(k) || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit) continue;
+      if (isStadium(k) || k.ramp || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit) continue;
       if (y > (k.minY ?? -Infinity) && y < roofHeightAt(k, x, z) && k.maxY - (k.minY ?? 0) >= 2.2) return true;
     }
     return false;
