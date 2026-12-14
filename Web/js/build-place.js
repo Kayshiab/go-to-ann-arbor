@@ -1,0 +1,124 @@
+import * as THREE from 'three/webgpu';
+import { castWorldRay } from './paintball.js';
+import { roofHeightAt } from './controllers.js';
+import { PIECES, MATERIALS, CELL } from './build-grid.js';
+
+// Build placement's aim and ghost (Build Mode step 6): where the crosshair points, the grid slot a piece would take
+// there, whether it can go, and the see-through ghost that shows it (blue if it can, red if not). build-grid.js has the
+// pieces; build-mode.js asks `current` on a click.
+
+const REACH = 8;            // m from the player the aim point is found within
+const PULL = 0.1;           // m the hit is pulled back along the ray
+const PLAYER = { w: 0.7, h: 1.8 };
+const SHRINK = 0.05;
+const BLUE = 0x4DA3FF, RED = 0xFF3B3B;
+
+const _v = new THREE.Vector3();
+
+// the distance along the ray at which it first enters `b` (a box), from `lo` to `hi`, or null (the slab test)
+function rayBox(o, d, b, lo, hi) {
+  let t0 = lo, t1 = hi;
+  const axes = [[o.x, d.x, b.minX, b.maxX], [o.y, d.y, b.minY, b.maxY], [o.z, d.z, b.minZ, b.maxZ]];
+  for (const [p, v, min, max] of axes) {
+    if (Math.abs(v) < 1e-9) { if (p < min || p > max) return null; continue; }
+    let a = (min - p) / v, c = (max - p) / v;
+    if (a > c) [a, c] = [c, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+    if (t0 > t1) return null;
+  }
+  return t0;
+}
+
+export class BuildPlacer {
+  constructor(scene, cm, grid) {
+    this.cm = cm;
+    this.grid = grid;
+    this.current = null; // { piece, plot, reason: 'ok' | 'taken' | 'blocked' | 'cost', cost, mat, point }
+    this.mats = [new THREE.MeshBasicNodeMaterial({ color: BLUE, transparent: true, opacity: 0.35, depthWrite: false }),
+      new THREE.MeshBasicNodeMaterial({ color: RED, transparent: true, opacity: 0.35, depthWrite: false })];
+    this.geometry = new THREE.BoxGeometry(1, 1, 1);
+    this.ghosts = PIECES.map(() => {
+      const mesh = new THREE.Mesh(this.geometry, this.mats[0]);
+      mesh.visible = false;
+      mesh.renderOrder = 5;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      return mesh;
+    });
+  }
+
+  hide() { for (const g of this.ghosts) g.visible = false; this.current = null; }
+
+  // the aim point of `ray` (from the camera, behind the player): the world's hit or a placed piece's, within REACH of the
+  // player, else the point on the ray REACH from the player
+  target(ray, player) {
+    const o = ray.origin, d = ray.direction;
+    const behind = o.distanceTo(player.position);
+    // the far end: where the ray leaves the sphere of radius REACH about the player
+    _v.subVectors(o, player.position);
+    const b = d.dot(_v), c = _v.lengthSq() - REACH * REACH;
+    const far = Math.max(behind, -b + Math.sqrt(Math.max(0, b * b - c)));
+    let t = far;
+    const hit = castWorldRay(this.cm, o, d, far, behind);
+    if (hit) t = Math.min(t, hit.dist);
+    // (placed pieces aren't in the world data yet: step 7)
+    const px = player.position.x, pz = player.position.z;
+    for (const p of this.grid.pieces.values()) {
+      const bx = p.box;
+      if (bx.maxX < px - REACH - 2 || bx.minX > px + REACH + 2 || bx.maxZ < pz - REACH - 2 || bx.minZ > pz + REACH + 2) continue;
+      const s = rayBox(o, d, bx, behind, t);
+      if (s != null) t = Math.min(t, s);
+    }
+    const pull = t < far ? PULL : 0;
+    return new THREE.Vector3(o.x + d.x * (t - pull), o.y + d.y * (t - pull), o.z + d.z * (t - pull));
+  }
+
+  // whether the box can't stand: in a collider, on the player, or wholly underground
+  blockedBy(box, player) {
+    const cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
+    const px = player.position.x, py = player.position.y, pz = player.position.z, hw = PLAYER.w / 2;
+    if (box.maxX > px - hw && box.minX < px + hw && box.maxZ > pz - hw && box.minZ < pz + hw && box.maxY > py && box.minY < py + PLAYER.h) return true;
+    const xs = [box.minX + SHRINK, cx, box.maxX - SHRINK], zs = [box.minZ + SHRINK, cz, box.maxZ - SHRINK];
+    const ys = [box.minY + SHRINK, box.maxY - SHRINK];
+    let under = true;
+    for (const x of xs) for (const z of zs) if (box.maxY > this.cm.getGroundHeight(x, z, 'person')) under = false;
+    if (under) return true;
+    const reach = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) / 2 + 1;
+    for (const c of this.cm.nearColliders(cx, cz, reach)) {
+      if (c.maxY < -1e5) continue;
+      for (const x of xs) for (const z of zs) for (const y of ys) {
+        if (y >= (c.minY ?? -Infinity) && y <= roofHeightAt(c, x, z)) return true;
+      }
+    }
+    return false;
+  }
+
+  // each frame: `on` when Build Mode has the Build tool; `ray` the crosshair's; `state` the build mode (piece, mat, rot, inventory)
+  update(on, ray, state) {
+    const player = this.cm.entities.person;
+    if (!on || !player) { this.hide(); return; }
+    const def = PIECES[state.piece], mat = MATERIALS[state.mat];
+    const point = this.target(ray, player);
+    const plot = this.grid.plotAt((Math.floor(point.x / CELL) + 0.5) * CELL, (Math.floor(point.z / CELL) + 0.5) * CELL);
+    const piece = this.grid.make(def.id, mat.id, plot, this.grid.slotFor(def.id, point, ray.direction, plot, player.position, state.rot));
+    let reason = 'ok';
+    if (this.grid.has(piece.key)) reason = 'taken';
+    else if (this.blockedBy(piece.box, player)) reason = 'blocked';
+    else if ((state.inventory[mat.id] || 0) < def.cost) reason = 'cost';
+    this.current = { piece, plot, reason, cost: def.cost, mat: mat.id, point };
+    const b = piece.box;
+    const i = PIECES.findIndex((p) => p.id === piece.kind);
+    this.ghosts.forEach((g, k) => { g.visible = k === i; });
+    const g = this.ghosts[i];
+    g.material = this.mats[reason === 'ok' ? 0 : 1];
+    g.position.set((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2);
+    g.scale.set(b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ);
+    g.updateMatrixWorld();
+  }
+
+  dispose() {
+    for (const g of this.ghosts) g.removeFromParent();
+    this.geometry.dispose();
+    for (const m of this.mats) m.dispose();
+  }
+}
