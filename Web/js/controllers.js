@@ -2420,6 +2420,10 @@ class ThirdPersonControllerManager {
     // and the Gallup Park livery's docks (gallup-livery.js dockTop), and the river's other docks (boat-docks.js)
     // and the skate park's bowl, quarter pipes, funbox and blocks (skate-park.js), and the mountain bike trails' berms,
     // logs and tabletops (mtb-trails.js), and the boardwalks (bike-routes.js)
+    // (the ramps built in Build Mode, build-grid.js: none for `y` -Infinity, the ground itself, as parking.top has it,
+    // so a car parked on or under one keeps its height over the ground; the rest take that as any height)
+    const built = this.buildRamps?.rampTop(x, z, y, wide) ?? -Infinity;
+    if (y === -Infinity) y = Infinity;
     let foot = footbridgeTop(x, z);
     if (foot > y + 1) foot = -Infinity;
     const pile = Math.max(this.roadWork?.pileTop(x, z) ?? -Infinity, this.airport?.stairTop?.(x, z) ?? -Infinity, foot,
@@ -2427,8 +2431,8 @@ class ThirdPersonControllerManager {
       this.mtbTrails?.top(x, z) ?? -Infinity, this.bikeRoutes?.top(x, z) ?? -Infinity,
       // and a trailer unhitched (trailers.js)
       this.truckRigs?.rampTop?.(x, z, y, wide) ?? -Infinity,
-      // and the ramps built in Build Mode (build-grid.js)
-      this.buildRamps?.rampTop(x, z, y, wide) ?? -Infinity);
+      // and the ramps built in Build Mode
+      built);
     const play = this.playTop ? this.playTop(x, z) : -Infinity;
     return play > -Infinity ? Math.max(pile, groundHeight(x, z) + 0.19 + play) : pile;
   }
@@ -2452,7 +2456,7 @@ class ThirdPersonControllerManager {
       if (top > deck + 1 && at > top - 1.5) deck = top;
     }
     const base = deck + (mode !== 'kayak' && onAirfield(x, z) ? PAVE + 0.04 : 0);
-    let ground = Math.max(base, mode === 'kayak' ? -Infinity : this.rampTop(x, z, Number.isFinite(at) ? at : Infinity, mode === 'car' ? 0.9 : mode === 'cyclist' ? 0.3 : 0));
+    let ground = Math.max(base, mode === 'kayak' ? -Infinity : this.rampTop(x, z, Number.isFinite(at) || at === -Infinity ? at : Infinity, mode === 'car' ? 0.9 : mode === 'cyclist' ? 0.3 : 0));
     // Lamp: up on the Border to Border Trail's surface, as on a sidewalk (b2b-trail.js b2bTop: its top where it's laid,
     // easing to the ground just past its edges), not sunk into it
     if (mode !== 'kayak') ground = Math.max(ground, b2bTop(x, z));
@@ -5500,7 +5504,8 @@ class ThirdPersonControllerManager {
     if (keep) standing.clear();
     const sn = Math.sin(h.heading), cs = Math.cos(h.heading);
     for (const c of this.nearColliders(x, z, 4)) {
-      if (isStadium(c) || c.thin || c.onHit || c.maxY < floor - 0.25) continue;
+      // (not a built ramp: its `obb` is the band stepOn last set for some other body, not its top)
+      if (isStadium(c) || c.ramp || c.thin || c.onHit || c.maxY < floor - 0.25) continue;
       let top = -Infinity;
       for (const [s, f] of HELI_SKIDS) top = Math.max(top, roofHeightAt(c, x + cs * s + sn * f, z - sn * s + cs * f));
       // a roof it was above (or just landing on) holds it up; one above it is a wall it flew into
