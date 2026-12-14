@@ -15,6 +15,9 @@ export const CELL = 4;
 export const LEVEL = 3;
 export const THICK = 0.2;
 export const STEP_UP = 0.6; // m a floor's top may be over the feet and still be walked onto (controllers.js personRoof's step)
+// (a car's wheels follow a slope the length of a frame behind its middle, which a step of 0.6 m can't hold at speed: the
+// middle of one up on a ramp counts the slab as ground to this, controllers.js getGroundHeight 'car', and as no wall)
+export const CAR_STEP = 1.5;
 const HEAD_ROOM = 1.6; // m over the feet a floor's underside may be and only meet the head (the body is 1.9 m tall)
 export const PLOT_RADIUS = 24;
 export const CAPACITY = 500; // per kind and material
@@ -130,7 +133,10 @@ export function colliderOf(piece) {
     const s = piece.slope, o = c.obb, bx = c.minX, bz = c.minZ;
     c.ramp = piece;
     c.stepOn = (x, z, y, mode) => {
-      if (slopeTop(s, Math.max(bx, Math.min(c.maxX, x)), Math.max(bz, Math.min(c.maxZ, z))) <= y + STEP_UP) return true;
+      // (a car whose middle is up on the slab, not beside it, is taken at CAR_STEP: its nose is over a slab 1.5 m or more
+      // higher than its middle's, which is no wall to a car driven up the rise)
+      const up = mode === 'car' && x > bx && x < c.maxX && z > bz && z < c.maxZ ? CAR_STEP : STEP_UP;
+      if (slopeTop(s, Math.max(bx, Math.min(c.maxX, x)), Math.max(bz, Math.min(c.maxZ, z))) <= y + up) return true;
       const band = rampBand(piece, y, mode === 'car' ? 1.8 : mode === 'helicopter' ? 3.2 : 1.9);
       if (!band) return true;
       const a = band.u0 - CELL / 2, e = band.u1 - CELL / 2; // (along the rise from the middle)
@@ -174,21 +180,39 @@ export class BuildGrid {
 
   // The highest ramp top at (x, z) that's at most STEP_UP over `y`, else -Infinity: ground, as controllers.js rampTop takes it
   // (a ramp over the head isn't under the feet), before the sidewalk's lift.
-  rampSurface(x, z, y = Infinity) {
+  rampSurface(x, z, y = Infinity, step = STEP_UP) {
     if (!this.cells.size || this.rampsOff) return -Infinity;
     const list = this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!list) return -Infinity;
     let best = -Infinity;
     for (let i = 0; i < list.length; i++) {
       const h = slopeTop(list[i].slope, x, z);
-      if (h <= y + STEP_UP && h > best) best = h;
+      if (h <= y + step && h > best) best = h;
     }
     return best;
   }
 
+  // The tilt of a car whose middle is up on a ramp at (x, z) with its feet at `y`, heading `h`, from the slab's own slope:
+  // sets out.pitch (nose up) and out.roll as controllers.js samples them, and returns true; false when it's on none.
+  carPose(x, z, y, h, out) {
+    if (!this.cells.size || this.rampsOff) return false;
+    const list = this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!list) return false;
+    let best = -Infinity, s = null;
+    for (let i = 0; i < list.length; i++) {
+      const t = slopeTop(list[i].slope, x, z);
+      if (t <= y + CAR_STEP && t > best) { best = t; s = list[i].slope; }
+    }
+    if (!s) return false;
+    const k = s.rise / CELL, sn = Math.sin(h), cs = Math.cos(h);
+    out.pitch = Math.atan(k * (s.ux * sn + s.uz * cs));
+    out.roll = Math.atan(k * (s.uz * sn - s.ux * cs));
+    return true;
+  }
+
   // rampSurface as getGroundHeight's ground: for a walker on a sidewalk, less the lift it adds back (a plot's y0 has it)
   rampTop(x, z, y = Infinity, wide = 0) {
-    const h = this.rampSurface(x, z, y);
+    const h = this.rampSurface(x, z, y, wide >= 0.9 ? CAR_STEP : STEP_UP);
     return h > -Infinity && wide === 0 && y < Infinity && this.cm.isPointOnSidewalk(x, z) ? h - SIDEWALK : h;
   }
 

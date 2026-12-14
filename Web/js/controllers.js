@@ -3448,6 +3448,10 @@ class ThirdPersonControllerManager {
             const s = Math.sin(e.heading), co = Math.cos(e.heading), g = (dx, dz) => this.getGroundHeight(e.position.x + dx, e.position.z + dz, 'car');
             pitch = Math.atan2(g(s * 2.1, co * 2.1) - g(-s * 2.1, -co * 2.1), 4.2);
             roll = Math.atan2(g(-co * 0.9, s * 0.9) - g(co * 0.9, -s * 0.9), 1.8);
+            // up on a built ramp: the slab's own slope (the samples a car's length either way fall off the one cell, or
+            // over the step its wheels can climb), build-grid.js
+            const rp = this._rampPose ??= { pitch: 0, roll: 0 };
+            if (this.buildRamps?.carPose(e.position.x, e.position.z, e.position.y, e.heading, rp)) { pitch = rp.pitch; roll = rp.roll; }
           }
           e.groundPitch = e.airborne || e.tumble ? e.groundPitch : pitch;
           e.groundRoll = e.airborne || e.tumble ? e.groundRoll : roll;
