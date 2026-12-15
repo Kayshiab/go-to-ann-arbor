@@ -3479,10 +3479,11 @@ async function initApp() {
     }
     if (!atWheel) {
       const action = diag.interact(p);
-      if (action === TALK) { openDiagDialog('guide'); return; }
+      if (action === TALK) { openDiagDialog(); return; }
       if (action === PICK_UP) {
         updateDiagPrompt('');
-        showNotice('Postcard collected');
+        sideQuests.give('postcard');
+        showNotice('Postcard collected · in your inventory (I)');
         return;
       }
     }
@@ -4921,23 +4922,15 @@ async function initApp() {
   const diagDialog = document.getElementById('diag-dialog');
   const diagTitle = document.getElementById('diag-dialog-title');
   const diagCopy = document.getElementById('diag-dialog-copy');
-  const diagEmpty = document.getElementById('diag-inventory-empty');
-  const diagCard = document.getElementById('diag-inventory-card');
   const diagPrompt = document.getElementById('diag-prompt');
   const diagPromptKey = document.getElementById('diag-prompt-key');
   const diagPromptLabel = document.getElementById('diag-prompt-label');
-  document.getElementById('diag-card-art').src = diag.art;
-  let diagPanel = '';
-
-  function openDiagDialog(panel) {
+  // the Diag guide's word (diag-postcard.js); what the player carries is in the one inventory (side-quests.js, I)
+  function openDiagDialog() {
     if (diagDialog.open || mapSystem.isFullMapOpen) return;
-    diagPanel = panel;
-    const inventory = panel === 'inventory';
-    diagTitle.textContent = inventory ? 'Inventory' : 'Diag guide';
-    diagCopy.hidden = inventory;
-    diagCopy.textContent = inventory ? '' : 'Follow Ingalls Mall north from the Diag to see Burton Memorial Tower and Hill Auditorium.';
-    diagEmpty.hidden = !inventory || diag.hasPostcard();
-    diagCard.hidden = !inventory || !diag.hasPostcard();
+    diagTitle.textContent = 'Diag guide';
+    diagCopy.hidden = false;
+    diagCopy.textContent = 'Follow Ingalls Mall north from the Diag to see Burton Memorial Tower and Hill Auditorium.';
     closePopovers();
     updateDiagPrompt('');
     suspendTravel(true);
@@ -4954,7 +4947,7 @@ async function initApp() {
     if (diagPromptLabel.textContent !== action) diagPromptLabel.textContent = action;
   }
 
-  document.getElementById('btn-diag-inventory').addEventListener('click', () => openDiagDialog('inventory'));
+  document.getElementById('btn-diag-inventory').addEventListener('click', () => sideQuests.toggleBag());
   diagPrompt.addEventListener('click', () => {
     if (diag.actionAt(controllerManager.entities.person)) getInOrOut();
   });
@@ -4962,10 +4955,6 @@ async function initApp() {
   window.addEventListener('keydown', (e) => {
     if (!diagDialog.open) return;
     e.stopImmediatePropagation();
-    if (diagPanel === 'inventory' && e.code === 'KeyI' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      e.preventDefault();
-      diagDialog.close();
-    }
   }, true);
 
   // Global keyboard shortcuts for modes (1-5), firetruck (6), getting in and out (F), cameras (V / 7-0), and HUD (H)
@@ -5066,9 +5055,6 @@ async function initApp() {
         break;
       case 'Digit0':
         selectCamera('mainStreet', true);
-        break;
-      case 'BracketLeft':
-        paintball.toggleInventory(undefined, controllerManager);
         break;
       // E: the bank's door and safe first (bank-robbery.js), else on foot the gun (gun.js), or a shift's work (jobs.js)
       case 'KeyE':

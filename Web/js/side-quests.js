@@ -224,6 +224,14 @@ export class SideQuests {
 
   accept(id) { this.handle(this.book.accept(id, this.here())); }
 
+  // something found outside the quests (the Diag postcard), into the bag: once
+  give(item) {
+    if (!ITEMS[item] || this.book.has(item)) return;
+    this.book.add(item, 1);
+    save(SAVE_KEY, this.book);
+    if (this.bagOpen) this.drawBag();
+  }
+
   // U: the item picked in the bag, or else the camera while a Photo Tour wants photos, or else a coffee
   useItem(item = this.usable()) {
     if (!item) { this.say('Nothing in your bag to use', 1.6); return; }

@@ -9,7 +9,9 @@ export const ITEMS = {
   crate: { name: 'Produce Crate', icon: '🥕', about: 'Fresh from the Farmers Market, for the Michigan Union.' },
   camera: { name: 'Disposable Camera', icon: '📷', about: 'Use it near a landmark to take its photo.', use: 'photo' },
   coffee: { name: 'Coffee', icon: '☕', about: 'Drink it for 30 s of quicker feet.', use: 'drink' },
-  pennant: { name: 'Block M Pennant', icon: '🚩', about: 'Maize and blue, from the Photo Tour.' }
+  pennant: { name: 'Block M Pennant', icon: '🚩', about: 'Maize and blue, from the Photo Tour.' },
+  // (picked up by the Diag guide, diag-postcard.js: the game's one inventory is this bag)
+  postcard: { name: 'Diag Postcard', icon: '🖼️', about: 'Burton Tower over the Diag. The guide says to follow Ingalls Mall north.' }
 };
 
 // Each quest is given at one place and has steps done in order:
