@@ -1475,6 +1475,27 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     return hit;
   }
 
+  // Water follows the normal ragdoll/recovery route, so a walker cannot be
+  // stranded off its route in a firetruck-only state.
+  function applyWaterForce(p, hit) {
+    if (!p?.placed || clock - p.hitAt < 0.5) return false;
+    const impulse = Math.min(12, Math.max(0, hit.impulse || 0));
+    const dx = hit.direction?.x || 0, dz = hit.direction?.z || 0;
+    if (!impulse || !Math.hypot(dx, dz)) return false;
+    p.hitAt = clock;
+    if (p.seat) releaseSeat(p);
+    const up = Math.min(3.2, 0.45 + impulse * 0.42);
+    if (p.ragdoll && p.rig.rag) p.rig.kickRagdoll(dx * impulse, up, dz * impulse);
+    else {
+      if (p.conversation) endConversation(p.conversation);
+      p.rig.startRagdoll(dx * impulse, up, dz * impulse, (dx * p.uz - dz * p.ux) * impulse * 0.7);
+      p.ragdoll = true;
+      p.shout = -1;
+    }
+    onHit?.(p.x, p.z, impulse * 0.5);
+    return true;
+  }
+
   // The ground under a limp body: the sidewalk near the person's walking line, and beyond it whatever's there, the
   // raised block (storefronts' sidewalk, a front lawn: as controllers.js isPointOnSidewalk, parks at the ground's
   // level) or the road
@@ -1859,7 +1880,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     p.socialTime = Math.max(p.socialTime, clock + 20);
   }
 
-  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setHitListener(fn) { onHit = fn; }, knockBy, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
+  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setHitListener(fn) { onHit = fn; }, knockBy, applyWaterForce, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
     talkable, holdForTalk, releaseTalk, beginPlayerConversation, endPlayerConversation };
 }
 

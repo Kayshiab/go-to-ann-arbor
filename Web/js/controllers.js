@@ -640,6 +640,7 @@ class ThirdPersonControllerManager {
       right: ['KeyD', 'ArrowRight'],
       up: ['Space', 'KeyE'],
       down: ['KeyQ', 'KeyC'],
+      water: ['KeyZ'],
       lookBack: ['KeyX'],
       power: ['KeyZ'],
       boost: ['ShiftLeft', 'ShiftRight']
@@ -1898,7 +1899,7 @@ class ThirdPersonControllerManager {
     delete car.carts; delete car.cartsFrom; delete car._cartsAt; // (a tug's carts: poseCarts)
     // (and what's only a special vehicle's: special-vehicles.js)
     car.lifted?.mesh.removeFromParent();
-    for (const k of ['special', 'lifted', 'lift', 'liftUp', 'corners', 'allTerrain', 'tumbleK', '_wasAir', '_airSpeed', 'busState']) delete car[k];
+    for (const k of ['special', 'lifted', 'lift', 'liftUp', 'corners', 'allTerrain', 'tumbleK', '_wasAir', '_airSpeed', 'busState', 'nozzleMount', 'firetruckAction']) delete car[k];
     // (and the last one's burnout, wheelie and pops: what a heavy machine or a semi, with no bottle, never has)
     for (const k of ['burnout', 'rearSpin', 'spinSpeed', 'wheelie', 'wheelieVel', 'wheelieShown', 'wheelieClock', 'pops', 'popRowdy',
       'popClock', 'popQueue', 'popHeld', 'popFromNos', 'sinceHard', 'lastThrottle', 'thumps']) delete car[k];
@@ -4616,6 +4617,17 @@ class ThirdPersonControllerManager {
     }
     // the snowplow's blade, the tow truck's lift, the trail buggy's suspension (special-vehicles.js)
     if (c.special) stepSpecial(c, dt, this);
+  }
+
+  // Applied after ordinary car motion: recoil changes retained velocity, never teleports the truck.
+  applyFiretruckRecoil(car, recoil, dt) {
+    if (car !== this.entities.car || car.special !== 'firetruck' || car.airborne || car.tumble || !recoil?.acceleration) return;
+    dt = Math.max(0, Math.min(1 / 20, Number.isFinite(dt) ? dt : 0));
+    // The tuned nozzle force is for the 15 t engine; keep it physically proportional if handling is retuned.
+    const massScale = SPECIAL_HANDLING.firetruck.mass / (car.drive?.mass || SPECIAL_HANDLING.firetruck.mass);
+    const vx = Math.sin(car.heading) * car.speed + (car.vx || 0) + recoil.x * massScale * dt, vz = Math.cos(car.heading) * car.speed + (car.vz || 0) + recoil.z * massScale * dt;
+    const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
+    car.speed = vx * sin + vz * cos; car.vx = vx - sin * car.speed; car.vz = vz - cos * car.speed;
   }
 
   // A motorbike's nitrous lifts its front: held with the throttle wide, the front comes up to about 20 degrees and is

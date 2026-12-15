@@ -7,6 +7,7 @@ const MAX_RADIUS = 44;
 // Each action button shows a picture only; its words stay as the button's spoken name.
 const TOUCH_ICONS = {
   Jump: 'i-jump', Handbrake: 'i-handbrake', Ascend: 'i-ascend', Descend: 'i-descend',
+  Water: 'i-water',
   'Get in': 'i-get-in', 'Get out': 'i-get-out', 'Jump out': 'i-jump-out',
 };
 
@@ -168,10 +169,10 @@ class TouchControls {
     this.mode = mode;
     if (this.siren) this.siren.hidden = mode !== 'car' || !this.sirenCan;
     if (this.tow) this.tow.hidden = mode !== 'car' || !this.towWords;
-    const labels = { up: mode === 'helicopter' ? 'Ascend' : mode === 'car' ? 'Handbrake' : 'Jump', down: 'Descend' };
+    const labels = { up: mode === 'helicopter' ? 'Ascend' : mode === 'car' ? 'Handbrake' : 'Jump', down: 'Descend', water: 'Water' };
     for (const button of this.buttons) {
       const action = button.getAttribute('data-touch-action');
-      button.hidden = (action === 'up' && mode !== 'person' && mode !== 'helicopter' && mode !== 'car') || (action === 'down' && mode !== 'helicopter');
+      button.hidden = (action === 'up' && mode !== 'person' && mode !== 'helicopter' && mode !== 'car') || (action === 'down' && mode !== 'helicopter') || (action === 'water' && mode !== 'car');
       button.setAttribute('aria-label', labels[action]);
       this.setIcon(action, TOUCH_ICONS[labels[action]]);
     }
@@ -194,6 +195,11 @@ class TouchControls {
     this.siren.hidden = this.mode !== 'car' || !this.sirenCan;
     this.siren.classList.toggle('is-on', Boolean(on));
     this.siren.setAttribute('aria-pressed', String(Boolean(on)));
+  }
+
+  setWater(can) {
+    const water = this.root?.querySelector('[data-touch-action="water"]');
+    if (water) water.hidden = this.mode !== 'car' || !can;
   }
 
   moveStick(event) {

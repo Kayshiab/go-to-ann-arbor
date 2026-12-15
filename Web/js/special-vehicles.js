@@ -36,7 +36,8 @@ const SPECIALS = {
   // (the rollbacks are trailers.js's, parked at the curb: one driven is drawn here, and left a ramp again where it stops)
   rollback: { label: 'Rollback', box: [1.25, 5.75], machine: true },
   buggy: { label: 'Trail Buggy', box: [1.08, 2.15], machine: false },
-  bus: { label: 'City Bus', box: [1.3, 6.06], machine: true }
+  bus: { label: 'City Bus', box: [1.3, 6.06], machine: true },
+  firetruck: { label: 'Firetruck', box: [1.45, 5.2], machine: true }
 };
 // how they drive (controllers.js CAR_HANDLING, REVERSE)
 const SPECIAL_HANDLING = {
@@ -46,17 +47,21 @@ const SPECIAL_HANDLING = {
   buggy: { mass: 1050, speed: 38, acceleration: 7.2, powerSpeed: 16, brake: 9, grip: 10, cornering: 9.5, wheelbase: 2.95, steer: 9, roll: 0.03, pitch: 0.045 },
   // a 40-ft hybrid bus with no one aboard: governed at 65 mph, about 30 mph in ten seconds, a slow wheel and a long
   // wheelbase, so it swings wide in a turn
-  bus: { mass: 13500, speed: 29, acceleration: 1.6, powerSpeed: 7, brake: 5.8, grip: 6.5, cornering: 6, wheelbase: 7.2, steer: 4.5, lock: 0.62, roll: 0.026, pitch: 0.022 }
+  bus: { mass: 13500, speed: 29, acceleration: 1.6, powerSpeed: 7, brake: 5.8, grip: 6.5, cornering: 6, wheelbase: 7.2, steer: 4.5, lock: 0.62, roll: 0.026, pitch: 0.022 },
+  firetruck: { mass: 15000, speed: 25, acceleration: 1.8, powerSpeed: 7, brake: 5.8, grip: 6.3, cornering: 5.8, wheelbase: 6.0, steer: 4.6, roll: 0.025, pitch: 0.025 }
 };
-const SPECIAL_REVERSE = { snowplow: 3.5, wrecker: 3.5, rollback: 3.5, buggy: 6, bus: 3 };
+const SPECIAL_REVERSE = { snowplow: 3.5, wrecker: 3.5, rollback: 3.5, buggy: 6, bus: 3, firetruck: 3 };
 const PAINTS = {
   snowplow: [0xe2761b],
   wrecker: [0xe9e9e4, 0xa31d1b, 0x1d3566, 0x1b1c1e],
   rollback: [0xe9e9e4, 0xa31d1b, 0x1d3566, 0xe0a815, 0x1b1c1e],
   buggy: [0x6f8f2a, 0xd3601d, 0xb59a6a, 0x2a5a8a],
-  bus: [BUS_PAINT.city, BUS_PAINT.um]
+  bus: [BUS_PAINT.city, BUS_PAINT.um],
+  firetruck: [0xb51f27]
 };
 const DK = 0x26282a, CH = 0xdfe2e5, STEEL = 0x55595d, AMBER = 0xf09018, RED = 0xb3141b, LAMP = 0xf3efe0, GL = 0x1b2329;
+// In the vehicle's +z-forward model frame. Stage 2 reads this named mount instead of duplicating body geometry.
+const FIRETRUCK_NOZZLE = { position: [0, 3.42, 4.5], direction: [0, -0.055, 1] };
 // a box with its edges and corners rounded (radius `r`)
 const rbox = (w, h, d, r, hex, x, y, z, rx, ry, rz, opt) => piece(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2) * 0.999), hex, x, y, z, rx, ry, rz, opt);
 
@@ -411,6 +416,38 @@ function busParts(hex, body, wheelsTo = body, wheels = null) {
   return state;
 }
 
+// A conventional fire engine: +z is forward, with a cab, pump panel, hose bed and tandem rear axle.
+const FIRETRUCK = { wheelR: 0.56, wheelX: 1.18, frontZ: 3.15, rearZ: [-2.0, -3.75] };
+function firetruckBodyGeo() {
+  const p = [], P = 0xffffff, dark = 0x171b1e, metal = 0xaab0b4;
+  p.push(rbox(2.42, 0.24, 9.8, 0.05, 0x303438, 0, 0.67, -0.1, 0, 0, 0, GLOSS));
+  p.push(rbox(2.36, 1.35, 2.45, 0.12, P, 0, 1.52, 3.25, 0, 0, 0, PAINT | GLOSS));
+  p.push(rbox(2.5, 1.72, 5.85, 0.09, P, 0, 1.65, -1.05, 0, 0, 0, PAINT | GLOSS));
+  p.push(rbox(2.56, 0.28, 5.55, 0.05, P, 0, 2.62, -1.05, 0, 0, 0, PAINT | GLOSS));
+  p.push(box(1.72, 0.72, 0.035, dark, 0, 2.16, 4.49, -0.13, 0, 0, SHINE));
+  for (const sx of [-1, 1]) {
+    p.push(box(0.035, 0.65, 0.92, dark, sx * 1.205, 2.08, 3.34, 0, 0, sx * 0.03, SHINE));
+    p.push(box(0.05, 0.84, 1.35, metal, sx * 1.285, 1.43, -0.78, 0, 0, 0, SHINE));
+    for (const z of [-1.7, -0.7, 0.35]) p.push(box(0.06, 0.58, 0.72, P, sx * 1.29, 1.78, z, 0, 0, 0, PAINT | GLOSS));
+    p.push(box(0.08, 0.13, 0.22, AMBER, sx * 1.27, 1.12, 4.5, 0, 0, 0, SHINE));
+    p.push(box(0.08, 0.15, 0.25, RED, sx * 1.27, 1.14, -4.0, 0, 0, 0, SHINE));
+  }
+  p.push(box(1.78, 0.42, 0.08, dark, 0, 1.08, 4.51));
+  p.push(box(2.58, 0.18, 0.2, metal, 0, 0.8, 4.63, 0, 0, 0, SHINE));
+  p.push(box(0.06, 0.9, 0.92, metal, -1.29, 1.65, 1.1, 0, 0, 0, SHINE));
+  p.push(cyl(0.24, 0.24, 0.075, metal, -1.34, 1.65, 1.1, 20, 0, 0, Math.PI / 2, SHINE));
+  for (const sx of [-1, 1]) p.push(rod([sx * 1.04, 2.9, -3.4], [sx * 1.04, 2.9, 1.4], 0.035, metal, SHINE, 8));
+  for (const z of [-2.9, -1.8, -0.7, 0.4]) p.push(rod([-1.04, 2.9, z], [1.04, 2.9, z], 0.025, metal, SHINE, 8));
+  for (const x of [-0.55, 0.55]) p.push(cyl(0.28, 0.28, 0.55, 0xd4d7d8, x, 2.86, -1.45, 16, 0, 0, Math.PI / 2, SHINE));
+  return merge(p);
+}
+function firetruckWheelGeo(side, rear) {
+  const p = [];
+  if (rear) { truckTyre(p, -side * 0.16, 0, 0, FIRETRUCK.wheelR, 0.25, -side, true); truckTyre(p, side * 0.16, 0, 0, FIRETRUCK.wheelR, 0.25, side, true); }
+  else truckTyre(p, 0, 0, 0, FIRETRUCK.wheelR, 0.32, side);
+  return merge(p);
+}
+
 function createSpecialEntity(look, root, reuseLights, roadWorkMat) {
   const kind = look.kind, spec = SPECIALS[kind], mat = rigMaterial(), hex = look.hex ?? PAINTS[kind][0];
   root.name = 'PlayerCar';
@@ -469,6 +506,36 @@ function createSpecialEntity(look, root, reuseLights, roadWorkMat) {
     lamp = { headlight: BUS_SPEC.headlight, zFront: BUS_SPEC.zFront };
     // (its brake lamps lit from the driving as a car's are, controllers.js updateCar: busStep)
     extra = { busState: state, carState: { value: new THREE.Vector4() } };
+  } else if (kind === 'firetruck') {
+    add(tinted(GEO.firetruck ??= firetruckBodyGeo(), hex));
+    for (const sx of [-1, 1]) for (const [z, front] of [[FIRETRUCK.frontZ, true], ...FIRETRUCK.rearZ.map((v) => [v, false])]) {
+      const steerPivot = new THREE.Group();
+      steerPivot.position.set(sx * FIRETRUCK.wheelX, FIRETRUCK.wheelR, z);
+      const key = `fw${front ? 'F' : 'R'}${sx}`;
+      const tire = new THREE.Mesh(GEO[key] ??= tinted(firetruckWheelGeo(sx, !front), 0xffffff), mat);
+      tire.castShadow = true;
+      steerPivot.add(tire);
+      root.add(steerPivot);
+      wheels.push({ steerPivot, tire, isFront: front });
+    }
+    // The large deck gun's supply pipe rises from the middle of the body, bends over the roof, then runs forward.
+    const pipePath = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 2.42, -0.35), new THREE.Vector3(0, 2.72, -0.15),
+      new THREE.Vector3(0, 3.42, 0.35), new THREE.Vector3(0, 3.42, FIRETRUCK_NOZZLE.position[2])
+    ]);
+    const pipe = new THREE.Mesh(new THREE.TubeGeometry(pipePath, 28, 0.17, 12, false), new THREE.MeshStandardNodeMaterial({ color: 0x879097, roughness: 0.32, metalness: 0.85 }));
+    pipe.castShadow = pipe.receiveShadow = true;
+    chassisPivot.add(pipe);
+    const nozzleMount = new THREE.Group();
+    nozzleMount.name = 'nozzleMount';
+    nozzleMount.position.set(...FIRETRUCK_NOZZLE.position);
+    nozzleMount.rotation.x = Math.atan2(-FIRETRUCK_NOZZLE.direction[1], FIRETRUCK_NOZZLE.direction[2]);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.1, 20).rotateX(Math.PI / 2).translate(0, 0, 0.52), new THREE.MeshStandardNodeMaterial({ color: 0x879097, roughness: 0.35, metalness: 0.8 }));
+    nozzle.castShadow = nozzle.receiveShadow = true;
+    nozzleMount.add(nozzle);
+    chassisPivot.add(nozzleMount);
+    lamp = { headlight: [0.83, 1.25], zFront: 4.55 };
+    extra = { nozzleMount, firetruckAction: false };
   } else {
     add(tinted(GEO.buggy ??= buggyGeo(), hex));
     const B = BUGGY, arms = [];
@@ -513,7 +580,7 @@ function createSpecialEntity(look, root, reuseLights, roadWorkMat) {
     type: 'car',
     machine: spec.machine ? kind : undefined,
     special: kind,
-    boxW: hw, boxL: hl, wheelRadius: kind === 'buggy' ? BUGGY.r : kind === 'wrecker' || kind === 'rollback' ? ROLLBACK.tyre : bus ? BUS_SPEC.wheelRadius : 0.54,
+    boxW: hw, boxL: hl, wheelRadius: kind === 'buggy' ? BUGGY.r : kind === 'wrecker' || kind === 'rollback' ? ROLLBACK.tyre : kind === 'firetruck' ? FIRETRUCK.wheelR : bus ? BUS_SPEC.wheelRadius : 0.54,
     label: bus && hex === BUS_PAINT.um ? 'Blue Bus' : spec.label,
     gears: true,
     mesh: root, chassisPivot, carState: null, headLights, wheels,
@@ -1064,5 +1131,5 @@ function dropLifted(t) {
 
 export {
   SPECIALS, SPECIAL_HANDLING, SPECIAL_REVERSE, createSpecialEntity, stepSpecial, buildSpecialVehicles,
-  liftAction, liftCar, lowerCar, liftStep, reseatLift, bladeShove, specialsToPrepare, plowGeo, wreckerGeo, buggyGeo, knobbyGeo
+  FIRETRUCK_NOZZLE, liftAction, liftCar, lowerCar, liftStep, reseatLift, bladeShove, specialsToPrepare, plowGeo, wreckerGeo, buggyGeo, knobbyGeo
 };

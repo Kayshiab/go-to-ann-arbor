@@ -137,6 +137,22 @@ function createKnockdowns({ onFall = null, onLand = null, onRest = null, onLie =
     return result;
   }
 
+  // Fixed/champion trees have no knock record, so they are naturally excluded.
+  // The deck gun is intentionally much more forceful than a low-speed bumper:
+  // trees uproot quickly and loose street objects enter their existing flight
+  // or fall path on their first direct water hit.
+  function applyWaterForce(collider, hit) {
+    const item = collider?.knock;
+    if (!item || item.down) return false;
+    if (item.kind === 'tree') {
+      item.waterExposure = Math.min(1, (item.waterExposure || 0) + Math.max(0, hit.exposure || 0));
+      if (item.waterExposure < 0.72) return false;
+    }
+    const dx = hit.direction?.x || 0, dz = hit.direction?.z || 0;
+    const speed = Math.max(giveOf(item, 1500) * 1.35, 12);
+    return Boolean(hit(collider, speed, 1500, dx, dz));
+  }
+
   // Thrown off at about the car's speed, a little up, tumbling about an axis across its path; its centre of mass
   // (a little above its foot) flies as a ball does
   const flying = [];
@@ -287,7 +303,7 @@ function createKnockdowns({ onFall = null, onLand = null, onRest = null, onLie =
   }
 
   // what's in the air or still sliding, each with `fly` { x, y, z, vx, vy, vz }, for main.js to see what it hits
-  return { hit, update, flying, liftable, take, carry, release, get falling() { return falling.length + flying.length; } };
+  return { hit, applyWaterForce, update, flying, liftable, take, carry, release, get falling() { return falling.length + flying.length; } };
 }
 
 export { createKnockdowns };

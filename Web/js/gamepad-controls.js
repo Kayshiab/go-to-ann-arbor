@@ -315,6 +315,7 @@ class GamepadControls {
     // the left stick's click, held: look behind (cameras.js)
     this.controller.setGamepadInput('lookBack', Boolean(held(10)));
     this.controller.setGamepadInput('boost', bottle && Boolean(held(11)));
+    this.controller.setGamepadInput('water', mode === 'car' && own?.special === 'firetruck' ? lt : 0);
     this.controller.setGamepadInput('down', Math.max(0, -vertical));
     // (towing, the pad's up held is the trailer let go at speed (main.js tickTowHold), not the zoom)
     const towing = mode === 'car' && !!(this.controller.entities?.car?.trailer || this.controller.entities?.car?.lifted);

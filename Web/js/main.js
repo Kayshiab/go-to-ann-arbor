@@ -72,6 +72,7 @@ import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
 import { LightingSystem, sunTimes } from './lighting.js';
 import { createKnockdowns } from './knockdowns.js';
 import { createHydrantSpray } from './hydrant-spray.js';
+import { createFiretruckWater } from './firetruck-water.js';
 import { createWaterSplash } from './water-splash.js';
 import { createSkidEffects } from './skid-effects.js';
 import { createWireSparks } from './wire-sparks.js';
@@ -788,6 +789,8 @@ async function initApp() {
   }
   // a hydrant knocked off its main gushes water (hydrant-spray.js)
   const hydrantSpray = createHydrantSpray(scene);
+  const firetruckNozzleOrigin = new THREE.Vector3();
+  const firetruckNozzleDirection = new THREE.Vector3();
   const skidEffects = createSkidEffects(scene);
   // the sparks off a knocked-down utility pole's power lines, and off steel scraping the road (wire-sparks.js): a car
   // sliding on its side or roof (car-tumble.js), along a guardrail or bottoming out (controllers.js)
@@ -825,6 +828,54 @@ async function initApp() {
     },
     onLie: (it) => layDown(it)
   });
+  // The water cannon sees a deliberately small, read-only view of the world.
+  // Each record owns its force adapter, keeping traffic, pedestrians, parked
+  // cars, and streamed tree colliders out of the renderer/controller module.
+  const firetruckTargets = {
+    query(origin, direction, range, radius) {
+      const out = [], nearby = (x, z, r) => {
+        const dx = x - origin.x, dz = z - origin.z;
+        const along = dx * direction.x + dz * direction.z;
+        const acrossX = dx - direction.x * along, acrossZ = dz - direction.z * along;
+        return along >= -2 && along <= range + 2 && acrossX * acrossX + acrossZ * acrossZ <= (radius + r + 1.5) ** 2;
+      };
+      for (const v of trafficSystem.cars) if (v.edge && nearby(v.x, v.z, v.halfWidth || 1)) {
+        out.push({ target: v, x: v.x, y: groundHeight(v.x, v.z) + 0.8, z: v.z, radius: Math.max(v.halfWidth || 0.9, 1), impulse: 8,
+          applyWaterForce: (hit) => trafficSystem.applyWaterForce(v, hit) });
+      }
+      for (const p of trafficSystem.peds) if (p.placed && nearby(p.x, p.z, 0.4)) {
+        out.push({ target: p, x: p.x, y: groundHeight(p.x, p.z) + 0.9, z: p.z, radius: 0.9, impulse: 12,
+          applyWaterForce: (hit) => trafficSystem.applyWaterForceToPedestrian(p, hit) });
+      }
+      const seenParked = new Set();
+      for (const c of controllerManager.nearColliders(origin.x, origin.z, range + 3)) {
+        const p = c.parked;
+        if (p && !seenParked.has(p) && nearby(p.x, p.z, p.halfW || 1)) {
+          seenParked.add(p);
+          out.push({ target: p, x: p.x, y: groundHeight(p.x, p.z) + 0.8, z: p.z, radius: Math.max(p.halfW || 0.9, 1), impulse: 8,
+            applyWaterForce: (hit) => {
+              const scale = Math.min(1, 1600 / Math.max(800, p.mass || 1600));
+              p.vx += hit.direction.x * hit.impulse * scale;
+              p.vz += hit.direction.z * hit.impulse * scale;
+              p.w += (hit.direction.x * Math.cos(p.yaw) - hit.direction.z * Math.sin(p.yaw)) * hit.impulse * 0.12;
+              parkedCars.wake(p);
+            } });
+        }
+        const knock = c.knock;
+        if (knock && !knock.down && nearby(knock.x, knock.z, knock.r || 0.3)) {
+          const height = Math.max(1, knock.height || 1);
+          // Aim at the lower trunk/fixture rather than treating an entire tall
+          // canopy as a sphere; otherwise one jet can select an entire grove.
+          const targetHeight = Math.min(2.4, height * 0.3);
+          out.push({ target: c, impactClass: 'knockdown', x: knock.x, y: knock.g + targetHeight, z: knock.z,
+            radius: Math.max(0.55, knock.trunk || knock.r || 0.2) + targetHeight * 0.35, impulse: 0,
+            applyWaterForce: (hit) => knockdowns.applyWaterForce(c, hit) });
+        }
+      }
+      return out;
+    }
+  };
+  const firetruckWater = createFiretruckWater(scene, firetruckTargets);
   // What's been knocked down lies in the way where it fell: a box along it, from its foot the way it fell. A felled tree,
   // its trunk and crown, is a wall; a pole, a lamp post or a signal's mast is a log in the road, driven over with a
   // jolt and stepped over on foot. Traffic stops short of any of them across its lane (stillBodies, below).
@@ -1787,6 +1838,7 @@ async function initApp() {
       { keys: ['KeyI'], pad: [BUTTON.DOWN], does: 'Inventory' }],
     car: [{ keys: ['KeyW', 'KeyS'], pad: [TRIGGER.RT, TRIGGER.LT], does: 'Drive' },
       { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Steer' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Handbrake' },
+      { keys: ['KeyZ'], pad: [TRIGGER.LT], does: 'Water', water: true },
       { keys: ['KeyG'], pad: [BUTTON.UP], does: 'Launch boat', boat: true },
       { keys: ['KeyB'], pad: [BUTTON.B], does: 'Horn' }, { keys: ['KeyL'], pad: [BUTTON.UP], does: 'Siren', siren: true },
       { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Radio' }, { pad: [STICK.RIGHT], does: 'Orbit' },
@@ -1953,6 +2005,14 @@ async function initApp() {
     const cm = controllerManager;
     return cm.activeMode === 'car' && !!cm.entities.car.sirenKind && !cm.entities.person.onBus;
   };
+  const firetruckCan = () => controllerManager.activeMode === 'car' && controllerManager.entities.car.special === 'firetruck';
+  let firetruckHintShown = null;
+  function syncFiretruckControls() {
+    const car = controllerManager.entities.car, can = firetruckCan();
+    car.firetruckAction = can && !mapSystem.isFullMapOpen && !isTypingInField({ target: document.activeElement }) && Boolean(controllerManager.keys.water);
+    touchControls.setWater(can);
+    if (can !== firetruckHintShown) { firetruckHintShown = can; renderControlHints(controllerManager.activeMode); }
+  }
   let sirenShown = null;
   function toggleSiren() {
     if (!sirenCan()) return;
@@ -2017,7 +2077,7 @@ async function initApp() {
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     if (mode === 'person' && controllerManager.aimWalkVelocity) mode = 'aimWalk';
     const pad = on.kind === 'controller';
-    const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys) && !(hint.getIn && !getInWords) && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords)).map((hint) => {
+    const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys) && !(hint.getIn && !getInWords) && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords) && !(hint.water && !firetruckCan())).map((hint) => {
       const item = document.createElement('span');
       item.className = 'hint';
       for (const what of pad ? hint.pad : hint.keys) {
@@ -2159,6 +2219,26 @@ async function initApp() {
       cm.entities[mode].leftEmpty = false;
       if (was !== 'person') left.leftEmpty = true;
     }
+  }
+
+  // 6 turns the single persistent player car into the engine at the player's current place.  It intentionally does
+  // not add a second special vehicle: F can therefore leave it as the usual reclaimable parked car, and carLook is
+  // saved through the normal vehicle path.
+  function spawnFiretruck() {
+    const cm = controllerManager, was = cm.activeMode, from = cm.getActiveEntity();
+    const x = from.position.x, z = from.position.z, heading = from.heading;
+    const car = cm.entities.car;
+    cm.restyleCar({ kind: 'firetruck' });
+    cm.stopCar(car);
+    car.position.set(x, cm.getGroundHeight(x, z, 'car', from.position.y), z);
+    car.heading = heading;
+    car.prevX = x;
+    car.prevZ = z;
+    car.mesh.position.copy(car.position);
+    car.mesh.rotation.y = heading;
+    selectMode('car');
+    showNotice('Firetruck ready');
+    log(`[firetruck] deployed from ${was}`);
   }
   // Reset game: every way of getting around back at its own start, the player in their own car on Main St, the time
   // back to now and what earlier plays left behind (parked cars swapped) forgotten
@@ -3015,6 +3095,12 @@ async function initApp() {
       travelBy(btn.getAttribute('data-mode'));
     });
   });
+  document.querySelectorAll('[data-firetruck]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      spawnFiretruck();
+      closePopovers();
+    });
+  });
   document.querySelectorAll('.pop-mode').forEach((btn) => {
     btn.addEventListener('click', () => {
       travelBy(btn.dataset.mode);
@@ -3498,7 +3584,7 @@ async function initApp() {
     }
   }, true);
 
-  // Global keyboard shortcuts for modes (1-5), getting in and out (F), cameras (V / 6-0), and HUD (H)
+  // Global keyboard shortcuts for modes (1-5), firetruck (6), getting in and out (F), cameras (V / 7-0), and HUD (H)
   window.addEventListener('keydown', (e) => {
     // (with the full map over the city its keys are the map's; a held key's repeats and Cmd, Ctrl or Option with a key
     // are left alone, so holding V doesn't race through the cameras or Cmd+1 change vehicle)
@@ -3528,19 +3614,19 @@ async function initApp() {
         travelBy('kayak');
         break;
       case 'Digit6':
-        selectCamera('chase', true);
+        spawnFiretruck();
         break;
       case 'Digit7':
-        selectCamera('action', true);
+        selectCamera('chase', true);
         break;
       case 'Digit8':
-        selectCamera('pov', true);
+        selectCamera('action', true);
         break;
       case 'Digit9':
-        selectCamera('mainStreet', true);
+        selectCamera('pov', true);
         break;
       case 'Digit0':
-        selectCamera('stateLiberty', true);
+        selectCamera('mainStreet', true);
         break;
       case 'KeyI':
         openDiagDialog('inventory');
@@ -4085,6 +4171,17 @@ async function initApp() {
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     delivery.update();
     if (uberDelivery.active?.state === OrderState.DELIVERY) deliveryScene.carry(controllerManager);
+    syncFiretruckControls();
+    {
+      const car = controllerManager.entities.car, mount = firetruckCan() ? car.nozzleMount : null;
+      if (mount) {
+        car.mesh.updateMatrixWorld(true);
+        mount.getWorldPosition(firetruckNozzleOrigin);
+        mount.getWorldDirection(firetruckNozzleDirection);
+        const recoil = firetruckWater.update(dt, { origin: firetruckNozzleOrigin, direction: firetruckNozzleDirection }, car.firetruckAction);
+        controllerManager.applyFiretruckRecoil(car, recoil, dt);
+      } else firetruckWater.reset();
+    }
     {
       const cm = controllerManager, look = cm.carLook;
       const mode = cm.activeMode, inCar = mode === 'car' && !cm.entities.car.bike;

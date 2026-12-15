@@ -2248,6 +2248,20 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     if (speed > CRASH_SPEED && !v.chase) v.shaken = Math.max(v.shaken, clock + 4 + Math.min(3, (speed - CRASH_SPEED) * 0.5));
   }
 
+  // A deck gun is a sustained shove rather than a vehicle collision. Keep the
+  // force here, beside the private slip velocity and suspension state.
+  function applyWaterForce(v, hit) {
+    if (!v?.edge || v.air) return false;
+    const impulse = Math.min(8, Math.max(0, hit.impulse || 0));
+    const dx = hit.direction?.x || 0, dz = hit.direction?.z || 0;
+    if (!impulse || !Math.hypot(dx, dz)) return false;
+    v.vx += dx * impulse;
+    v.vz += dz * impulse;
+    v.yawVel += (dx * v.tz - dz * v.tx) * impulse * 0.16;
+    impactSuspension(v, dx, dz, impulse);
+    return true;
+  }
+
   const _rb = { x: 0, z: 0, yaw: 0, y: 0 }, _rbList = [_rb], rollbacksOut = [];
   function collideWithPlayer(v, player) {
     const pe = player.entity;
@@ -4671,6 +4685,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     leaveBus,
     closures,
     cars,
+    applyWaterForce,
     buses,
     peds: pedestrianSystem.peds,
     // the player talking with someone on the sidewalk (street-talk.js, pedestrian-system.js talkable)
@@ -4719,6 +4734,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
       fn?.(x, z, speed, who, ...rest);
     }),
     knockBy: (x, y, z, r, vx, vz) => pedestrianSystem.knockBy(x, y, z, r, vx, vz) | knockRiders(x, y, z, r, vx, vz),
+    applyWaterForceToPedestrian: (pedestrian, hit) => pedestrianSystem.applyWaterForce(pedestrian, hit),
     setPlayerStruckListener,
     setRailCrossings,
     setPedBeacons,
