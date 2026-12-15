@@ -4063,7 +4063,8 @@ class ThirdPersonControllerManager {
     }
 
     // (up on a roof they came down on, that roof: personRoof)
-    const groundY = Math.max(this.getGroundHeight(p.position.x, p.position.z, 'person'), this.personRoof(p.position.x, p.position.z, p.position.y));
+    const roofY = this.personRoof(p.position.x, p.position.z, p.position.y);
+    const groundY = Math.max(this.getGroundHeight(p.position.x, p.position.z, 'person'), roofY);
     const level = riverDepth(p.position.x, p.position.z) > 0.08 ? waterLevel(p.position.x, p.position.z) : null;
     const deep = level != null ? level - groundY : 0;
     // a jump or a fall into the river goes under first, then bobs up; wading in, they push off once it's chest deep
@@ -4094,7 +4095,9 @@ class ThirdPersonControllerManager {
       }
     }
     // (walking on a built ramp, whose slope drops 6 m/s running down it: the body keeps to it, build-grid.js)
-    const glued = p.grounded && !p.jumping && (this.buildRamps?.rampSurface(p.position.x, p.position.z, p.position.y) ?? -Infinity) >= groundY - 1e-3;
+    // (and on a built roof's slope, the highest ground under them: personRoof's _roofBuilt, from the call above)
+    const glued = p.grounded && !p.jumping && ((this.buildRamps?.rampSurface(p.position.x, p.position.z, p.position.y) ?? -Infinity) >= groundY - 1e-3
+      || (this._roofBuilt && roofY >= groundY - 1e-3));
     const leave = glued ? 0.6 : 0.3;
     if (p.jumping || p.position.y > groundY + leave) {
       if (p.position.y > groundY + leave) {
@@ -4508,12 +4511,13 @@ class ThirdPersonControllerManager {
     const standing = (this._personStanding ??= new Set());
     standing.clear();
     let roof = -Infinity;
+    this._roofBuilt = false;
     for (const k of this.nearColliders(x, z, 2)) {
       if (isStadium(k) || k.ramp || k.stand || (k.stepOn && !k.build) || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
       const top = roofHeightAt(k, x, z);
       if (!Number.isFinite(top) || top > lastY + 0.6) continue;
       standing.add(k);
-      roof = Math.max(roof, top);
+      if (top > roof) { roof = top; this._roofBuilt = !!(k.build && k.topAt); } // (_roofBuilt: the highest is a built roof's slope, glued to in updatePerson)
     }
     return roof;
   }
