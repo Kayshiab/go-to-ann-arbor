@@ -635,19 +635,10 @@ body.delivery-map-open .hud-top-left .location { display: none; }
   pointer-events: none;
 }
 
-#start-landmark-walk, #start-clue-hunt {
-  margin-top: 6px;
-  background: var(--taxi);
-  color: #161616;
-}
-
-#start-landmark-walk[hidden], #start-clue-hunt[hidden], #map-clue-hunt[hidden] { display: none; }
+#map-clue-hunt[hidden] { display: none; }
 #clue-actions { margin-top: 4px; }
 #check-clue { color: var(--taxi); }
 
-.darts-and-guide, #open-postcard { margin-top: 6px; }
-.darts-and-guide { display: flex; gap: 5px; width: fit-content; }
-.hud-top-left:has(#hud-landmark-walk:not([hidden])) #open-feature-guide { display: none; }
 body.guiding-features .hud-top-left { z-index: 12; }
 body.guiding-features.hud-minimized .hud.hud-top-left { opacity: 1; transform: none; }
 body.guiding-features.hud-minimized .guide-target { pointer-events: auto; }
@@ -667,7 +658,6 @@ body.guiding-features .guide-target { outline: 3px solid var(--taxi); outline-of
 #guide-description { color: var(--text); line-height: 1.4; }
 .guide-actions { display: flex; justify-content: space-between; margin-top: 10px; }
 #guide-next { background: var(--taxi); color: var(--taxi-ink); }
-.hud-top-left:has(:is(#postcard-panel, #darts-panel):not([hidden])) > :is(#start-landmark-walk, #start-clue-hunt, #open-postcard, .darts-and-guide) { display: none; }
 #darts-panel { width: fit-content; max-width: min(275px, 66vw); margin-top: 6px; padding: 10px; }
 #darts-title { margin: 0; color: var(--taxi); font-size: 16px; }
 #darts-panel p { margin: 6px 0; font-size: 13px; }

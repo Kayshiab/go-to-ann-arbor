@@ -1,9 +1,11 @@
 import { load, save } from '../lamp-game.js';
 
+// (student-features: the guide points at the toolbar's few doors to everything, not at each activity)
 const steps = [
-  ['start-clue-hunt', 'Clue Hunt', 'Follow the route to unlock a clue. Find the object on foot, then choose Check clue beside it.'],
-  ['open-postcard', 'Postcard Challenge', 'Visit Graffiti Alley and line up your camera with the reference photo. Take a matching shot to keep the postcard.'],
-  ['play-darts', 'Parachute Darts', 'Drop over Pioneer High’s track and steer for the bullseye. Open your parachute for a safe landing and try to beat your closest distance.']
+  ['btn-activities', 'Activities', 'Tours, hunts, races and games in one list. Pick one to start it.'],
+  ['btn-quests', 'Quests', 'Your journal (J): quests from the maize beacons around town, and the missions. Rewards are cash.'],
+  ['btn-diag-inventory', 'Inventory', 'What you carry (I). Press \\ to use the item you picked.'],
+  ['delivery-toggle', 'A2 Eats', 'Your phone (P): take delivery orders around town and keep your rating up.']
 ];
 const seenKey = 'feature-guide-seen-v1';
 
@@ -61,7 +63,7 @@ export function setupFeatureGuide() {
   }
 
   const layout = new ResizeObserver(position);
-  layout.observe(launcher.closest('.hud'));
+  layout.observe(launcher.closest('.hud') || document.body);
   layout.observe(panel);
   window.addEventListener('resize', position, options);
   launcher.addEventListener('click', e => {
@@ -89,7 +91,7 @@ export function setupFeatureGuide() {
   return {
     /** Opens the guide on a first visit. Returns whether it opened, so the game shows one welcome popup at a time. */
     welcome() {
-      if (events.signal.aborted || load(seenKey) || !launcher.getClientRects().length) return false;
+      if (events.signal.aborted || load(seenKey) || !document.getElementById(steps[0][0])?.getClientRects().length) return false;
       show(0);
       return true;
     },

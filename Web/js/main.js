@@ -4390,6 +4390,10 @@ async function initApp() {
   }
 
   const featureGuide = setupFeatureGuide();
+  // the Activities list closes as one of its items is picked (each item's own module starts it; one that opens a
+  // card of its own, Item Hunt's or Mural Detective's, opens it on its own rather than nested in this list)
+  const activitiesPopover = document.getElementById('activities-popover');
+  activitiesPopover?.addEventListener('click', (e) => { if (e.target.closest('button')) activitiesPopover.hidePopover(); });
   const landmarkWalk = new LandmarkWalk(LANDMARKS, TELEPORT_LOCATIONS);
   const darts = new ParachuteDarts(scene, controllerManager, (x, z, altitude, heading) => {
     const cm = controllerManager;
@@ -4423,7 +4427,7 @@ async function initApp() {
   function updateWalkHud() {
     const stop = landmarkWalk.target;
     walkProgress.hidden = !stop;
-    startHuntButton.hidden = mapHuntButton.hidden = !!stop;
+    startHuntButton.disabled = mapHuntButton.hidden = !!stop;
     clueActions.hidden = !landmarkWalk.searching;
     const instruction = landmarkWalk.searching ? stop.clue : stop && `${stop.instruction} on foot`;
     walkProgress.textContent = stop
@@ -4433,8 +4437,9 @@ async function initApp() {
     mapHuntButton.hidden = !!stop;
     if (stop) walkButton.textContent = landmarkWalk.searching ? 'Show clue hint' : 'Route to next stop';
     else {
-      startHuntButton.textContent = landmarkWalk.completed ? 'Replay clue hunt' : 'Start clue hunt';
-      mapHuntButton.textContent = startHuntButton.textContent;
+      const huntLabel = landmarkWalk.completed ? 'Replay clue hunt' : 'Start clue hunt';
+      startHuntButton.querySelector('.pop-name').textContent = huntLabel;
+      mapHuntButton.textContent = huntLabel;
     }
   }
   updateWalkHud();
@@ -4846,7 +4851,7 @@ async function initApp() {
           tourLine.hidden = !text;
         },
         button: (label, done) => {
-          tourButton.querySelector('.tool-label').textContent = label;
+          tourButton.querySelector('.act-label').textContent = label;
           const name = done ? `${label} (walked)` : label;
           tourButton.title = name;
           tourButton.setAttribute('aria-label', name);

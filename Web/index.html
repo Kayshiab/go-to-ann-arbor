@@ -110,6 +110,7 @@
       <symbol id="i-wardrobe" viewBox="0 0 24 24"><path d="M9 4 6 5 2 9l3 4 3-2v9h8v-9l3 2 3-4-4-4-3-1a3 3 0 0 1-6 0Z"/></symbol>
       <symbol id="i-eagle" viewBox="0 0 24 24"><path d="M12 11 8 7 2 5l2 6 5 4 1 3-2 2h8l-2-2 1-3 5-4 2-6-6 2-4 4Zm0 0V8l2-1"/></symbol>
       <symbol id="i-heli" viewBox="0 0 24 24"><path d="M3.5 4h15M11 4v3.2"/><path d="M6 12.2a5 5 0 0 1 5-5h1.6a4.4 4.4 0 0 1 4.4 4.4V15H8.8A2.8 2.8 0 0 1 6 12.2z"/><path d="M17 11h4.2M21.2 8.8v4.4M7 19h10.5M9.5 15v4M15 15v4"/></symbol>
+      <symbol id="i-activities" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></symbol>
       <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8.5h14l-1.2 11.5H6.2z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/></symbol>
       <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V3.5M5 4h13.5l-2.6 4.2 2.6 4.3H5"/><path d="M9.5 4v8.5M14 4v8.5M5 8.2h13"/></symbol>
       <symbol id="i-kayak" viewBox="0 0 24 24"><path d="M2.5 15.5c3 1.6 6.2 2.2 9.5 2.2s6.5-.6 9.5-2.2c-3-1.4-6.2-2-9.5-2s-6.5.6-9.5 2z"/><path d="M5 5.5 19 20M4 4.5l2.2.4.4 2.2M20 21l-2.2-.4-.4-2.2"/></symbol>
@@ -263,12 +264,6 @@
         </div>
       </div>
     </section>
-    <button id="start-clue-hunt" class="panel tool-btn" type="button">Start clue hunt</button>
-    <button id="open-postcard" class="panel tool-btn" type="button" aria-expanded="false" aria-controls="postcard-panel">Postcard challenge</button>
-    <div class="darts-and-guide">
-      <button id="play-darts" class="panel tool-btn" type="button">Play Parachute Darts</button>
-      <button id="open-feature-guide" class="panel tool-btn" type="button" aria-controls="feature-guide">Feature guide</button>
-    </div>
     <section id="darts-panel" class="panel" aria-labelledby="darts-title" hidden>
       <h2 id="darts-title">Parachute Darts</h2>
       <p id="darts-status" role="status"></p>
@@ -352,7 +347,9 @@
       <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" title="Teleport the active player">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
-      <button id="btn-hunt" class="tool-btn" type="button" popovertarget="hunt-setup">Item Hunt</button>
+      <button id="btn-activities" class="tool-btn" type="button" popovertarget="activities-popover" title="Activities: tours, hunts, races and games">
+        <svg class="icon" aria-hidden="true"><use href="#i-activities"/></svg><span class="tool-label">Activities</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+      </button>
       <button id="btn-diag-inventory" class="tool-btn" type="button" title="Inventory [I]" aria-keyshortcuts="I">
         <svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg><span class="tool-label">Inventory</span><kbd data-key="KeyI">I</kbd>
       </button>
@@ -367,12 +364,6 @@
       </button>
       <button id="btn-foam-blaster" class="tool-btn" type="button" aria-label="Nerf Blaster" aria-keyshortcuts="C" aria-pressed="false" title="Equip foam blaster on foot [P]">
         <span class="foam-icon" aria-hidden="true"></span><span class="tool-label">Nerf Blaster</span><kbd data-key="KeyC">C</kbd>
-      </button>
-      <button id="btn-mural-quest" class="tool-btn" type="button" popovertarget="mural-quest" aria-label="Mural Detective" title="Mural Detective">
-        <svg class="icon" aria-hidden="true"><use href="#i-notebook"/></svg><span class="tool-label">Mural Detective</span>
-      </button>
-      <button id="btn-walk-tour" class="tool-btn" type="button" title="Walking tour" aria-label="Walking tour">
-        <svg class="icon" aria-hidden="true"><use href="#i-tour"/></svg><span class="tool-label">Walking tour</span><span class="tour-done" aria-hidden="true" hidden>✓</span>
       </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <button id="btn-record" class="tool-btn icon-only" type="button" title="Record a video" aria-label="Record a video" aria-pressed="false">
@@ -506,12 +497,27 @@
   <div id="quest-dialog" class="panel quest-dialog" role="dialog" aria-label="Quest" hidden></div>
 
   <!-- Teleport Destinations (native popover: light-dismiss & Esc) -->
-  <div id="teleport-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Teleport the active player">
-    <button id="tp-diag-guide" class="pop-item tp-btn" data-teleport="diag-guide" type="button"><span class="pop-name">Diag Guide &amp; Postcard</span><span class="pop-sub">On foot · Central Campus</span></button>
-    <div class="pop-title">Events</div>
+  <!-- Activities (student-features): every tour, hunt and race in one list, each started from here. The buttons keep
+       the ids their own modules bind (walking-tour via main.js, landmark-walk, item-hunt, mural-quest, postcard,
+       parachute-darts, feature-guide); quests and missions are the journal's (J) -->
+  <div id="activities-popover" class="popover activities-popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Activities">
+    <div class="pop-title">Explore</div>
+    <button id="btn-walk-tour" class="pop-item tp-btn" type="button" title="Walking tour"><span class="pop-name"><span class="act-label">Walking tour</span><span class="tour-done" aria-hidden="true" hidden> ✓</span></span><span class="pop-sub">Eight campus stops, on foot, with the story behind each</span></button>
+    <button id="start-clue-hunt" class="pop-item tp-btn" type="button"><span class="pop-name">Start clue hunt</span><span class="pop-sub">Three landmarks, a clue at each to find on foot</span></button>
+    <button id="btn-hunt" class="pop-item tp-btn" type="button" popovertarget="hunt-setup"><span class="pop-name">Item Hunt</span><span class="pop-sub">Five items by distance and height, against the clock</span></button>
+    <button id="btn-mural-quest" class="pop-item tp-btn" type="button" popovertarget="mural-quest"><span class="pop-name">Mural Detective</span><span class="pop-sub">Find the murals and answer their questions</span></button>
+    <button id="open-postcard" class="pop-item tp-btn" type="button" aria-expanded="false" aria-controls="postcard-panel"><span class="pop-name">Postcard Challenge</span><span class="pop-sub">Match a photo of Graffiti Alley</span></button>
+    <div class="pop-title">Races</div>
     <button id="tp-nightrun" class="pop-item tp-btn" data-teleport="nightrun" type="button"><span class="pop-name">Kerrytown Night Run · Race</span><span class="pop-sub">You and five rivals · 2.1 km · Market to the Rails</span></button>
     <button id="tp-nightrun-attack" class="pop-item tp-btn" data-teleport="nightrun-attack" type="button"><span class="pop-name">Kerrytown Night Run · Time Attack</span><span class="pop-sub">You and your ghost · 2.1 km · 8 gates</span></button>
     <button id="tp-nightrun-sprint" class="pop-item tp-btn" data-teleport="nightrun-sprint" type="button"><span class="pop-name">Kerrytown Sprint · Time Attack</span><span class="pop-sub">The market block · 565 m · 4 gates</span></button>
+    <div class="pop-title">Games</div>
+    <button id="play-darts" class="pop-item tp-btn" type="button"><span class="pop-name">Parachute Darts</span><span class="pop-sub">Drop over Pioneer High and land on the target</span></button>
+    <div class="pop-title">New here?</div>
+    <button id="open-feature-guide" class="pop-item tp-btn" type="button" aria-controls="feature-guide"><span class="pop-name">Show me around</span><span class="pop-sub">Where the quests, activities and the phone are</span></button>
+  </div>
+  <div id="teleport-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Teleport the active player">
+    <button id="tp-diag-guide" class="pop-item tp-btn" data-teleport="diag-guide" type="button"><span class="pop-name">Diag Guide &amp; Postcard</span><span class="pop-sub">On foot · Central Campus</span></button>
     <div class="pop-title">Downtown</div>
     <button id="tp-mainst" class="pop-item tp-btn" data-teleport="mainst" type="button"><span class="pop-name">Main Street</span><span class="pop-sub">Downtown · Liberty St</span></button>
     <button id="tp-graffiti" class="pop-item tp-btn" data-teleport="graffiti" type="button"><span class="pop-name">Graffiti Alley</span><span class="pop-sub">E Liberty St · Downtown</span></button>
