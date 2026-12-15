@@ -80,6 +80,8 @@ import { RacingZones } from './racing-zones.js';
 import { BaseballPlay } from './baseball-play.js';
 import { FieldGoalPlay } from './fieldgoal-play.js';
 import { CricketPlay } from './cricket-play.js';
+import { NightRun, RUN_CAR } from './night-run.js';
+import { NIGHT_RUN as NIGHT_RUN_COURSE } from './night-run-course.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -1465,6 +1467,24 @@ async function initApp() {
     const id = `fishing-${s.name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '')}`;
     if (!LANDMARKS.some((l) => l.id === id)) LANDMARKS.push({ id, name: s.name, short: s.name, x: s.x, z: s.z, art: 'fish' });
   }
+  // Kerrytown Night Run, a time trial round the Kerrytown block in the sports car: from the Teleport menu's Events (or
+  // the map's search), launchNightRun (night-run.js). Its own placing of the car on the grid goes through teleportTo
+  // like any teleport, but isn't taken as one leaving the run (`runPlacing`); the map is given it once it's made
+  let runPlacing = false;
+  const nightRun = new NightRun({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
+    soundOn: () => audioSystem.enabled, traffic: trafficSystem, parked: parkedCars, roadWork, mapSystem: null,
+    // the sky for the race: night, and back to the player's own after (selectTime, the toolbar's buttons with it)
+    setTime: (id, secs) => selectTime(id, secs), timeNow: () => lightingSystem.activePresetId,
+    // the race's own grade over the night (post-processing.js LOOKS.race), and the sky's own look back after
+    grade: (race, secs) => colorGrade.applyPreset(race ? 'race' : lightingSystem.lookId, race ? null : lightingSystem.lookBlend, secs),
+    // what a race brings out for the first time (the rivals' cars), its shaders made in the background
+    warm: (meshes) => compileLater([meshes], { detached: true, what: 'the Night Run rivals' }),
+    place: (x, z, heading) => { runPlacing = true; try { return teleportTo(x, z, heading); } finally { runPlacing = false; } },
+    onChange: () => renderControlHints(controllerManager.activeMode) });
+  // (found by the map's search under its menu name, at its grid; its button starts it rather than going there)
+  TELEPORT_LOCATIONS.nightrun = { x: NIGHT_RUN_COURSE.grid.x, z: NIGHT_RUN_COURSE.grid.z, heading: NIGHT_RUN_COURSE.grid.heading };
+  TELEPORT_LOCATIONS['nightrun-sprint'] = { ...TELEPORT_LOCATIONS.nightrun };
+  TELEPORT_LOCATIONS['nightrun-attack'] = { ...TELEPORT_LOCATIONS.nightrun };
   // the window's shape (stage.js): the camera as wide as the drawing, set again on each resize
   let stage = stageSize();
   cameraSystem.onResize(stage.w, stage.h, FILLS);
@@ -1834,6 +1854,8 @@ async function initApp() {
     onCloseMap: () => mapSystem.toggleFullMap(false),
     onMapInput: (input, dt) => mapSystem.gamepad(input, dt),
     onRadio: (dir) => carRadio.tune(dir),
+    // the pad's down, as Y: a Night Run from the grid again
+    onRetry: () => { if (!mapSystem.isFullMapOpen && nightRun.active && !nightRun.skipReveal()) nightRun.retry(); },
     // B, as B on the keyboard (not over the map): the horn, or the bicycle's bell
     onHorn: () => { if (!mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity()); },
     // the pad's up, as L: a cruiser's or the ambulance's lights and siren
@@ -1926,6 +1948,10 @@ async function initApp() {
   controlHints.fieldgoal = [{ keys: ['Space'], pad: [BUTTON.A], does: 'Snap · Power · Aim' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop kicking' }];
   // Batting at cricket (cricket-play.js): as at baseball, one press of swing a ball
   controlHints.cricket = [{ keys: ['Space'], pad: [BUTTON.A], does: 'Swing' }, { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop playing' }];
+  // Kerrytown Night Run (night-run.js): the car's own driving, Y (the pad's down) from the grid again, F ends it in the car
+  controlHints.nightrun = [{ keys: ['KeyW', 'KeyS'], pad: [TRIGGER.RT, TRIGGER.LT], does: 'Drive' },
+    { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Steer' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Handbrake' },
+    { keys: ['KeyY'], pad: [BUTTON.DOWN], does: 'Retry' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'End run' }];
   // On a playground swing: forward and back pump it, F jumps off
   controlHints.swing = [{ keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Pump' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Jump off' }];
   // Getting out of a car on the move or the helicopter in the air is a jump, and its hint says so
@@ -2141,6 +2167,7 @@ async function initApp() {
     if (mode === 'kayak' && controllerManager.entities.kayak.boat === 'motorboat') mode = 'motorboat';
     if (mode === 'car' && controllerManager.entities.car.train) mode = 'train';
     if (mode === 'car' && racetrack.active) mode = 'track';
+    if (mode === 'car' && nightRun.active) mode = 'nightrun';
     if (mode === 'person' && golf.active) mode = 'golf';
     if (mode === 'person' && fishing.active) mode = 'fishing';
     if (mode === 'person' && paintball.players.has(controllerManager)) mode = 'paintball';
@@ -2478,6 +2505,8 @@ async function initApp() {
     if (baseball.active) baseball.quit();
     if (fieldGoal.active) fieldGoal.quit();
     if (cricket.active) cricket.quit();
+    // (and a Night Run, its gates and clock gone with it)
+    if (nightRun.active) nightRun.quit();
     p.fallen = null;
     // (and the computer judged afresh: see watchWork)
     save('slowWork', null);
@@ -2834,6 +2863,8 @@ async function initApp() {
     cm.traffic = trafficSystem;
     // a bus: on at a stop, where its driver waits for the player, and off at the next one
     const p = cm.entities.person;
+    // a Night Run: F ends it, the player left in the car (a second F gets out)
+    if (was === 'car' && nightRun.active) { nightRun.quit('Night Run ended'); return; }
     // golf: from a tee, a round; while playing, stopped
     if (paintball.interact(cm, cameraSystem)) return;
     if (was === 'person' && golf.active) { golf.quit(); return; }
@@ -3609,6 +3640,8 @@ async function initApp() {
   function teleportTo(x, z, heading = Math.PI, lookUp) {
     delivery?.cancel('Delivery canceled: you teleported');
     racingZones?.forfeit('Teleporting forfeited the race.');
+    // (the game's teleport, from the map, the menu or the search: a Night Run ends; its own start on the grid doesn't)
+    if (!runPlacing && nightRun.active) nightRun.quit('Night Run ended · teleported');
     arrival = null;
     endChampionFlyover();
     const destination = controllerManager.teleportActiveTo(x, z, heading);
@@ -3698,6 +3731,7 @@ async function initApp() {
     robStore = createRobStore({ cm, traffic, gun, money, resume, notice });
     jobs = createJobs({ cm, traffic, gun, money, resume, notice,
       application: createJobApplication({ cm }), workShift: createWorkShift({ cm, cameraSystem }) });  }
+  nightRun.mapSystem = mapSystem;
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.backpackQuest = quest;
@@ -3727,6 +3761,23 @@ async function initApp() {
     if (!alreadyActive) showNotice('Visit the Michigan Theater · route set', 2.5);
   });
 
+  // Kerrytown Night Run from the Teleport menu: into the car (the player's own sports car: whatever plain car they had is
+  // left as Reset leaves it), then the run puts it on the grid and counts down. Not with two players, on a bus, or in
+  // something that has its own way of being left (a train, a work machine, a special vehicle, a semi, a trailer)
+  function launchNightRun(id = 'full', mode = 'race') {
+    const cm = controllerManager, car = cm.entities.car;
+    if (split.on) { showNotice('Kerrytown Night Run is for one player', 3); return; }
+    if (cm.entities.person.onBus) { showNotice('Get off the bus first', 2.5); return; }
+    if (car.train || car.machine || car.special || car.rig === 'semi' || car.trailer || car.lifted) {
+      showNotice('Night Run is in your own car: leave this one first', 3);
+      return;
+    }
+    if (cm.activeMode !== 'car') travelBy('car');
+    if (cm.activeMode !== 'car') return;
+    if (cm.carLook.kind !== RUN_CAR.kind || cm.carLook.hex !== RUN_CAR.hex) { cm.restyleCar({ ...RUN_CAR }); log('[nightrun] into the sports car'); }
+    nightRun.launch(id, mode);
+  }
+
   // a fishing spot gone to from the map (its sign, or found by name): on foot, on the spot, facing its water
   function toFishingSpot(x, z) {
     const s = fishing.spotsHere().find((o) => Math.hypot(o.x - x, o.z - z) < 1);
@@ -3739,6 +3790,9 @@ async function initApp() {
     btn.addEventListener('click', () => {
       if (hunt.active || hunt.picking) return;
       const key = btn.getAttribute('data-teleport');
+      // (the event's three: the race with rivals, the time attack against the ghost, the sprint)
+      const event = { nightrun: ['full', 'race'], 'nightrun-attack': ['full', 'attack'], 'nightrun-sprint': ['sprint', 'attack'] }[key];
+      if (event) { closePopovers(); launchNightRun(...event); return; }
       const loc = key === 'diag-guide' ? { ...SCENIC_STARTS.person, foot: true } : TELEPORT_LOCATIONS[key];
       if (loc) {
         // a place to arrive at on foot (the Cube, to push it)
@@ -3838,6 +3892,8 @@ async function initApp() {
     // are left alone, so holding V doesn't race through the cameras or Cmd+1 change vehicle)
       // (nor while a card is up over the city that has the keys: the job application, job-application.js)
       if (isTypingInField(e) || mapSystem.isFullMapOpen || phone.open || controllerManager.keysSuspended || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      // (a Night Run's reveal: any key goes straight to the grid; Y does only that)
+      if (nightRun.phase === 'reveal' && e.code !== 'KeyF' && nightRun.skipReveal() && e.code === 'KeyY') return;
       if (e.code === 'Escape' && npcInteraction.activeConversation) {
         e.preventDefault();
         npcInteraction.endConversation();
@@ -3943,6 +3999,9 @@ async function initApp() {
         break;
       case 'KeyE':
         if (!gun?.fire()) jobs?.toggle();
+        break;
+      case 'KeyY':
+        if (nightRun.active && !nightRun.skipReveal()) nightRun.retry();
         break;
     }
   });
@@ -4456,6 +4515,8 @@ async function initApp() {
     mapSystem.raceRoute = racingZones?.raceRoute || null;
     mapSystem.raceRival = racingZones?.npc ? { x: racingZones.npc.position.x, z: racingZones.npc.position.z } : null;
     if (racetrack.active) updateTrack(dt);
+    // the Night Run's gates on where the car is after this step (held on the grid through the countdown)
+    nightRun.update(dt);
     {
       const cm = controllerManager, look = cm.carLook;
       const mode = cm.activeMode, inCar = mode === 'car' && !cm.entities.car.bike;
@@ -4821,9 +4882,12 @@ async function initApp() {
         if (loadingOverlay) loadingOverlay.classList.add('hidden');
         warm.compiled = true;
         // every kind of car ready to get into, compiled a few seconds into play (compileLater)
-        compileLater([controllerManager.carsToPrepare()], { detached: true, what: 'cars to get into' });
+        const carsReady = compileLater([controllerManager.carsToPrepare()], { detached: true, what: 'cars to get into' });
         // and the squirrels' and the deer's skinned bodies (animals.js; none on the Xbox)
-        if (!XBOX && animalsPart.made?.toPrepare) compileLater([animalsPart.made.toPrepare()], { detached: true, what: 'animals' });
+        const animalsReady = !XBOX && animalsPart.made?.toPrepare ? compileLater([animalsPart.made.toPrepare()], { detached: true, what: 'animals' }) : null;
+        // the Night Run's gates, bands and ghost, so starting one compiles nothing: after those two, not alongside them
+        // (three.js keeps one compile's state at a time: a third at once was seen to find it taken, night-run.js)
+        Promise.allSettled([carsReady, animalsReady]).then(() => compileLater([nightRun.toPrepare()], { detached: true, what: 'the Night Run gates and ghost' }));
         audioSystem.ready = true;
         // Lamp: the Mac app lets the page play sound unasked, so the city is heard as it appears, not at the first key
         audioSystem.unlock();
@@ -5000,7 +5064,7 @@ async function initApp() {
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

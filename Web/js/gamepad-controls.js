@@ -225,6 +225,8 @@ class GamepadControls {
     const menu = edge(8) && !this.viewIsSplit, horn = edge(1), clear = edge(3);
     // the pad's up: a cruiser's or the ambulance's lights and siren (main.js toggleSiren)
     const siren = edge(12);
+    // the pad's down: a Night Run from the grid again (main.js onRetry; nothing otherwise)
+    const retry = edge(13);
     const menuEdges = Array.from({ length: BUTTON_COUNT }, (_, i) => edge(i));
     this.previousButtons = pressed;
 
@@ -290,6 +292,7 @@ class GamepadControls {
     if (horn) this.callbacks.onHorn?.();
     if (siren) this.callbacks.onSiren?.();
     if (radio) this.callbacks.onRadio?.(radio);
+    if (retry) this.callbacks.onRetry?.();
 
     const mode = this.controller.activeMode;
     const driving = mode === 'car' || mode === 'cyclist';

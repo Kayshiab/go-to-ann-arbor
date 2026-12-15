@@ -1,0 +1,2557 @@
+{
+  "schema": "nightrun-assets-provenance/1",
+  "event": "Kerrytown Night Run",
+  "generator": "Assets/Tools/night-run-assets/nightrun_assets.py",
+  "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required.",
+  "assets": {
+    "logo-board": {
+      "id": "logo-board",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "a-Qba7GpCqTBjMcPpOvssQo",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "4:1",
+            "image_size": "2K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Flat, front-on graphic of a wide event sign for a midnight street race at a night-market festival. A black sign plate with generously rounded corners fills almost the whole frame, edged by a thin glowing lantern-amber (#FFB21E) neon tube outline with a soft warm halo. Centred on the plate, the wordmark text exactly \"KERRYTOWN NIGHT RUN\" in a bold condensed sans-serif, all capitals, solid lantern-amber (#FFB21E), heavy thick strokes, tight but legible letter spacing, as large as the plate allows. Directly beneath it a much smaller subline, text exactly \"MARKET TO THE RAILS\", in the same bold condensed sans-serif, amber, widely letter-spaced. No other words, symbols or decoration. It is seen on a racing barrier at night from a car at speed, so: very high contrast amber on black, thick strokes, crisp edges, no fine detail, no texture, no perspective, no scene reflections. The sign plate isolated on a transparent background; everything outside the plate and its neon halo is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:54:30Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/logo-board.png",
+          "sha256": "11a40903c0b026df24af0b41485c1b121a93e38db3e3566c4e6244b0c6580ce5",
+          "bytes": 5785829,
+          "mime_type": "image/png",
+          "width": 4096,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 279,
+          "candidates_token_count": 1680,
+          "thoughts_token_count": 767,
+          "total_token_count": 2726
+        },
+        "estimated_cost_usd": "0.0504",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:20Z",
+        "raw_sha256": "11a40903c0b026df24af0b41485c1b121a93e38db3e3566c4e6244b0c6580ce5",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/logo-board.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              4096,
+              1024
+            ],
+            "sha256": "11a40903c0b026df24af0b41485c1b121a93e38db3e3566c4e6244b0c6580ce5"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              75,
+              50,
+              4021,
+              975
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              1925,
+              451
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              2048,
+              512
+            ],
+            "offset": [
+              61,
+              30
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/logo-board.png",
+        "sha256": "38d78d4fc407e5c159a1817d9d8bec6ab3d767c2c4db11b46cf24acdcc60d883",
+        "bytes": 647991,
+        "width": 2048,
+        "height": 512,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "barrier-wrap": {
+      "id": "barrier-wrap",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "kuQba82vB6KM_uMP1OKtuAs",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "4:1",
+            "image_size": "1K"
+          },
+          "manifest_background": "OPAQUE",
+          "note": "background field omitted for OPAQUE (model default)"
+        },
+        "prompt": "Seamless, horizontally repeating texture for the printed vinyl wrap of a concrete race barrier, filling the entire frame edge to edge, flat front-on, no perspective, no border, no frame. Bold diagonal hazard stripes alternating lantern-amber (#FFB21E) and deep black, all leaning 45 degrees the same way, each stripe roughly as wide as one quarter of the image height. A horizontal band of bright reflective white retroreflective tape runs the full width across the lower third. Small black block letters \"KNR\" in a bold condensed sans-serif are printed on the white band at even intervals. Slightly worn: light scuffs, faint tyre-rubber smudges, small chips along stripe edges, subtle street grime, but the stripes stay crisp. It is seen on a racing barrier at night from a car at speed under warm festival string lights, so: very high contrast, thick shapes, no fine detail. The left and right edges must continue into each other so the texture tiles horizontally. Fully opaque, no transparency, no shadows cast from outside the frame. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:55:09Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/barrier-wrap.jpg",
+          "sha256": "881d0253f42cf1c1cdf3e62f49f0624350deb694344569eb21e82b0b666c5bb0",
+          "bytes": 639275,
+          "mime_type": "image/jpeg",
+          "width": null,
+          "height": null,
+          "has_alpha": null,
+          "c2pa_manifest_chunk_found": null
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 269,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1820,
+          "total_token_count": 3209
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:21Z",
+        "raw_sha256": "881d0253f42cf1c1cdf3e62f49f0624350deb694344569eb21e82b0b666c5bb0",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/barrier-wrap.jpg",
+            "format": "JPEG",
+            "mode": "RGB",
+            "size": [
+              2048,
+              512
+            ],
+            "sha256": "881d0253f42cf1c1cdf3e62f49f0624350deb694344569eb21e82b0b666c5bb0"
+          },
+          {
+            "step": "convert",
+            "to": "RGB",
+            "from": "RGB"
+          },
+          {
+            "step": "crop_to_aspect",
+            "box": [
+              0,
+              19,
+              2048,
+              493
+            ],
+            "aspect": "1106:256",
+            "anchor": "center"
+          },
+          {
+            "step": "resize",
+            "size": [
+              1106,
+              256
+            ],
+            "filter": "LANCZOS",
+            "note": "working width = target + seam band"
+          },
+          {
+            "step": "seamless_x",
+            "method": "cross-fade the first band with the band beyond the last column, then cut that band off (linear ramp)",
+            "axis": "x",
+            "band_px": 82,
+            "band_fraction": 0.08,
+            "edge_mad_without_seaming": 96.46,
+            "edge_mad_after": 2.708,
+            "typical_adjacent_column_mad": 4.131
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGB",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": {
+          "axis": "x",
+          "band_px": 82,
+          "band_fraction": 0.08,
+          "edge_mad_without_seaming": 96.46,
+          "edge_mad_after": 2.708,
+          "typical_adjacent_column_mad": 4.131
+        },
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/barrier-wrap.png",
+        "sha256": "a1b2619555b185ccdda7a7ba93fc20bb752eaca4807f09c11252ee731ab083ff",
+        "bytes": 322102,
+        "width": 1024,
+        "height": 256,
+        "mode": "RGB"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "chevron": {
+      "id": "chevron",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "neQba5fTNs-4sOIPl4za6Qg",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Flat, front-on graphic of a square turn-marker board for a night street race: a black board with a thick, even white border, showing three bold right-pointing chevron arrows side by side in solid lantern-amber (#FFB21E), heavy thick strokes, evenly spaced, together filling most of the board. The design is symmetric top to bottom and has no text, so it can be mirrored for left turns. It is seen on a racing barrier at night from a car at speed, so: very high contrast, thick strokes, crisp edges, no fine detail, no texture, no perspective. The board isolated on a transparent background; everything outside the board is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:55:16Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/chevron.png",
+          "sha256": "0d2fa970165f15173afeb42bedc06a4ed8955a6deb205456014f2def88eb586c",
+          "bytes": 1194403,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 193,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 744,
+          "total_token_count": 2057
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:22Z",
+        "raw_sha256": "0d2fa970165f15173afeb42bedc06a4ed8955a6deb205456014f2def88eb586c",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/chevron.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "0d2fa970165f15173afeb42bedc06a4ed8955a6deb205456014f2def88eb586c"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              153,
+              150,
+              871,
+              874
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              477,
+              481
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              512,
+              512
+            ],
+            "offset": [
+              17,
+              15
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/chevron.png",
+        "sha256": "63c7b956db5e36d47cd152af7e79def3f95f06a2dc485b1950dc935d7551d2f5",
+        "bytes": 164439,
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "brake-200": {
+      "id": "brake-200",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "peQba4vAJqm639IPh6W8oQQ",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Flat, front-on graphic of a square brake marker board for a night street race: a white board with a thick black border, showing the numerals exactly \"200\" huge and centred, in a bold condensed black sans-serif, filling most of the board's width. Nothing else on the board: no units, no logos, no other marks. It is seen on a racing barrier at night from a car at speed, so: very high contrast black on white, thick strokes, crisp edges, no fine detail, no texture, no perspective. The board isolated on a transparent background; everything outside the board is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:55:30Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/brake-200.png",
+          "sha256": "a15d20e0a9c514d1d9abdabce262f2ac7fce895962bab73fa43a37cbde5aceb7",
+          "bytes": 935670,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 182,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 2009,
+          "total_token_count": 3311
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:23Z",
+        "raw_sha256": "a15d20e0a9c514d1d9abdabce262f2ac7fce895962bab73fa43a37cbde5aceb7",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/brake-200.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "a15d20e0a9c514d1d9abdabce262f2ac7fce895962bab73fa43a37cbde5aceb7"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              51,
+              51,
+              973,
+              973
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              481,
+              481
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              512,
+              512
+            ],
+            "offset": [
+              15,
+              15
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/brake-200.png",
+        "sha256": "28461210799ea3e02942cb08c9f658deb46220bc1e7875ed46640ca98caa23c8",
+        "bytes": 98172,
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "brake-150": {
+      "id": "brake-150",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "s-Qba9TNKO-839IP4OTBkQY",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Flat, front-on graphic of a square brake marker board for a night street race: a white board with a thick black border, showing the numerals exactly \"150\" huge and centred, in a bold condensed black sans-serif, filling most of the board's width. Nothing else on the board: no units, no logos, no other marks. It is seen on a racing barrier at night from a car at speed, so: very high contrast black on white, thick strokes, crisp edges, no fine detail, no texture, no perspective. The board isolated on a transparent background; everything outside the board is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:55:45Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/brake-150.png",
+          "sha256": "c146a4762360af1fda2c4321e23facd3c891008071e1fee54efa4099e0848197",
+          "bytes": 941479,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 182,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1906,
+          "total_token_count": 3208
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:24Z",
+        "raw_sha256": "c146a4762360af1fda2c4321e23facd3c891008071e1fee54efa4099e0848197",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/brake-150.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "c146a4762360af1fda2c4321e23facd3c891008071e1fee54efa4099e0848197"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              51,
+              51,
+              973,
+              973
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              481,
+              481
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              512,
+              512
+            ],
+            "offset": [
+              15,
+              15
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/brake-150.png",
+        "sha256": "60279e243f0a18e7d1b225706e8a6d072a3281edf54501747e6aaf50af4db26c",
+        "bytes": 95390,
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "brake-100": {
+      "id": "brake-100",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "weQba-6uJobE_PUPjPuxsQw",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Flat, front-on graphic of a square brake marker board for a night street race: a white board with a thick black border, showing the numerals exactly \"100\" huge and centred, in a bold condensed black sans-serif, filling most of the board's width. Nothing else on the board: no units, no logos, no other marks. It is seen on a racing barrier at night from a car at speed, so: very high contrast black on white, thick strokes, crisp edges, no fine detail, no texture, no perspective. The board isolated on a transparent background; everything outside the board is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:55:53Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/brake-100.png",
+          "sha256": "d5e9c34eff64a2db44da1d12f0da4241dc47beaada655e6a61c46c107130e37d",
+          "bytes": 884778,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 182,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1132,
+          "total_token_count": 2434
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:25Z",
+        "raw_sha256": "d5e9c34eff64a2db44da1d12f0da4241dc47beaada655e6a61c46c107130e37d",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/brake-100.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "d5e9c34eff64a2db44da1d12f0da4241dc47beaada655e6a61c46c107130e37d"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              40,
+              40,
+              984,
+              984
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              481,
+              481
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              512,
+              512
+            ],
+            "offset": [
+              15,
+              15
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/brake-100.png",
+        "sha256": "7d41d82531c264f41f6bba3941997e7ab7872a4e5517798be4bdf5e796d49ae4",
+        "bytes": 90996,
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "brake-50": {
+      "id": "brake-50",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "yuQba6fpJtyY_uMPl4PQuQg",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Flat, front-on graphic of a square brake marker board for a night street race: a white board with a thick black border, showing the numerals exactly \"50\" huge and centred, in a bold condensed black sans-serif, filling most of the board's width. Nothing else on the board: no units, no logos, no other marks. It is seen on a racing barrier at night from a car at speed, so: very high contrast black on white, thick strokes, crisp edges, no fine detail, no texture, no perspective. The board isolated on a transparent background; everything outside the board is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:56:02Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/brake-50.png",
+          "sha256": "eaa67f3dfd480cffab609647b3dc2a857e32900d3950141e35f49d33c379f964",
+          "bytes": 955157,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 181,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1021,
+          "total_token_count": 2322
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:25Z",
+        "raw_sha256": "eaa67f3dfd480cffab609647b3dc2a857e32900d3950141e35f49d33c379f964",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/brake-50.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "eaa67f3dfd480cffab609647b3dc2a857e32900d3950141e35f49d33c379f964"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              38,
+              40,
+              984,
+              984
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              481,
+              480
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              512,
+              512
+            ],
+            "offset": [
+              15,
+              16
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/brake-50.png",
+        "sha256": "23790f13681251c9ce7dc007bc21bfaf3353f8032cce1285fc458bf14e2f1c79",
+        "bytes": 92575,
+        "width": 512,
+        "height": 512,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "closed-sign": {
+      "id": "closed-sign",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "0-Qba62iBLnUjrEPzrOhwQk",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "3:2",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Flat, front-on graphic of a wide barricade sign for a street closed during a night race: a lantern-amber (#FFB21E) retroreflective sign plate with slightly rounded corners and a thin black inset border. Two lines of black text in a bold condensed sans-serif, all capitals, centred: the top line exactly \"ROAD CLOSED\", very large, filling the plate's width; the bottom line exactly \"RACE IN PROGRESS\", about half the height of the top line. No other words, symbols or logos. A faint even retroreflective sheen on the amber, otherwise flat colour. It is seen on a racing barrier at night from a car at speed, so: very high contrast black on amber, thick strokes, crisp edges, no fine detail, no perspective. The sign plate isolated on a transparent background; everything outside the plate is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:56:11Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/closed-sign.png",
+          "sha256": "f7b44e9e139124c0cfeb36becd84aadb2336b4fdacd806796d24194e5ac52bc9",
+          "bytes": 1756932,
+          "mime_type": "image/png",
+          "width": 1248,
+          "height": 832,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 230,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1180,
+          "total_token_count": 2530
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:26Z",
+        "raw_sha256": "f7b44e9e139124c0cfeb36becd84aadb2336b4fdacd806796d24194e5ac52bc9",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/closed-sign.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1248,
+              832
+            ],
+            "sha256": "f7b44e9e139124c0cfeb36becd84aadb2336b4fdacd806796d24194e5ac52bc9"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              25,
+              207,
+              1223,
+              625
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              722,
+              252
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              768,
+              512
+            ],
+            "offset": [
+              23,
+              130
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/closed-sign.png",
+        "sha256": "ab46e47d9b645b0430e9937b12d429ed5bb310a32484befde2fd4f29f3f743f8",
+        "bytes": 262117,
+        "width": 768,
+        "height": 512,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "finish-banner": {
+      "id": "finish-banner",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "3OQba9fvB57BsOIPitWx8A0",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "4:1",
+            "image_size": "2K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Flat, front-on graphic of a wide finish-line banner for a night street race: a taut horizontal fabric banner printed with a bold black-and-white checkerboard of large, even squares, two rows along the top edge and two rows along the bottom edge. In the middle band, a solid black panel with a thin lantern-amber (#FFB21E) outline carries the word exactly \"FINISH\" in huge white bold condensed sans-serif capitals, filling the panel's height. No other words, symbols or logos. It is seen hanging over the road at night from a car at speed, so: very high contrast, thick strokes, crisp edges, no fine detail, no wrinkles, no perspective, no poles or ropes. The banner isolated on a transparent background; everything outside the banner is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:56:22Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/finish-banner.png",
+          "sha256": "3397de2b20d3ffb271a4b4209f28e4a3f906cd81025bab85c9703e066a91c04a",
+          "bytes": 2886531,
+          "mime_type": "image/png",
+          "width": 4096,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 221,
+          "candidates_token_count": 1680,
+          "thoughts_token_count": 977,
+          "total_token_count": 2878
+        },
+        "estimated_cost_usd": "0.0504",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:30Z",
+        "raw_sha256": "3397de2b20d3ffb271a4b4209f28e4a3f906cd81025bab85c9703e066a91c04a",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/finish-banner.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              4096,
+              1024
+            ],
+            "sha256": "3397de2b20d3ffb271a4b4209f28e4a3f906cd81025bab85c9703e066a91c04a"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              254,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              0,
+              0,
+              4096,
+              1024
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              1925,
+              481
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              2048,
+              512
+            ],
+            "offset": [
+              61,
+              15
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/finish-banner.png",
+        "sha256": "906158ae3a59ffde67ef3008e04e5e86b91aef8086a318f8c45e3eb646a89d48",
+        "bytes": 285299,
+        "width": 2048,
+        "height": 512,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "icon-market": {
+      "id": "icon-market",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "5-Qba6HuArmH39IPnryl6As",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "A flat pictogram icon in a single solid colour, lantern-amber (#FFB21E) only: a round paper market lantern hanging from a short cord, with a few horizontal ribs and a small tassel at the bottom, drawn as one bold simple silhouette with ribs as cut-out gaps. Solid fills, uniform thick strokes, no gradients, no shading, no outline in any other colour, no text. It must stay readable at 32 pixels on a racing game HUD at night. Centred with even padding. The pictogram isolated on a transparent background; everything outside the shape is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:56:30Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/icon-market.png",
+          "sha256": "33b5d3f765d5d589e6e7dd03318b4e1c51e0a0cd7a6efcfb064518c78b88bf68",
+          "bytes": 1484547,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 174,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1112,
+          "total_token_count": 2406
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:30Z",
+        "raw_sha256": "33b5d3f765d5d589e6e7dd03318b4e1c51e0a0cd7a6efcfb064518c78b88bf68",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/icon-market.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "33b5d3f765d5d589e6e7dd03318b4e1c51e0a0cd7a6efcfb064518c78b88bf68"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              241,
+              51,
+              783,
+              973
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              141,
+              241
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              256,
+              256
+            ],
+            "offset": [
+              57,
+              7
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/icon-market.png",
+        "sha256": "3885400eb8af31a7aa3a2a09331a73ba99e7a73bcd9d2411c92a1e0a93be40f2",
+        "bytes": 18800,
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "icon-downtown": {
+      "id": "icon-downtown",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "7-Qba5j0BPqK-sAPzI6DwQc",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "A flat pictogram icon in a single solid colour, lantern-amber (#FFB21E) only: a compact downtown skyline of five generic low- and mid-rise buildings of varied heights standing on one baseline, with a few square window cut-outs and one small clock tower; generic shapes, not any real landmark. Solid fills, uniform thick strokes, no gradients, no shading, no outline in any other colour, no text. It must stay readable at 32 pixels on a racing game HUD at night. Centred with even padding. The pictogram isolated on a transparent background; everything outside the shape is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:56:45Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/icon-downtown.png",
+          "sha256": "301059e77d91e6e4ef54cac21822ab76ef61a061b69771fcc93d7ad43eaac6c4",
+          "bytes": 1617510,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 180,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1602,
+          "total_token_count": 2902
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:30Z",
+        "raw_sha256": "301059e77d91e6e4ef54cac21822ab76ef61a061b69771fcc93d7ad43eaac6c4",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/icon-downtown.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "301059e77d91e6e4ef54cac21822ab76ef61a061b69771fcc93d7ad43eaac6c4"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              102,
+              309,
+              922,
+              715
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              241,
+              119
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              256,
+              256
+            ],
+            "offset": [
+              7,
+              68
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/icon-downtown.png",
+        "sha256": "61b618002f6ea0a80914182f1cf04d35dd1e60a64623243fa9e549e867193c8c",
+        "bytes": 19756,
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "icon-mainline": {
+      "id": "icon-mainline",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "_eQba6KtLPbO_uMPksidiAo",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "A flat pictogram icon in a single solid colour, lantern-amber (#FFB21E) only: a straight road seen from the driver's seat, its two edges converging to a vanishing point near the top, a dashed centre line, and three bold horizontal speed lines streaking off to the left side. Solid fills, uniform thick strokes, no gradients, no shading, no outline in any other colour, no text. It must stay readable at 32 pixels on a racing game HUD at night. Centred with even padding. The pictogram isolated on a transparent background; everything outside the shape is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:56:52Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/icon-mainline.png",
+          "sha256": "3ed2fa6fedfaf29b10cceb27d63ace3e35a4d5964b89ae06ff73c32ec7e5573b",
+          "bytes": 1329563,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 178,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 881,
+          "total_token_count": 2179
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:30Z",
+        "raw_sha256": "3ed2fa6fedfaf29b10cceb27d63ace3e35a4d5964b89ae06ff73c32ec7e5573b",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/icon-mainline.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "3ed2fa6fedfaf29b10cceb27d63ace3e35a4d5964b89ae06ff73c32ec7e5573b"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              63,
+              127,
+              946,
+              897
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              241,
+              210
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              256,
+              256
+            ],
+            "offset": [
+              7,
+              23
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/icon-mainline.png",
+        "sha256": "962fac63666162bfc892293e9cac5dbe1fcce1376b3f142dffad5205601d6343",
+        "bytes": 23585,
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "icon-depot": {
+      "id": "icon-depot",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "BeUba9WOA7jI-sAP5P_scA",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "A flat pictogram icon in a single solid colour, lantern-amber (#FFB21E) only: the head-on front of a generic railway locomotive with one large round headlight and a simple windscreen, beside a slim railway signal mast with two round lamps; generic shapes, no livery, not any real railway. Solid fills with cut-out details, uniform thick strokes, no gradients, no shading, no outline in any other colour, no text. It must stay readable at 32 pixels on a racing game HUD at night. Centred with even padding. The pictogram isolated on a transparent background; everything outside the shape is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:57:01Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/icon-depot.png",
+          "sha256": "399059c6a2cbd3ca83e05117b8ed423c39f0b0d35ea8793e678dc7c70a91ff55",
+          "bytes": 1534948,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 183,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1113,
+          "total_token_count": 2416
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:31Z",
+        "raw_sha256": "399059c6a2cbd3ca83e05117b8ed423c39f0b0d35ea8793e678dc7c70a91ff55",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/icon-depot.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "399059c6a2cbd3ca83e05117b8ed423c39f0b0d35ea8793e678dc7c70a91ff55"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              162,
+              136,
+              862,
+              888
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              224,
+              241
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              256,
+              256
+            ],
+            "offset": [
+              16,
+              7
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/icon-depot.png",
+        "sha256": "a74b38cd1931aaac2d90fd4cbf8b38f1b1206291e94d01e275f45b42f53f4da0",
+        "bytes": 35708,
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "icon-fourthward": {
+      "id": "icon-fourthward",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "DuUba_vjBJCs_PUPn6KosQI",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "A flat pictogram icon in a single solid colour, lantern-amber (#FFB21E) only: a gentle rounded hill with three small gabled houses sitting along its slope, each house a simple silhouette with one square window cut-out. Solid fills, uniform thick strokes, no gradients, no shading, no outline in any other colour, no text. It must stay readable at 32 pixels on a racing game HUD at night. Centred with even padding. The pictogram isolated on a transparent background; everything outside the shape is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:57:14Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/icon-fourthward.png",
+          "sha256": "66843f485f6e313ffbd7bb5bfcfbb515ef9e367638ff94902698253452311dda",
+          "bytes": 1578632,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 164,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 1343,
+          "total_token_count": 2627
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:31Z",
+        "raw_sha256": "66843f485f6e313ffbd7bb5bfcfbb515ef9e367638ff94902698253452311dda",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/icon-fourthward.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "66843f485f6e313ffbd7bb5bfcfbb515ef9e367638ff94902698253452311dda"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              85,
+              307,
+              939,
+              716
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              241,
+              115
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              256,
+              256
+            ],
+            "offset": [
+              7,
+              70
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/icon-fourthward.png",
+        "sha256": "353cdebc464af153a31d42078a0e3efe89f3a9e78fc1c269a23aae30868a9096",
+        "bytes": 16460,
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "fx-spark": {
+      "id": "fx-spark",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "GuUba9DcJ_SV_uMPnZGLyQQ",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "A single bright spark streak sprite for a game particle effect: one thin elongated streak lying horizontally through the centre of the frame, a hot white core that shifts to warm lantern-amber (#FFB21E) toward its tapered tail, wrapped in a soft glow whose falloff fades smoothly to fully transparent. Only this one streak: no other sparks, no background, no ground, no text. Centred with generous padding so the glow never touches the image edges. The spark isolated on a transparent background; the image edges are fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:57:22Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/fx-spark.png",
+          "sha256": "0559feb5e0b320e14a36aa713abc210b5a9a8ebe3eb546830cfdd52f7088da41",
+          "bytes": 1610404,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 161,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 951,
+          "total_token_count": 2232
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:31Z",
+        "raw_sha256": "0559feb5e0b320e14a36aa713abc210b5a9a8ebe3eb546830cfdd52f7088da41",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/fx-spark.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "0559feb5e0b320e14a36aa713abc210b5a9a8ebe3eb546830cfdd52f7088da41"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              63,
+              409,
+              939,
+              617
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              241,
+              57
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              256,
+              256
+            ],
+            "offset": [
+              7,
+              99
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "alpha_vignette",
+            "inner_radius": 0.82,
+            "outer_radius": 0.98,
+            "falloff": "linear",
+            "note": "radius as a fraction of half the shorter side; alpha multiplied, 0 beyond outer"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/fx-spark.png",
+        "sha256": "d354cde394a564eafff7ea1492567d29d02b9df3c1b67fca38acf2947b5dca4e",
+        "bytes": 19195,
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "fx-glow": {
+      "id": "fx-glow",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "IuUba7ekGP-o_uMP882AiQY",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "A soft circular glow sprite of one warm festival string-light bulb at night, for a game billboard effect: a small bright warm-white core in the exact centre surrounded by a smooth, perfectly round halo of warm lantern-amber (#FFB21E) light that falls off gradually and reaches complete transparency well before the image edges. No bulb glass, no wire, no lens-flare streaks, no background, no text. The glow isolated on a transparent background; the image edges are fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:57:28Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/fx-glow.png",
+          "sha256": "acf5b87bcd66bf343e7f596febe05cd7b10bc622562a7503dcc5d35e2c5c679d",
+          "bytes": 1578600,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 154,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 653,
+          "total_token_count": 1927
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:31Z",
+        "raw_sha256": "acf5b87bcd66bf343e7f596febe05cd7b10bc622562a7503dcc5d35e2c5c679d",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/fx-glow.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "acf5b87bcd66bf343e7f596febe05cd7b10bc622562a7503dcc5d35e2c5c679d"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              85,
+              92,
+              938,
+              936
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              128,
+              127
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.0,
+            "canvas": [
+              128,
+              128
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "alpha_vignette",
+            "inner_radius": 0.8,
+            "outer_radius": 0.98,
+            "falloff": "linear",
+            "note": "radius as a fraction of half the shorter side; alpha multiplied, 0 beyond outer"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/fx-glow.png",
+        "sha256": "21b386971a2604e36cd86ef7798bc83d6b7f8f6f71d96efc66f11b4ffa933895",
+        "bytes": 24319,
+        "width": 128,
+        "height": 128,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "fx-smoke": {
+      "id": "fx-smoke",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "KOUba6qpOY2K-8YP9oOjkAo",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "1:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "A single soft puff of tyre smoke for a game particle sprite: one rounded, billowy cloud in light-to-mid neutral grey with gentle internal shading, its wispy edges thinning out to fully transparent. Centred with generous padding so no part touches the image edges. Only the smoke: no background, no ground, no car, no text. The smoke puff isolated on a transparent background; the image edges are fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:57:36Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/fx-smoke.png",
+          "sha256": "a4d0bbdafb9411c40917e22023902142960aee46655cca91cf52302379e2f815",
+          "bytes": 1823989,
+          "mime_type": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 139,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 663,
+          "total_token_count": 1922
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:31Z",
+        "raw_sha256": "a4d0bbdafb9411c40917e22023902142960aee46655cca91cf52302379e2f815",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/fx-smoke.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "a4d0bbdafb9411c40917e22023902142960aee46655cca91cf52302379e2f815"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              144,
+              175,
+              1024,
+              1024
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              241,
+              232
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              256,
+              256
+            ],
+            "offset": [
+              7,
+              12
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "alpha_vignette",
+            "inner_radius": 0.8,
+            "outer_radius": 0.98,
+            "falloff": "linear",
+            "note": "radius as a fraction of half the shorter side; alpha multiplied, 0 beyond outer"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/fx-smoke.png",
+        "sha256": "fe8c58e8dfc92804b641d0c9089f9a9e1fa539c26e94b81ecedbb559e9d9b0e8",
+        "bytes": 57075,
+        "width": 256,
+        "height": 256,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "skid-decal": {
+      "id": "skid-decal",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "MOUba8LnOO-OjMcP2M6R0A4",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "4:1",
+            "image_size": "1K",
+            "background": "TRANSPARENT"
+          },
+          "manifest_background": "TRANSPARENT"
+        },
+        "prompt": "Top-down view of two parallel black tyre-rubber burnout marks running horizontally across the frame, each a straight band about one sixth of the image height wide, separated by a clear gap, with streaky rubber texture along their length; both marks fade out gradually to fully transparent at the left and right ends. Only the black rubber marks: no asphalt, no road paint, no car, no text. Flat, seen from directly above. The marks isolated on a transparent background; everything outside the rubber is fully transparent. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T11:57:47Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/skid-decal.png",
+          "sha256": "7a66151f5ddadbab2b345d04e93c57e18eb089888d3a7e16de42f7a30ca96005",
+          "bytes": 2637100,
+          "mime_type": "image/png",
+          "width": 2048,
+          "height": 512,
+          "has_alpha": true,
+          "c2pa_manifest_chunk_found": true
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 156,
+          "candidates_token_count": 1120,
+          "thoughts_token_count": 995,
+          "total_token_count": 2271
+        },
+        "estimated_cost_usd": "0.0336",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:31Z",
+        "raw_sha256": "7a66151f5ddadbab2b345d04e93c57e18eb089888d3a7e16de42f7a30ca96005",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/skid-decal.png",
+            "format": "PNG",
+            "mode": "RGBA",
+            "size": [
+              2048,
+              512
+            ],
+            "sha256": "7a66151f5ddadbab2b345d04e93c57e18eb089888d3a7e16de42f7a30ca96005"
+          },
+          {
+            "step": "convert",
+            "to": "RGBA",
+            "from": "RGBA",
+            "source_has_alpha": true,
+            "alpha_range": [
+              0,
+              255
+            ],
+            "premultiplied": false
+          },
+          {
+            "step": "trim",
+            "box": [
+              105,
+              85,
+              1951,
+              427
+            ],
+            "alpha_threshold": 8
+          },
+          {
+            "step": "resize_contain",
+            "size": [
+              963,
+              178
+            ],
+            "filter": "LANCZOS",
+            "pad_fraction": 0.03,
+            "canvas": [
+              1024,
+              256
+            ],
+            "offset": [
+              30,
+              39
+            ],
+            "note": "Pillow resamples RGBA with internal premultiplication; output alpha is straight"
+          },
+          {
+            "step": "check_border_alpha",
+            "max_alpha_on_border": 0
+          },
+          {
+            "step": "save",
+            "format": "PNG",
+            "optimize": true,
+            "mode": "RGBA",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/skid-decal.png",
+        "sha256": "ccb6cf2e9894b3e5528fc3ee3e9ce8acee04145154bde23644cf2dca88b7b7bf",
+        "bytes": 294409,
+        "width": 1024,
+        "height": 256,
+        "mode": "RGBA"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    },
+    "key-art": {
+      "id": "key-art",
+      "generation": {
+        "model": "gemini-nano-banana-3",
+        "model_version": "gemini-nano-banana-3",
+        "response_id": "oQUca-_yMKO-39IPz6zdgAg",
+        "sdk": {
+          "package": "google-genai",
+          "version": "3.9.0"
+        },
+        "http_options": {
+          "api_version": "v1beta",
+          "timeout": 300000
+        },
+        "request_config": {
+          "response_modalities": [
+            "TEXT",
+            "IMAGE"
+          ],
+          "image_config": {
+            "aspect_ratio": "16:9",
+            "image_size": "2K"
+          },
+          "manifest_background": "OPAQUE",
+          "note": "background field omitted for OPAQUE (model default)"
+        },
+        "prompt": "Cinematic key art poster for an original midnight street-race video game event. Low camera angle down a narrow brick-paved market street at night, warm amber string lights criss-crossing overhead between old red-brick two- and three-storey buildings with lit shop windows (a generic small Midwestern college-town market district, no recognisable real storefronts). Three sleek, unbranded modern sports cars race toward the camera side by side, headlights blazing, long amber and electric-cyan light trails streaking behind them, a few sparks off the road. In the middle of the street just ahead of the cars, a woman starter in a practical amber-and-black race jacket and jeans, seen from behind, both arms raised high holding two small black-and-white checkered flags. Spectators line both sidewalks behind amber-and-black barriers, some holding up phone lights, a red road flare glowing with rising smoke. Across the top, the title text exactly \"KERRYTOWN NIGHT RUN\" in a heavy bold condensed sans-serif, lantern amber (#FFB21E) with a subtle glow, and beneath it smaller text exactly \"MARKET TO THE RAILS\" in white. Colour palette: deep night blues and blacks, lantern amber, accents of electric cyan (#5FE6FF). Painterly-cinematic game key art, dramatic contrast, motion and depth, crisp readable title, no other text. Original artwork made for a video game: do not depict, imitate or reference any real brand, business, logo, trademark, mascot, product or real person. No watermark, no signature, no photo mockup, no extra text beyond what is specified above.",
+        "references": [],
+        "generated_at": "2026-12-11T14:16:21Z",
+        "attempts": 1,
+        "raw": {
+          "file": "Assets/Tools/night-run-assets/raw/key-art.jpg",
+          "sha256": "f2c5e6dbd57c0fc0ea3734c8033e6e54a49f738016dad5dc41fd6cd8dbf0fe0d",
+          "bytes": 3338872,
+          "mime_type": "image/jpeg",
+          "width": null,
+          "height": null,
+          "has_alpha": null,
+          "c2pa_manifest_chunk_found": null
+        },
+        "response": {
+          "images_in_response": 1,
+          "thought_parts_skipped": 0,
+          "text_parts": []
+        },
+        "usage": {
+          "prompt_token_count": 340,
+          "candidates_token_count": 1680,
+          "thoughts_token_count": 1980,
+          "total_token_count": 4000
+        },
+        "estimated_cost_usd": "0.0504",
+        "warnings": []
+      },
+      "processing": {
+        "processed_at": "2026-12-11T18:08:32Z",
+        "raw_sha256": "f2c5e6dbd57c0fc0ea3734c8033e6e54a49f738016dad5dc41fd6cd8dbf0fe0d",
+        "tool": "Assets/Tools/night-run-assets/nightrun_assets.py process",
+        "steps": [
+          {
+            "step": "load",
+            "file": "Assets/Tools/night-run-assets/raw/key-art.jpg",
+            "format": "JPEG",
+            "mode": "RGB",
+            "size": [
+              2720,
+              1530
+            ],
+            "sha256": "f2c5e6dbd57c0fc0ea3734c8033e6e54a49f738016dad5dc41fd6cd8dbf0fe0d"
+          },
+          {
+            "step": "convert",
+            "to": "RGB",
+            "from": "RGB"
+          },
+          {
+            "step": "crop_to_aspect",
+            "box": [
+              0,
+              0,
+              2720,
+              1530
+            ],
+            "aspect": "1600:900",
+            "anchor": "center"
+          },
+          {
+            "step": "resize",
+            "size": [
+              1600,
+              900
+            ],
+            "filter": "LANCZOS"
+          },
+          {
+            "step": "save",
+            "format": "JPEG",
+            "quality": 86,
+            "progressive": true,
+            "mode": "RGB",
+            "metadata": "none copied from raw (C2PA manifest, ICC and text chunks are not carried over)"
+          }
+        ],
+        "tile_check": null,
+        "warnings": []
+      },
+      "shipped": {
+        "file": "Web/assets/night-run/key-art.jpg",
+        "sha256": "24cf2e92e60b92104adb2af80d80e8ea305939cd12c4d537fab2fcfbf15fcb52",
+        "bytes": 399211,
+        "width": 1600,
+        "height": 900,
+        "mode": "RGB"
+      },
+      "content_credentials": "Every image returned by gemini-nano-banana-3 carries a SynthID watermark and C2PA content credentials (per Google's docs, Dec 2026); no attribution is required. The shipped file is a processed derivative of the raw output (raw sha256 above): re-encoding does not carry the raw file's embedded C2PA manifest, and the SynthID pixel watermark was not verified after resizing."
+    }
+  },
+  "updated_at": "2026-12-11T18:08:32Z"
+}

@@ -718,6 +718,22 @@ function drawRoute(ctx, pts, toX, toY, width, color = MAP.route) {
   ctx.stroke();
 }
 
+// Lamp: a course laid over the map while a race is on (night-run.js `mapSystem.course`): the whole lap, thin and
+// amber under the GPS line to the next gate
+function drawCourse(ctx, pts, toX, toY, width) {
+  if (!pts?.length) return;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 2) (i ? ctx.lineTo(toX(pts[i]), toY(pts[i + 1])) : ctx.moveTo(toX(pts[i]), toY(pts[i + 1])));
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.lineWidth = width + 2.5;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 178, 30, 0.85)';
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
 // Waypoint: a maize target
 function drawWaypoint(ctx, x, y, r) {
   ctx.fillStyle = MAP.halo;
@@ -1667,7 +1683,9 @@ class CityMapSystem {
 
   // The GPS route along the streets for a player at (x, z) (`r`: this map, or another player's radar): found again
   // when the waypoint changes or the player has gone 15 m from where it was last found, from the player otherwise
-  routeFor(r, x, z, waypoint) {
+  routeFor(r, x, z, waypoint = this.waypoint) {
+    // Lamp: a waypoint with its own way there (night-run.js: the race's line to its next gate), drawn as it's given
+    if (waypoint?.path) return waypoint.path;
     // Keep the final approach visible all the way to the handoff, even between junctions.
     if (waypoint === this.delivery?.destination && Math.hypot(x - waypoint.x, z - waypoint.z) < 35) {
       return [{ x, z }, waypoint];
@@ -1810,7 +1828,8 @@ class CityMapSystem {
       }
     }
 
-    // GPS route to the active waypoint
+    // GPS route to the active waypoint (and a race's whole course under it)
+    if (this.course) drawCourse(ctx, this.course, toX, toY, 2);
     const waypoint = (r === this && this.delivery?.destination) || this.waypoint;
     if (waypoint) {
       const wx = toX(waypoint.x);
@@ -2003,7 +2022,8 @@ class CityMapSystem {
       ctx.restore();
     }
 
-    // GPS route on the full map
+    // GPS route on the full map (and a race's whole course under it)
+    if (this.course) drawCourse(ctx, this.course, toX, toY, 3);
     const waypoint = this.delivery?.destination || this.waypoint;
     if (waypoint) {
       const wx = toX(waypoint.x);

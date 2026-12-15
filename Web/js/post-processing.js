@@ -29,7 +29,10 @@ const LOOKS = {
   golden:   { exposure: 1.42, contrast: 1.05, saturation: 1.08, balance: [1.045, 1.00, 0.955], bloom: 0.24, threshold: 1.30 },
   midday:   { exposure: 1.2, contrast: 1.06, saturation: 0.97, balance: [1.015, 1.00, 0.985], bloom: 0.18, threshold: 1.45 },
   twilight: { exposure: 1.85, contrast: 1.03, saturation: 1.08, balance: [1.025, 0.995, 1.015], bloom: 0.28, threshold: 1.20 },
-  midnight: { exposure: 2.1, contrast: 1.02, saturation: 1.06, balance: [0.985, 1.00, 1.035], bloom: 0.30, threshold: 1.15 }
+  midnight: { exposure: 2.1, contrast: 1.02, saturation: 1.06, balance: [0.985, 1.00, 1.035], bloom: 0.30, threshold: 1.15 },
+  // Lamp: Kerrytown Night Run's race (night-run.js): the night pushed for a street race, the lamps, brake lights, neon
+  // and string lights blooming, teal in the shadows against the amber, a heavier vignette
+  race:     { exposure: 2.2, contrast: 1.12, saturation: 1.2, balance: [0.97, 1.0, 1.045], bloom: 0.55, threshold: 0.92, vignette: 0.3 }
 };
 
 function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
@@ -42,6 +45,7 @@ function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
   const contrast = uniform(1.0);
   const saturation = uniform(1.0);
   const balance = uniform(new THREE.Vector3(1, 1, 1));
+  const vignetteAmount = uniform(0.12);
   const lit = max(sceneColor.rgb.add(reflections.rgb), vec3(0)).mul(exposure).mul(balance);
   // Lamp: ambient occlusion (main.js, `options.ao`: GTAO at half size): its 5x5 noise averaged out over 5x5 of its
   // texels, then laid on at three quarters, less on what's brightly lit (the sun's light isn't the sky's, which is
@@ -84,19 +88,20 @@ function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
     // Normalize by the corner radius so the lens falloff remains subtle in portrait and landscape.
     const aspect = screenSize.x.div(screenSize.y);
     const radius = length(screenUV.sub(0.5).mul(vec2(aspect, 1))).div(length(vec2(aspect, 1).mul(0.5)));
-    const vignette = float(1).sub(smoothstep(0.35, 1.0, radius).mul(0.12));
+    const vignette = float(1).sub(smoothstep(0.35, 1.0, radius).mul(vignetteAmount));
     return vec4(color.mul(vignette), 1.0);
   })();
 
   // (`blend`: [from, to, t], two looks mixed, so "Now" eases from one to the next as the sun moves rather than jumping)
   // `seconds`: a change of time of day, eased in and out from the look shown (update(), every frame) rather than at once
-  const shown = { exposure: 1, contrast: 1, saturation: 1, balance: [1, 1, 1], bloom: 0, threshold: 1 };
+  const shown = { exposure: 1, contrast: 1, saturation: 1, balance: [1, 1, 1], bloom: 0, threshold: 1, vignette: 0.12 };
   let from = null, to = null, start = 0, duration = 0;
   function show(look) {
     exposure.value = look.exposure;
     contrast.value = look.contrast;
     saturation.value = look.saturation;
     balance.value.set(...look.balance);
+    vignetteAmount.value = look.vignette ?? 0.12;
     if (bloomPass) {
       bloomPass.strength.value = look.bloom;
       bloomPass.threshold.value = look.threshold;
@@ -107,7 +112,8 @@ function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
     const at = (x, y) => x + (y - x) * t;
     const look = {
       exposure: at(a.exposure, b.exposure), contrast: at(a.contrast, b.contrast), saturation: at(a.saturation, b.saturation),
-      balance: a.balance.map((v, i) => at(v, b.balance[i])), bloom: at(a.bloom, b.bloom), threshold: at(a.threshold, b.threshold)
+      balance: a.balance.map((v, i) => at(v, b.balance[i])), bloom: at(a.bloom, b.bloom), threshold: at(a.threshold, b.threshold),
+      vignette: at(a.vignette ?? 0.12, b.vignette ?? 0.12)
     };
     if (seconds > 0) {
       from = { ...shown, balance: [...shown.balance] };
@@ -123,7 +129,7 @@ function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
   function update() {
     if (!to) return;
     const t = Math.min(1, (performance.now() - start) / duration), e = t * t * (3 - 2 * t);
-    for (const k of ['exposure', 'contrast', 'saturation', 'bloom', 'threshold']) shown[k] = from[k] + (to[k] - from[k]) * e;
+    for (const k of ['exposure', 'contrast', 'saturation', 'bloom', 'threshold', 'vignette']) shown[k] = from[k] + (to[k] - from[k]) * e;
     shown.balance = from.balance.map((v, i) => v + (to.balance[i] - v) * e);
     show(shown);
     if (t >= 1) to = null;

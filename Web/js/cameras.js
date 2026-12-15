@@ -26,6 +26,9 @@ const clamp01 = (t) => Math.max(0, Math.min(1, t));
 // and it leans a touch into a bend. The shake, hum and lean are left out for a player who asks their system for
 // reduced motion
 const SPEED_FOV = XBOX ? 5 : 10, NOS_FOV = XBOX ? 2 : 4;
+// Lamp: a race on (night-run.js sets `raceFeel`): the view keeps opening past the everyday cap, up to this much more at
+// 150 mph, the nitrous kicks harder, and the road hums through it at speed
+const RACE_FOV = XBOX ? 5 : 11, RACE_NOS_FOV = XBOX ? 2 : 5;
 const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
 const STREET_VIEWS = new Set(['diag', 'mainStreet', 'stateLiberty', 'burtonTower', 'burtonTop', 'bigHouse', 'arbRiver']);
@@ -938,7 +941,9 @@ class CameraSystem {
     const riding = entity.type === 'car' || entity.type === 'cyclist';
     // (and a few degrees more with the nitrous open, as it eases open and shut: none for reduced motion)
     const nos = follow && riding && !reducedMotion?.matches ? entity.nos?.on || 0 : 0;
-    const extra = follow && riding ? SPEED_FOV * clamp01((this.smoothedSpeed - 8) / 22) + NOS_FOV * nos : 0;
+    const race = follow && riding && !reducedMotion?.matches ? this.raceFeel || 0 : 0;
+    const extra = follow && riding ? SPEED_FOV * clamp01((this.smoothedSpeed - 8) / 22) + NOS_FOV * nos
+      + race * (RACE_FOV * clamp01((this.smoothedSpeed - 30) / 37) + RACE_NOS_FOV * nos) : 0;
     if (Math.abs(extra - (this.fovExtra || 0)) > 0.05 || (extra === 0 && this.fovExtra)) {
       this.fovExtra = extra;
       this.projectFov();
@@ -951,7 +956,7 @@ class CameraSystem {
     this._turn = (this._turn || 0) + (turn - (this._turn || 0)) * (1 - Math.exp(-dt * 4));
     if (reducedMotion?.matches || !(follow || this.activePresetId === 'pov') || !riding) { this._shake = 0; return; }
     const shake = this._shake, v = Math.abs(entity.speed || 0);
-    const hum = entity.type === 'car' ? 0.004 * clamp01((v - 25) / 20) : 0;
+    const hum = entity.type === 'car' ? 0.004 * clamp01((v - 25) / 20) + (this.raceFeel || 0) * 0.006 * clamp01((v - 45) / 25) : 0;
     const a = shake * 0.05 + hum;
     if (a > 1e-4) {
       this.camera.position.x += (Math.sin(elapsed * 71) + Math.sin(elapsed * 113) * 0.5) * a;

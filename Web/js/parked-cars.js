@@ -475,7 +475,9 @@ function buildParkedCars(group, nearTrack = null, decks = [], keepOut = null, ri
       for (const s of list) {
         if (goneAt.has(spotKey(s.x, s.z)) || goneAt.has(spotKey(s.x, s.z, s.y || 0))) continue;
         if (blocked && (s.driveway ? inHouse(s) : underRoof(s))) continue;
-        cars.push(carOf(s));
+        const c = carOf(s);
+        if (clearTest && !c.deck && clearTest(c.x, c.z)) clearOne(c);
+        cars.push(c);
       }
       builtCells.set(k, cars);
       changed = true;
@@ -496,6 +498,23 @@ function buildParkedCars(group, nearTrack = null, decks = [], keepOut = null, ri
     for (const c of colliders) if (!before.has(c)) added.push(c);
     for (const c of before) if (!now.has(c)) removed.add(c);
     if (added.length || removed.size) onColliders?.(added, removed);
+  }
+
+  // Lamp: a stretch kept clear for a while (Kerrytown Night Run's closed course, night-run.js keepClear): the cars
+  // standing in it (`test(x, z)`) taken away and no longer solid, as a car taken is, and the ones in cells made while
+  // it's on too; `test` null puts every one of them back where it was (none on a parking structure's deck is touched)
+  let clearTest = null;
+  const clearOne = (c) => { c.cleared = true; c.gone = true; c.collider.maxY = -Infinity; };
+  function keepClear(test) {
+    clearTest = test || null;
+    let n = 0;
+    for (const set of sets) for (const c of set.cars) {
+      if (clearTest && !c.gone && !c.deck && clearTest(c.x, c.z)) { clearOne(c); n++; }
+      // (back: every one cleared, or with a narrower test the ones it no longer takes in)
+      else if (c.cleared && !(clearTest && clearTest(c.x, c.z))) { c.cleared = false; c.gone = false; c.collider.maxY = c.g + c.y + 1.6; n++; }
+    }
+    lastX = Infinity; // drawn again on the next update
+    return n;
   }
 
   // upload only the first `n` items of an attribute (as traffic.js does)
@@ -928,7 +947,7 @@ function buildParkedCars(group, nearTrack = null, decks = [], keepOut = null, ri
   }
 
   console.info(`[parked] ${spots.length} parked cars, ${spots.filter((s) => s.street).length} on the streets`);
-  return { group, colliders, update, step, wake, tumble, spill, dropDeco, dropBike, unsave, forget, count: spots.length, nearest, take, replay, reset, loose, history,
+  return { group, colliders, update, step, wake, tumble, spill, dropDeco, dropBike, unsave, forget, count: spots.length, nearest, take, replay, reset, loose, history, keepClear,
     set onColliders(fn) { onColliders = fn; }, set onCargo(fn) { onCargo = fn; }, set near(fn) { near = fn; } };
 }
 

@@ -703,9 +703,9 @@ function buildRoadWork(group, closures) {
   const machineMesh = { dumptruck: setFixed(dumpTruckGeo(), fixed.truck), excavator: setFixed(excavatorGeo(), fixed.excavator) };
   fixed.truck.forEach((m, i) => { m.i = i; });
   fixed.excavator.forEach((m, i) => { m.i = i; });
-  setFixed(pileGeo(), fixed.pile, false, false);
-  setFixed(patchGeo(), fixed.patch, true, false);
-  setFixed(plateGeo(), fixed.plate, true, false);
+  const pileMesh = setFixed(pileGeo(), fixed.pile, false, false);
+  const patchMesh = setFixed(patchGeo(), fixed.patch, true, false);
+  const steelMesh = setFixed(plateGeo(), fixed.plate, true, false);
 
   // the diamonds on their stands
   const standMesh = instanced(standGeo(), mat, aheads.length, false);
@@ -795,6 +795,7 @@ function buildRoadWork(group, closures) {
       const list = cells.get(key(cx, cz));
       if (!list) continue;
       for (const it of list) {
+        if (it.away) continue; // (put away for a while: suspend)
         const dx = it.x - px, dz = it.z - pz;
         if (py !== null && Math.abs(py - it.g - it.h) > 2.2) continue;
         const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; // across, along the body
@@ -934,6 +935,45 @@ function buildRoadWork(group, closures) {
     for (const m of machines) if (m.kind === kind && (m.x - x) ** 2 + (m.z - z) ** 2 < bestD) { bestD = (m.x - x) ** 2 + (m.z - z) ** 2; best = m; }
     if (best) take(best);
   }
+  // Lamp: the work on a stretch put away for a while (Kerrytown Night Run's closed course, night-run.js), as if the crew
+  // had cleared the street for the race: what stands within it (`test(x, z)`) not drawn and not in the way (the
+  // cones, drums and barricades not struck, the machines not solid, the dirt piles not ridden up); `test` null puts
+  // each back as it was. The blocks stay shut to traffic as they were.
+  const away = { items: [], machines: [], piles: [], flats: [] };
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  function suspend(test) {
+    const touched = new Set();
+    for (const it of away.items) { it.away = false; draw(it); if (it.lamp) lampAt(it.lamp, it.lamp.n); touched.add(lampMesh); }
+    for (const m of away.machines) { m.col.maxY = m.awayTop; show(m, true); }
+    for (const p of away.piles) { p.away = false; place(pileMesh, p.i, p.x, groundHeight(p.x, p.z), p.z, p.yaw); touched.add(pileMesh); }
+    for (const [mesh, f] of away.flats) { place(mesh, f.i, f.x, groundHeight(f.x, f.z) + 0.01, f.z, f.yaw, f.sx, 1, f.sz); touched.add(mesh); }
+    for (const k of Object.keys(away)) away[k] = [];
+    if (test) {
+      for (const it of items) {
+        if (it.moving || !test(it.x, it.z)) continue;
+        it.away = true;
+        away.items.push(it);
+        looseMesh[it.kind].setMatrixAt(it.i, zero);
+        touched.add(looseMesh[it.kind]);
+        if (it.kind === 'barricade') { plateMesh.setMatrixAt(it.i, zero); touched.add(plateMesh); }
+        if (it.lamp) { lampMesh.setMatrixAt(it.lamp.n, zero); touched.add(lampMesh); }
+      }
+      for (const m of machines) {
+        if (m === held || !test(m.x, m.z)) continue;
+        m.awayTop = m.col.maxY;
+        m.col.maxY = -Infinity;
+        show(m, false);
+        away.machines.push(m);
+      }
+      fixed.pile.forEach((p, i) => { if (test(p.x, p.z)) { p.i = i; p.away = true; away.piles.push(p); pileMesh.setMatrixAt(i, zero); touched.add(pileMesh); } });
+      for (const [mesh, list] of [[patchMesh, fixed.patch], [steelMesh, fixed.plate]]) {
+        list.forEach((f, i) => { if (test(f.x, f.z)) { f.i = i; away.flats.push([mesh, f]); mesh.setMatrixAt(i, zero); touched.add(mesh); } });
+      }
+    }
+    for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
+    return away.items.length + away.machines.length + away.piles.length + away.flats.length;
+  }
+
   function home() {
     if (held) leave(...held.home);
     for (const m of machines) if (m.x !== m.home[0] || m.z !== m.home[1]) { [m.x, m.z, m.yaw] = m.home; show(m, true); }
@@ -948,6 +988,7 @@ function buildRoadWork(group, closures) {
   const pileTop = (x, z) => {
     let top = -Infinity;
     for (const p of fixed.pile) {
+      if (p.away) continue;
       const dx = x - p.x, dz = z - p.z;
       if (dx * dx + dz * dz > 16) continue;
       const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
@@ -956,7 +997,7 @@ function buildRoadWork(group, closures) {
     }
     return top;
   };
-  const api = { group, colliders, pileTop, update, closures, onHit: null, material: mat, nearestMachine, take, leave, claim, home, get held() { return held; } };
+  const api = { group, colliders, pileTop, update, closures, onHit: null, material: mat, nearestMachine, take, leave, claim, home, suspend, get held() { return held; } };
   return api;
 }
 
