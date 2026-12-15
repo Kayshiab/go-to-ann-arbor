@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn,
+  If,
+  getViewPosition,
   uniform,
   float,
   vec2,
@@ -23,11 +25,11 @@ import { boxBlur } from 'three/addons/tsl/display/boxBlur.js';
 // Scene-linear color grading and lens bloom, composed in the existing final render pass.
 
 // Exposure and white balance belong to the camera, independently of the physical lighting presets.
-// Keep exposure restrained for ACES; stronger bloom stays selective so midtones retain their contrast.
+// Keep bloom selective so the camera's midtones retain their contrast.
 // Lamp: brighter than the original (the person found the game too dark), most of all after dark
 const LOOKS = {
   golden:   { exposure: 1.42, contrast: 1.05, saturation: 1.08, balance: [1.045, 1.00, 0.955], bloom: 0.24, threshold: 1.30 },
-  midday:   { exposure: 1.2, contrast: 1.06, saturation: 0.97, balance: [1.015, 1.00, 0.985], bloom: 0.18, threshold: 1.45 },
+  midday:   { exposure: 1.2, contrast: 1.035, saturation: 1.015, balance: [1.015, 1.00, 0.985], bloom: 0.18, threshold: 1.45 },
   twilight: { exposure: 1.85, contrast: 1.03, saturation: 1.08, balance: [1.025, 0.995, 1.015], bloom: 0.28, threshold: 1.20 },
   midnight: { exposure: 2.1, contrast: 1.02, saturation: 1.06, balance: [0.985, 1.00, 1.035], bloom: 0.30, threshold: 1.15 },
   // Lamp: Kerrytown Night Run's race (night-run.js): the night pushed for a street race, the lamps, brake lights, neon
@@ -35,11 +37,40 @@ const LOOKS = {
   race:     { exposure: 2.2, contrast: 1.12, saturation: 1.2, balance: [0.97, 1.0, 1.045], bloom: 0.55, threshold: 0.92, vignette: 0.3 }
 };
 
+export function createTrialSmokeView() {
+  const amount = uniform(0);
+  const center = uniform(new THREE.Vector3());
+  const projection = uniform(new THREE.Matrix4());
+  const toWorld = uniform(new THREE.Matrix4());
+  return {
+    update(camera, position, opacity) {
+      amount.value = opacity;
+      if (!opacity) return;
+      camera.updateMatrixWorld();
+      projection.value.copy(camera.projectionMatrixInverse);
+      toWorld.value.copy(camera.matrixWorld);
+      center.value.copy(position);
+      center.value.y += 0.8;
+    },
+    shade(color, depth, uv, visible = null) {
+      const blend = visible ? visible.select(amount, 0) : amount;
+      If(blend.greaterThan(0.001), () => {
+        const viewPosition = getViewPosition(uv, depth, projection);
+        const delta = toWorld.mul(vec4(viewPosition, 1)).xyz.sub(center);
+        const distance = length(delta.mul(vec3(1, 0.65, 1)));
+        const fog = smoothstep(1.5, 2.18, distance).mul(blend);
+        color.assign(mix(color, vec3(0.075, 0.061, 0.09), fog));
+      });
+    }
+  };
+}
+
 function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  // Exposure is applied before bloom so its threshold follows the image's exposed brightness.
-  // RenderPipeline performs ACES and the output color-space conversion exactly once, after this graph.
-  renderer.toneMappingExposure = 1.0;
+  // Compare output curves with ?tone=neutral. ACES remains the default.
+  const neutral = new URLSearchParams(globalThis.location?.search).get('tone') === 'neutral';
+  renderer.toneMapping = neutral ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+  // Match the curves near 18% gray. Apply this gain after bloom so both curves use the same bloom threshold.
+  renderer.toneMappingExposure = neutral ? 1.4 : 1.0;
 
   const exposure = uniform(1.0);
   const contrast = uniform(1.0);
@@ -89,6 +120,10 @@ function createPostProcessing(renderer, sceneColor, reflections, options = {}) {
     const aspect = screenSize.x.div(screenSize.y);
     const radius = length(screenUV.sub(0.5).mul(vec2(aspect, 1))).div(length(vec2(aspect, 1).mul(0.5)));
     const vignette = float(1).sub(smoothstep(0.35, 1.0, radius).mul(vignetteAmount));
+    if (options.smoke) {
+      const { view, depth, uv = screenUV, visible } = options.smoke;
+      view.shade(color, depth, uv, visible);
+    }
     return vec4(color.mul(vignette), 1.0);
   })();
 

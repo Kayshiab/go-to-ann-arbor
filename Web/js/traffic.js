@@ -2616,6 +2616,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     }
     // a bike whose rider was thrown off coasts to a stop and lies there till they're back on
     if (v.riderOff) { v.acc = -6; v.impactTime = Math.max(v.impactTime, 0.3); }
+    if (v.combatExit) v.acc = -Math.max(6, v.driver.bMax);
     // Give the driver a moment to recover after an impact before accelerating again.
     v.impactTime = Math.max(0, v.impactTime - dt);
     if (v.impactTime > 0) v.acc = Math.min(0, v.acc);
@@ -3021,7 +3022,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     else if (pe.bike && speed > 7) playerStruck?.(hit.nx * speed, hit.nz * speed, speed, 'motorbike', player.who);
     if (speed > 2.2) spawnCollisionSparks(hit.x, 0.58, hit.z, hit.nx, hit.nz, speed);
     // a bike, scooter or board hit hard by the player's car or motorbike: its rider goes flying
-    if (v.riderRig && !v.riderOff && pe.type === 'car' && speed > 4.5) throwRider(v, a.vx, a.vz, hit, speed);
+    if (v.riderRig && !v.riderOff && !v.combatExit?.occupant && pe.type === 'car' && speed > 4.5) throwRider(v, a.vx, a.vz, hit, speed);
     // Lamp: a car into a car hard: each rides its share of the hit out as a rigid body (main.js, car-tumble.js), this
     // one taken out of traffic as a wreck where it's left
     else if (pe.type === 'car' && !pe.bike && hardHit) hardHit(v, pe, hit, hit.impulse / a.mass, hit.impulse / b.mass, b);
@@ -3102,7 +3103,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     const speed = Math.hypot(vx, vz) || 1;
     let hit = false;
     for (const v of cars) {
-      if (!v.riderRig || v.riderOff) continue;
+      if (!v.riderRig || v.riderOff || v.combatExit?.occupant) continue;
       const dx = v.x - x, dz = v.z - z;
       if (dx * dx + dz * dz > r * r || y - groundHeight(v.x, v.z) > 2.1) continue;
       throwRider(v, vx * 0.5 + Math.sin(v.yaw) * v.speed * 0.6, vz * 0.5 + Math.cos(v.yaw) * v.speed * 0.6,
@@ -3744,7 +3745,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     signPoints[2].x = hasView2 ? cam2X : camX; signPoints[2].z = hasView2 ? cam2Z : camZ;
     stopSigns.near(signPoints, Math.max(120, 320 * TIER.farCut));
     for (const b of buses) {
-      if (!b.edge || b === ridden) continue;
+      if (!b.edge || b === ridden || b.combatExit) continue;
       if (Math.hypot(b.x - focusX, b.z - focusZ) > VEHICLE_RADIUS) releaseBus(b, false);
       // off its route out of sight: the trip is over if that was its last piece, else its bus comes back where its path
       // next follows a road
@@ -3981,7 +3982,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     bodyInst.setMatrixAt(slot, dummy.matrix);
     if (c.deco && near) decor.add(c.bodyType, c.deco, dummy.matrix);
     if (c.rack && near) carBikes.add(c.bodyType, c.rack, c.bikeHex, dummy.matrix, c.bike);
-    if (c.riderRig && !c.riderOff) poseRider(c, Math.hypot(c.x - camX, c.z - camZ));
+    if (c.riderRig && !c.riderOff && !c.combatExit?.occupant) poseRider(c, Math.hypot(c.x - camX, c.z - camZ));
     if (c.cruiser || c.ambulance) {
       const lb = (c.isPolice ? policeLightbars : darkLightbars)[c.bodyType];
       if (lb) lb.setMatrixAt((c.isPolice ? policeDrawn : darkDrawn)[c.bodyType]++, dummy.matrix);
@@ -4630,19 +4631,21 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     && bowlSurface((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2) !== null));
   // (`y`, the cruiser's own height: up a rollback's bed or a ramp, what's beside it below its wheels isn't in its way;
   // without it, the ground's)
-  function groundClear(x, z, clear, y = null) {
+  function groundClear(x, z, clear, y = null, projectile = false) {
     if (riverDepth(x, z) > 0.25) return false;
     const bowl = inBowl(x, z);
-    if (!bowl && !network.walkable(x - clear, x + clear, z - clear, z + clear) && !network.isRoadClear(x, z, clear)) return false;
+    if (!projectile && !bowl && !network.walkable(x - clear, x + clear, z - clear, z + clear) && !network.isRoadClear(x, z, clear)) return false;
     if (!colliderQuery) return true;
     const g = Number.isFinite(y) ? y : groundHeight(x, z);
+    const above = projectile ? g + clear : g + 2;
+    const below = projectile ? g - clear : g + 0.4;
     for (const c of colliderQuery(x, z, clear + 1)) {
       if (c.minX > x + clear || c.maxX < x - clear || c.minZ > z + clear || c.maxZ < z - clear) continue;
       // (not what's down already, nor overhead, nor what's flat to drive over: a curb, a bowl's floor)
-      if (c.knock?.down || (c.minY ?? -Infinity) > g + 2 || (c.maxY ?? Infinity) < g + 0.4) continue;
+      if (c.knock?.down || (c.minY ?? -Infinity) > above || (c.maxY ?? Infinity) < below) continue;
       if (bowl && stadiumCollider(c)) continue;
       // (nor a ramp, a bed or a roof whose top is what a car drives on there, and within a climb of where it is)
-      if (groundQuery && Number.isFinite(c.maxY)) { const top = groundQuery(x, z, g); if (Number.isFinite(top) && top > c.maxY - 0.5 && top < g + 1.5) continue; }
+      if (!projectile && groundQuery && Number.isFinite(c.maxY)) { const top = groundQuery(x, z, g); if (Number.isFinite(top) && top > c.maxY - 0.5 && top < g + 1.5) continue; }
       if (c.polygon && !polygonBoxOverlaps(c.polygon, x, z, clear, clear)) continue;
       // (a turned box by its own sides, not the square round it: a fence, a parked car, a trailer at an angle)
       const o = !c.polygon && c.obb;
@@ -5566,7 +5569,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     for (let scanned = 0; scanned < vehicles.length && budget > 0; scanned++) {
       const v = vehicles[vehicleCursor];
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
-      if (v.bus || v.held || v.trap || v.reserve || v.onTrail || v.chase || v.boober) continue; // (the cruiser after the player stays; the routed boober keeps its downtown loop)
+      if (v.bus || v.held || v.trap || v.reserve || v.onTrail || v.chase || v.boober || v.combatExit) continue; // (the cruiser after the player stays; the routed boober keeps its downtown loop)
       // Lamp: more cars than the hour has out (setTrafficShare): one out of sight goes home, and none comes in for it
       if (v.freewayCar ? v.fwRank >= freewayTarget : v.rank >= carTarget) {
         if (v.edge && !v.conn && !v.isPolice && !v.riderOff && (jump || !hasView || !visible(v.x, v.z, 22))) {
@@ -5634,7 +5637,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
       if (v.edge === TRAIL_EDGE) {
         v.prevX = v.x;
         v.prevZ = v.z;
-        if (!trailRides.step(v, dt, { x: focusX, z: focusZ }, trailUsers, ringTrailBell)) {
+        const focus = v.combatExit ? v : { x: focusX, z: focusZ };
+        if (!trailRides.step(v, dt, focus, trailUsers, ringTrailBell)) {
           if (v.riderOff) remount(v);
           v.edge = null; v.ride = null; v.speed = 0;
           continue;
@@ -5644,8 +5648,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
         if (v.riderOff) lieDown(v, dt);
         continue;
       }
-      if (v.cruiser && !v.trap && !v.reserve && !v.chase) policeCalls(v);
-      if (sirens.length && !v.isPolice && !v.bus && v !== ridden) yieldToSiren(v);
+      if (v.cruiser && !v.trap && !v.reserve && !v.chase && !v.combatExit) policeCalls(v);
+      if (sirens.length && !v.isPolice && !v.bus && v !== ridden && !v.combatExit) yieldToSiren(v);
       if (v.robberyResponse?.waiting) { v.speed = 0; v.acc = 0; pose(v, dt); continue; }
       if (v.boober && v.booberState?.phase === 'stopped') {
         v.speed = 0;
@@ -5834,7 +5838,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   function boardBus(x, z, reach, peek = false) {
     let best = null, bestD = reach;
     for (const v of buses) {
-      if (!v.edge || !v.dwellUntil) continue;
+      if (!v.edge || !v.dwellUntil || v.combatExit) continue;
       const [dx, dz] = busDoor(v, 0);
       const d = Math.hypot(dx - x, dz - z);
       if (d < bestD) { bestD = d; best = v; }
@@ -5893,7 +5897,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   function driveBus(x, z, reach, peek = false) {
     let best = null, bestD = reach;
     for (const v of buses) {
-      if (!v.edge || v === ridden) continue;
+      if (!v.edge || v === ridden || v.combatExit) continue;
       const [cx, cz] = busCab(v, 0), d = Math.hypot(cx - x, cz - z);
       if (d >= bestD) continue;
       const [dx, dz] = busDoor(v, 0);
@@ -5927,7 +5931,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   function takeCar(x, z, reach, wears = null) {
     let best = null, bestD = reach;
     for (const v of cars) {
-      if (!v.edge) continue;
+      if (!v.edge || v.combatExit) continue;
       const d = Math.hypot(v.x - x, v.z - z);
       if (d < bestD) { bestD = d; best = v; }
     }
@@ -5952,8 +5956,105 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   // The nearest traffic car's distance, to choose between it and what else is near
   function nearestCar(x, z, reach) {
     let bestD = Infinity;
-    for (const v of cars) if (v.edge) bestD = Math.min(bestD, Math.hypot(v.x - x, v.z - z));
+    for (const v of cars) if (v.edge && !v.combatExit) bestD = Math.min(bestD, Math.hypot(v.x - x, v.z - z));
     return bestD <= reach ? bestD : null;
+  }
+
+  function nearCombatVehicle(a) {
+    let nearest = null, best = 2.75;
+    for (const v of vehicles) {
+      if (!v.edge || v === ridden || v.combatExit || v.riderOff || v.chase || v.homing || v.air || v.speed > 11) continue;
+      const dx = v.x - a.x, dz = v.z - a.z;
+      if (Math.abs(dx) > 10 || Math.abs(dz) > 10) continue;
+      const sx = Math.sin(v.yaw), sz = Math.cos(v.yaw);
+      const along = Math.abs(dx * sx + dz * sz), across = Math.abs(dx * sz - dz * sx);
+      const distance = Math.hypot(Math.max(0, along - v.half), Math.max(0, across - v.halfWidth));
+      const facing = dx * Math.sin(a.heading) + dz * Math.cos(a.heading);
+      if (distance >= best || facing < -0.6 || Math.abs(a.y - rideHeight(v)) > 1.25) continue;
+      best = distance;
+      nearest = { vehicle: v, distance };
+    }
+    return nearest;
+  }
+
+  function challengeCombatVehicle(v) {
+    if (!v.edge || v.combatExit) return false;
+    v.combatExit = { start: clock, occupant: null };
+    return true;
+  }
+
+  function combatVehicleDoor(v) {
+    if (!v.edge) return null;
+    const yaw = v.yaw + v.yawOffset;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const y = rideHeight(v);
+    if (v.bus) {
+      const [x, z] = busCab(v, 0.6);
+      if (groundClear(x, z, 0.26, y)) return { x, z, yaw };
+    }
+    const side = v.halfWidth + 0.65;
+    const ahead = v.riderRig ? 0 : Math.min(v.half - 0.4, 0.85);
+    for (const sign of [1, -1]) {
+      const x = v.x + fx * ahead + fz * side * sign;
+      const z = v.z + fz * ahead - fx * side * sign;
+      if (groundClear(x, z, 0.26, y)) return { x, z, yaw };
+    }
+    return null;
+  }
+
+  function combatVehicleOccupant(v) {
+    const exit = v.combatExit;
+    if (!exit || !v.edge || v.riderOff || clock - exit.start > 4) return null;
+    if (v.speed > 0.45 || clock - exit.start < 0.42) return undefined;
+    const door = combatVehicleDoor(v);
+    if (!door) return null;
+    const seed = 89 + vehicles.indexOf(v) * 3.17;
+    const rig = v.riderRig ?? new PersonRig({ seed, female: Math.sin(seed) > 0.2, girth: 0.94 + (seed % 0.2) });
+    rig.yaw = door.yaw;
+    const p = { x: door.x, z: door.z, rig, placed: true, combatVehicle: v, fighter: v.combatFighter,
+      combatFloor: (x, z) => v.edge === TRAIL_EDGE ? riderGround(v, x, z) : groundNear(x, z, rideHeight(v)) + 0.025 };
+    exit.occupant = p;
+    pedestrianSystem.addCombatOccupant(p);
+    return p;
+  }
+
+  function releaseCombatVehicle(v) {
+    const p = v.combatExit?.occupant;
+    if (p) {
+      v.combatFighter = p.fighter;
+      pedestrianSystem.removeCombatOccupant(p);
+      p.placed = false;
+      p.rig.combatPose = null;
+      p.rig.ragdolling = false;
+    }
+    v.combatExit = null;
+  }
+
+  function combatClear(x, z, radius, y) {
+    if (!groundClear(x, z, radius, y)) return false;
+    for (const v of vehicles) {
+      if (!v.edge) continue;
+      const dx = x - v.x, dz = z - v.z;
+      if (Math.abs(dx) > v.half + 1 || Math.abs(dz) > v.half + 1) continue;
+      const yaw = v.yaw + v.yawOffset, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      if (Math.abs(dx * fx + dz * fz) < v.half + radius && Math.abs(dx * fz - dz * fx) < v.halfWidth + radius && !apart(y, v)) return false;
+    }
+    return true;
+  }
+
+  function combatStep(p, x, z) {
+    const y = pedestrianSystem.combatGround(p, x, z);
+    return Math.abs(y - p.combat.y) < 0.65 && combatClear(x, z, p.fighter?.type.radius ?? 0.24, y);
+  }
+
+  const combatFallClear = (x, z, y) => combatClear(x, z, 0.45, y);
+
+  function combatLine(x, z, toX, toZ, y) {
+    const steps = Math.ceil(Math.hypot(toX - x, toZ - z) / 0.3);
+    for (let i = 1; i < steps; i++) {
+      if (!combatClear(x + (toX - x) * i / steps, z + (toZ - z) * i / steps, 0.06, y)) return false;
+    }
+    return true;
   }
 
   return {
@@ -5995,6 +6096,22 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     pedTalk: { find: pedestrianSystem.talkable, hold: pedestrianSystem.holdForTalk, release: pedestrianSystem.releaseTalk },
     beginPlayerConversation: pedestrianSystem.beginPlayerConversation,
     endPlayerConversation: pedestrianSystem.endPlayerConversation,
+    combatPeds: pedestrianSystem.combatPeds, combatGround: pedestrianSystem.combatGround,
+    beginCombatPed: pedestrianSystem.beginCombatPed, endCombatPed: pedestrianSystem.endCombatPed,
+    knockDownCombatPed: (p, vx, vy, vz) => pedestrianSystem.knockDownCombatPed(p, vx, vy, vz, combatFallClear),
+    combatStep, combatLine, combatFallClear,
+    addTrialFighter: pedestrianSystem.addTrialFighter, removeTrialFighter: pedestrianSystem.removeTrialFighter,
+    trialSpawnClear: (x, z, y, radius = 0) => combatClear(x, z, 0.52 + radius, y),
+    combatProjectileClear: (x, y, z, radius) => groundClear(x, z, radius, y, true)
+      && !vehicles.some((v) => {
+        if (!v.edge || Math.abs(v.x - x) > v.half + 1 || Math.abs(v.z - z) > v.half + 1) return false;
+        const bottom = rideHeight(v), height = v.bus ? 3.25 : 1.65;
+        if (y + radius < bottom || y - radius > bottom + height) return false;
+        const yaw = v.yaw + v.yawOffset, fx = Math.sin(yaw), fz = Math.cos(yaw);
+        return Math.abs((x - v.x) * fx + (z - v.z) * fz) < v.half + radius
+          && Math.abs((x - v.x) * fz - (z - v.z) * fx) < v.halfWidth + radius;
+      }),
+    nearCombatVehicle, challengeCombatVehicle, combatVehicleOccupant, combatVehicleDoor, releaseCombatVehicle,
     setCrowdBusy: pedestrianSystem.setBusy,
     setTrafficShare,
     setNotice(fn) { onNotice = fn; },

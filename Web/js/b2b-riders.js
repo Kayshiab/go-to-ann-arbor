@@ -124,7 +124,7 @@ function createTrailRides() {
   function step(v, dt, cam, users, bell) {
     const r = v.ride;
     if (!r || Math.hypot(v.x - cam.x, v.z - cam.z) > KEEP) return false;
-    let want = v.riderOff ? 0 : r.cruise, lane = 0.75;
+    let want = v.riderOff || v.combatExit ? 0 : r.cruise, lane = 0.75;
     const hx = Math.sin(v.yaw), hz = Math.cos(v.yaw);
     let lead = null, leadAhead = Infinity, leadSpeed = 0, oncoming = Infinity, foot = false, passed = null, block = Infinity;
     for (const u of users) {
@@ -162,6 +162,14 @@ function createTrailRides() {
     r.sinceBell = (r.sinceBell ?? 99) + dt;
     const stopping = block < 2.5 + v.speed * 0.7;
     if (stopping) want = 0;
+    if (v.combatExit) {
+      v.acc = v.speed > 0 ? -6 : 0;
+      v.speed = Math.max(0, v.speed - 6 * dt);
+      r.s += v.speed * dt * r.dir;
+      if (r.s > r.way.len || r.s < 0) carryOn(r);
+      v.yaw = place(v);
+      return true;
+    }
     r.lane += (lane - r.lane) * Math.min(1, dt * 1.2);
     v.acc = Math.max(v.riderOff || stopping ? -6 : -4, Math.min(1.5, (want - v.speed) * (stopping ? 3 : 0.8)));
     v.speed = Math.max(0, v.speed + v.acc * dt);

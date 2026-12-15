@@ -17,7 +17,7 @@ const P2_CAR = { kind: 'sports', hex: 0x00274c, style: 0, nos: true };
 // The second player, built when split screen first starts: each of their ways of getting around beside the first
 // player's, or where a kept split screen had them. `share` is what the city gives a player's controls to run into.
 function createSecondPlayer({ scene, colliders, share, beside, map = null, kept = null, activity = {}, onBankAction, onBankTravel }) {
-  const cm = new ThirdPersonControllerManager(scene, colliders);
+  const cm = new ThirdPersonControllerManager(scene, colliders, { keyboard: false });
   Object.assign(cm, share);
   // the keyboard and the touch screen are the first player's: this one hears only its own controller
   cm._blendInput = (action) => { cm.keys[action] = cm._gamepadKeys[action] || false; };
@@ -245,7 +245,7 @@ function createSecondPlayer({ scene, colliders, share, beside, map = null, kept 
 
 // The two halves drawn each into a picture of their own, then laid side by side and graded as the one view is
 // (post-processing.js), without the glow, so two views cost about what one did with it.
-function createSplitView(renderer, { samples = 0 } = {}) {
+function createSplitView(renderer, { samples = 0, smokeView } = {}) {
   const size = new THREE.Vector2();
   const targets = [0, 1].map(() => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples }));
   // named as the scene pass names its colour: a material with outputs of its own (the contact shadows, the glass and
@@ -253,8 +253,12 @@ function createSplitView(renderer, { samples = 0 } = {}) {
   // which the browser rejected ("Active draw buffers with missing fragment shader outputs")
   for (const t of targets) t.texture.name = 'output';
   const half = (shift) => vec2(screenUV.x.mul(2).sub(shift), screenUV.y);
-  const both = screenUV.x.lessThan(0.5).select(texture(targets[0].texture, half(0)), texture(targets[1].texture, half(1)));
-  const grade = createPostProcessing(renderer, both, vec3(0), { bloom: false });
+  const left = screenUV.x.lessThan(0.5);
+  const both = left.select(texture(targets[0].texture, half(0)), texture(targets[1].texture, half(1)));
+  const depth = smokeView ? new THREE.DepthTexture(1, 1) : null;
+  if (depth) targets[0].depthTexture = depth;
+  const smoke = depth ? { view: smokeView, depth: texture(depth, half(0)), uv: half(0), visible: left } : null;
+  const grade = createPostProcessing(renderer, both, vec3(0), { bloom: false, smoke });
   const pipeline = new THREE.RenderPipeline(renderer, grade.outputNode);
   return {
     grade,

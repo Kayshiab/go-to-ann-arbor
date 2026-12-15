@@ -29,7 +29,8 @@ import {
   createPreWarBuildingMaterial,
   createCurtainWallMaterial,
   createBillboardMaterial,
-  filteredPulse
+  filteredPulse,
+  surveyedMasonryColor
 } from './tsl-materials.js';
 import { GEO } from './city-geodata.js';
 import { REAL_BUILDINGS } from './building-geodata.js';
@@ -552,7 +553,13 @@ function buildCityBlocks(scene, landmarkColliders = [], addresses = null, gasSta
     if (!(look & 7) && builtIn >= 1950 && [0, 1, 11, 12, 13].includes(mat) && !historicDistrictAt(b.cx, b.cz)) {
       mat = builtIn < 1990 ? 10 : tone < 0.7 ? 16 : 14;
     }
-    const record = { ...b, tone, ground, minGround, storefronts, shopLook: storefronts ? look : 0 };
+    const masonry = mat < 2 || mat > 7;
+    const style = facades[mat][1];
+    const historicStorefront = storefronts && style.lotFronts && b.height <= 24
+      && (builtIn ? builtIn < 1950 : historicDistrictAt(b.cx, b.cz) || inCore(b.cx, b.cz));
+    const record = { ...b, tone, ground, minGround, storefronts, shopLook: storefronts ? look : 0,
+      historicStorefront, masonryColor: style.stoneColor === undefined ? undefined : surveyedMasonryColor(style.stoneColor, tone),
+      trimColor: style.trimColor };
     surveyedBuckets[mat].push(record);
     const detail = {
       cx: b.cx, cz: b.cz, minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ,
@@ -566,14 +573,14 @@ function buildCityBlocks(scene, landmarkColliders = [], addresses = null, gasSta
       detail.footprints.push({ h: top, pts: polygon.outer, holes: polygon.holes });
     }
     // (no fire escapes: the survey gives no building's year to tell a pre-war walk-up by, so none was ever placed)
-    if (mat < 5 || mat > 7) detailsToPlace.push({ b: record, detail, masonry: mat < 2 || mat > 7, rand });
+    if (mat < 5 || mat > 7) detailsToPlace.push({ b: record, detail, masonry, rand });
     else quadtree.insert(detail); // houses: no storefront awnings or rooftop plant
     allBlocks.push(detail);
   }
   // Reserve every fire escape before placing storefronts on neighbouring buildings.
   for (const { b, detail, masonry, rand } of detailsToPlace) {
     const neighbours = nearbyReserves(b, 6);
-    for (const reserve of addBuildingDetails(b, detail, { masonry, rand, neighbours })) addReserve(reserve);
+    for (const reserve of addBuildingDetails(b, detail, { masonry, rand, neighbours, colliders })) addReserve(reserve);
     // Lamp: details were placed from street level (y = 0); lift them onto the building's ground, sheds onto the
     // sidewalk's where they stand
     for (const list of [detail.cornices, detail.waterTowers, detail.hvacUnits, detail.fireEscapes, detail.awnings]) {
@@ -731,8 +738,9 @@ function buildCityBlocks(scene, landmarkColliders = [], addresses = null, gasSta
   const MAX_SHEDS = 300;
 
   // 1. Projecting horizontal stone cornices & parapet ledges
-  const corniceMat = new THREE.MeshStandardNodeMaterial({ color: 0xc8bca6, roughness: 0.78, metalness: 0.08 });
+  const corniceMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.78, metalness: 0.08 });
   const corniceInst = new THREE.InstancedMesh(unitBox, corniceMat, MAX_CORNICES);
+  const corniceColor = new THREE.Color();
   corniceInst.castShadow = true;
   corniceInst.receiveShadow = true;
   corniceInst.frustumCulled = false;
@@ -912,15 +920,15 @@ function buildCityBlocks(scene, landmarkColliders = [], addresses = null, gasSta
     let shedCount = 0;
 
     for (const blk of nearbyBlocks) {
-      // 1. Stone cornices & setback ledges, hung just below their roof line (top 0.1h under it, so no two ledges or
-      //    roofs share a plane) so roofs & terraces keep their own roofing instead of a stone lid
+      // 1. Stone cornices and raised parapets share one box mesh.
       for (let i = 0; i < blk.cornices.length && corniceCount < MAX_CORNICES; i++) {
         const c = blk.cornices[i];
         dummy.rotation.set(0, c.ry || 0, 0);
-        dummy.position.set(c.x, c.y - c.h * 0.6, c.z);
+        dummy.position.set(c.x, c.y, c.z);
         dummy.scale.set(c.w, c.h, c.d);
         dummy.updateMatrix();
-        corniceInst.setMatrixAt(corniceCount++, dummy.matrix);
+        corniceInst.setMatrixAt(corniceCount, dummy.matrix);
+        corniceInst.setColorAt(corniceCount++, corniceColor.setHex(c.color));
       }
 
       // 2. Rooftop cedar water towers
@@ -992,6 +1000,7 @@ function buildCityBlocks(scene, landmarkColliders = [], addresses = null, gasSta
 
     corniceInst.count = corniceCount;
     flagRange(corniceInst.instanceMatrix, corniceCount);
+    if (corniceInst.instanceColor) flagRange(corniceInst.instanceColor, corniceCount);
 
     legsInst.count = wtCount;
     barrelInst.count = wtCount;

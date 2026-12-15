@@ -737,8 +737,8 @@ function buildPersonGeometry(detail = 1) {
 // ============================================================================
 const PACK_COLORS = [0x1f2a44, 0x1c1c1e, 0x55585d, 0xb8952a, 0x5e2430, 0x2f4a3a, 0x00274c, 0x3a3a3a];
 const MAIZE = 0xffcb05, MICHIGAN_BLUE = 0x00274c;
-// flags added to info.y (female 0/1) in a rig's pose, one bit each (merge of PRs #41, #39 and #11 gave each its own bit)
-const STYLE = { MAIZE_BLUE: 2, CASUAL: 4, STRIPED: 8, WHITES: 16, GAME_MICHIGAN: 32, GAME_OHIO: 64 };
+// flags added to info.y (female 0/1) in a rig's pose, one bit each (the merged PRs #41, #39, #11 and #47 each have their own)
+const STYLE = { MAIZE_BLUE: 2, CASUAL: 4, STRIPED: 8, WHITES: 16, GAME_MICHIGAN: 32, GAME_OHIO: 64, NO_PACK: 128, NINJA: 256 };
 const WHITES = 0xf1eee4; // cricket whites: shirt and trousers in cream white
 const COAT_COLORS = [0x2b3a52, 0x33332f, 0x8a6a44, 0x5a2f2f, 0x4f5238, 0x6a6a66, 0x222024, 0x7d3f22];
 const COAT_COLORS_F = [0x7a2630, 0xb89a72, 0x2e3e5c, 0x1f1d22, 0xc9c1b2, 0x5b6b4a, 0x8c5a7a, 0x3c3c40];
@@ -785,6 +785,8 @@ function createPersonMaterial(pose, detail = 1, costume = null, outfit = null, s
   const hasDefaultPack = step(fract(sin(info.x.add(83.0).mul(12.9898)).mul(43758.5453)), PACK_SHARE);
   const pack = style ? mix(hasDefaultPack, style.backpack, step(0, style.backpack)) : hasDefaultPack;
   const styled = (id, original) => style ? mix(original, style.colors[id].xyz, style.colors[id].w) : original;
+  const noPackFlag = fract(info.y.div(STYLE.NO_PACK).floor().mul(0.5)).mul(2.0);
+  const ninja = step(STYLE.NINJA, info.y);
 
   mat.positionNode = Fn(() => {
     const skin = attribute('skin', 'vec4');
@@ -796,7 +798,7 @@ function createPersonMaterial(pose, detail = 1, costume = null, outfit = null, s
       .add(attribute('femaleDelta', 'vec3').mul(femaleOf))
       .add(attribute('hairDelta', 'vec3').mul(hairAmount))
       .toVar();
-    const noPackBase = max(float(1).sub(pack), whites);
+    const noPackBase = max(max(float(1).sub(pack), whites), noPackFlag);
     const noPack = step(abs(skin.w.sub(PART.PACK)), 0.25).mul(outfit ? max(noPackBase, step(0.5, outfit)) : noPackBase);
     p.assign(mix(p, vec3(0.0, 1.3, -0.05), costume ? max(noPack, isPackVertex(skin).mul(costume.on)) : noPack));
     if (style) {
@@ -858,16 +860,16 @@ function createPersonMaterial(pose, detail = 1, costume = null, outfit = null, s
   const skinCol = vertexStage(costume ? mix(ownSkin, costume.skin, costume.skinOn) : ownSkin).toVar();
   const hairCol = vertexStage(worn(styled('hairColor', pickColorFromPalette(HAIR_COLORS, lane(3.0))), 'hair')).toVar();
   // (a maize or Michigan-blue jacket or hoodie: about two blue to every maize)
-  const coatCol = vertexStage(worn(mix(mix(mix(styled('jacket', mix(
+  const coatCol = vertexStage(worn(mix(mix(mix(styled('jacket', mix(mix(
     mix(pickColorFromPalette(COAT_COLORS, lane(29.0)), pickColorFromPalette(COAT_COLORS_F, lane(29.0)), female),
     mix(color(MAIZE), color(MICHIGAN_BLUE), step(0.36, lane(97.0))),
     maizeBlue
-  )), color(WHITES), whites),
+  ), color(0x1b2534), ninja)), color(WHITES), whites),
     color(MICHIGAN_BLUE), gameMichigan), color(0xbb0000), gameOhio), 'coat')).toVar();
-  const shirtCol = vertexStage(worn(mix(styled('shirt', pickColorFromPalette(SHIRT_COLORS, lane(71.0))), color(WHITES), whites), 'shirt')).toVar();
-  const legsCol = vertexStage(worn(mix(mix(styled('trousers',
+  const shirtCol = vertexStage(worn(mix(mix(styled('shirt', pickColorFromPalette(SHIRT_COLORS, lane(71.0))), color(WHITES), whites), color(0x39334c), ninja), 'shirt')).toVar();
+  const legsCol = vertexStage(worn(mix(mix(mix(styled('trousers',
     mix(pickColorFromPalette(LEG_COLORS, lane(47.0)), pickColorFromPalette(LEG_COLORS_F, lane(47.0)), female)
-  ), color(WHITES), whites), color(0xe7e8ec), gamePlayer), 'legs')).toVar();
+  ), color(WHITES), whites), color(0xe7e8ec), gamePlayer), color(0x181b26), ninja), 'legs')).toVar();
   const defaultBald = step(lane(41.0), 0.08).mul(float(1.0).sub(female));
   const bald = vertexStage(style ? mix(defaultBald, step(style.hair, 0), step(0, style.hair)) : defaultBald).toVar();
   // Lamp: a tailored jacket (lapels, shirt V) on about three in ten (the New York original's 58% was a Manhattan
@@ -885,7 +887,7 @@ function createPersonMaterial(pose, detail = 1, costume = null, outfit = null, s
   ).toVar();
   const soleCol = vertexStage(worn(mix(color(0x191816), color(0xd5d1c8), sneaker), 'sole')).toVar();
   // Lamp: backpacks (their straps over the shoulders, front and back)
-  const hasPack = vertexStage(plain((outfit ? pack.mul(float(1).sub(step(0.5, outfit))) : pack).mul(float(1.0).sub(whites))).mul(float(1.0).sub(gamePlayer))).toVar();
+  const hasPack = vertexStage(plain((outfit ? pack.mul(float(1).sub(step(0.5, outfit))) : pack).mul(float(1.0).sub(whites))).mul(float(1.0).sub(gamePlayer)).mul(float(1.0).sub(noPackFlag))).toVar();
   const packCol = vertexStage(style
     ? mix(pickColorFromPalette(PACK_COLORS, lane(59.0)), color(0x454144), step(0, style.backpack))
     : pickColorFromPalette(PACK_COLORS, lane(59.0))).toVar();
@@ -1459,6 +1461,13 @@ class PersonRig {
     _v2.set(j.x + side * Math.sin(ARM_BIND_ABDUCTION) * f, j.y - Math.cos(ARM_BIND_ABDUCTION) * f, j.z);
     _q.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
     return out.copy(_v2).applyQuaternion(_q).multiplyScalar(a[o + 7]).add(_v.set(a[o + 4], a[o + 5], a[o + 6]));
+  }
+
+  boneTransform(bone, position, rotation) {
+    const offset = bone * 8, a = this.pose;
+    rotation.set(a[offset], a[offset + 1], a[offset + 2], a[offset + 3]);
+    return position.copy(this.bind[bone]).applyQuaternion(rotation).multiplyScalar(this.s)
+      .add(_v.set(a[offset + 4], a[offset + 5], a[offset + 6]));
   }
 
   get legLength() {
@@ -2227,13 +2236,14 @@ class PersonRig {
   // Ragdoll: the body goes limp as a set of joints joined by fixed lengths (Verlet), flung by `vx, vy, vz` and
   // tumbling under gravity onto the ground until it lies still. Particles: pelvis, chest, neck, crown, then each
   // side's shoulder, elbow, hand, hip, knee and ankle.
-  startRagdoll(vx, vy, vz, spin = 0, tip = 0) {
+  startRagdoll(vx, vy, vz, spin = 0, tip = 0, travelClear = null) {
     const s = this.s, a = this.pose;
     // the pose a hidden person was last drawn in may be old; a rider's is the one on their ride, which the walking
     // body's solve would throw away for wherever they last walked
     if (!this.diving && !this.ragdolling && !this.perched) this.solve();
     this.perched = false;
     const P = this.rag || (this.rag = { p: new Float32Array(RAG_N * 3), o: new Float32Array(RAG_N * 3), len: new Float32Array(RAG_LINKS.length), time: 0, still: 0 });
+    P.travelClear = travelClear;
     P.floorReady = false; // (each joint's ground looked up afresh on the first step: stepRagdoll)
     const joint = (b, out) => {
       const o = b * 8;
@@ -2306,10 +2316,17 @@ class PersonRig {
     let motion = 0;
     for (; P.carry >= h; P.carry -= h) {
       motion = 0;
+      let horizontalDrag = 0.999;
+      if (P.travelClear) {
+        const dx = (pp[0] - po[0]) * 0.995, dz = (pp[2] - po[2]) * 0.995;
+        // Keep combat falls on the near side of walls and other obstructions.
+        const moving = Math.abs(dx) + Math.abs(dz) > 0.001;
+        horizontalDrag = moving && !P.travelClear(pp[0] + dx, pp[2] + dz, pp[1] - 0.35) ? 0 : 0.995;
+      }
       for (let i = 0; i < RAG_N; i++) {
         const k = i * 3;
         const x = pp[k], y = pp[k + 1], z = pp[k + 2];
-        const vx = (x - po[k]) * 0.999, vy = (y - po[k + 1]) * 0.999, vz = (z - po[k + 2]) * 0.999;
+        const vx = (x - po[k]) * horizontalDrag, vy = (y - po[k + 1]) * 0.999, vz = (z - po[k + 2]) * horizontalDrag;
         po[k] = x; po[k + 1] = y; po[k + 2] = z;
         pp[k] = x + vx; pp[k + 1] = y + vy - g; pp[k + 2] = z + vz;
         motion = Math.max(motion, vx * vx + vy * vy + vz * vz);
@@ -2549,6 +2566,21 @@ class PersonRig {
   // Bones of the whole body from the feet, pelvis and gait state (world space)
   solve() {
     const s = this.s;
+    const combat = this.combatPose;
+    const buckle = combat?.buckle ?? 0;
+    const buckleSide = (combat?.side ?? 0) * buckle;
+    const roundhouse = combat?.style === 'roundhouse';
+    const crane = combat?.style === 'crane';
+    const flying = combat?.style === 'flying';
+    const flight = flying ? combat.amount : 0;
+    const tackle = combat?.tackle ?? 0;
+    const trialAction = combat?.trialAction;
+    const actionWeight = trialAction ? combat.amount : 0;
+    const brace = trialAction === 'brace' ? actionWeight : 0;
+    const backhand = trialAction === 'backhand';
+    const bow = trialAction === 'bow';
+    const starFan = trialAction === 'starFan';
+    const fanSide = starFan && combat.beat === 1 ? -1 : 1;
     const g = this.gait;
     const run = this.run;
     const sprint = this.sprint;
@@ -2559,7 +2591,28 @@ class PersonRig {
     const idle = (1 - g) * (1 - airB);
     const fwdLean = 1 - 1.15 * this.back;
     this.setPelvisRotation();
+    if (flying) _qPelvis.multiply(qX(_q, 0.52 * flight));
     _pelvis.set(this.x + cosY * this.sway, this.pelvisY, this.z - sinY * this.sway);
+    if (tackle || brace) {
+      _qPelvis.multiply(qX(_q, 0.18 * tackle + 0.42 * brace));
+      _pelvis.y -= (0.18 * tackle + 0.34 * brace) * s;
+    }
+    if (bow) {
+      _qPelvis.multiply(qY(_q, -0.23 * actionWeight));
+      _pelvis.y -= 0.06 * actionWeight * s;
+    } else if (starFan) {
+      const snap = Math.sin(combat.swing * Math.PI) * actionWeight;
+      _qPelvis.multiply(qX(_q, 0.16 * snap));
+      _pelvis.y -= (0.09 * actionWeight + 0.07 * snap) * s;
+      _pelvis.x += cosY * fanSide * 0.06 * snap * s;
+      _pelvis.z -= sinY * fanSide * 0.06 * snap * s;
+    }
+    if (buckle) {
+      _pelvis.y -= 0.26 * buckle * s * (1 - 0.55 * airB);
+      _pelvis.x -= sinY * 0.07 * buckle * s;
+      _pelvis.z -= cosY * 0.07 * buckle * s;
+      _qPelvis.multiply(qX(_q, -0.13 * buckle));
+    }
     this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
 
     // Solve legs first so actual world knee & ankle separation drives zero-lag contralateral arm & chest motion
@@ -2573,7 +2626,24 @@ class PersonRig {
       // a bank or bulkhead a metre up, is held at a high step under them until the body has climbed up after it,
       // rather than folding the leg up past the face
       const ankleCap = _hip.y - ANKLE_REACH_UP * s * (1 - run); // (a sprinter's heel folds up behind to the hips)
-      const ankle = this.solveLeg(i, _hip, _target.set(foot.ax, Math.min(foot.ay, ankleCap), foot.az), footYaw);
+      const kicking = i === 1 && combat?.kind === 'kick' ? combat.amount : 0;
+      _target.set(foot.ax, Math.min(foot.ay, ankleCap), foot.az);
+      if (flying) {
+        _v.set(i === 1 ? -0.14 : 0.18, i === 1 ? 0.2 : -0.45, i === 1 ? 0.84 : -0.42)
+          .multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
+        _target.lerp(_v, flight);
+      } else if (crane && kicking) {
+        const extend = combat.swing;
+        _v.set(-0.15, lerp(-0.43, -0.18, extend), lerp(0.23, 0.81, extend))
+          .multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
+        _target.lerp(_v, kicking * (combat.charging ? 1 - 0.65 * run : 1));
+      } else if (kicking) {
+        _v.set(-0.12, -0.53 + kicking * 0.26, 0.36 + kicking * 0.45)
+          .multiplyScalar(s).applyQuaternion(_qPelvis).add(_pelvis);
+        _target.lerp(_v, Math.min(1, kicking * 2));
+      }
+      const strikingLeg = kicking || flight > 0;
+      const ankle = this.solveLeg(i, _hip, _target, strikingLeg ? yaw : footYaw);
       const sign = i === 0 ? 1 : -1;
       kneeSplit += sign * ((_knee.x - this.x) * sinY + (_knee.z - this.z) * cosY);
       ankleSplit += sign * ((ankle.x - this.x) * sinY + (ankle.z - this.z) * cosY);
@@ -2594,7 +2664,7 @@ class PersonRig {
           pitch = lerp(pitch, airNatural, airB * airClear);
         }
       }
-      this.writeFoot(i, ankle, qY(_qa, footYaw).multiply(qX(_q, pitch)), toe);
+      this.writeFoot(i, ankle, qY(_qa, strikingLeg ? yaw : footYaw).multiply(qX(_q, strikingLeg ? -0.28 * kicking : pitch)), toe);
     }
     this.thighSplit = clampAbs(0.62 * (kneeSplit / (THIGH * s)) + 0.38 * (ankleSplit / (0.62 * s)), 1.35);
 
@@ -2615,14 +2685,29 @@ class PersonRig {
     const fistOn = this.fist ? this.fist.guard : 0;
     const twist = fistOn ? (this.fist.r - this.fist.l) * 0.55 * fistOn : 0;
     const flinch = fistOn ? (this.fist.flinch || 0) : 0;
+    const stickSwing = this.trialWeapon ? combat?.stickMode : null;
+    const overhead = stickSwing === 'overhead';
+    const slam = stickSwing === 'slam' || overhead;
+    const stickAmount = stickSwing ? combat.amount : 0;
+    const stickProgress = stickSwing ? combat.swing : 0;
+    const swingAngle = stickSwing ? (2 * stickProgress - 1) * combat.arc : 0;
+    const windupTwist = stickSwing && stickSwing !== 'slam' ? swingAngle * 0.30 * stickAmount
+      : roundhouse ? (combat.swing * 1.32 - 0.77) * combat.amount
+        : bow ? -0.48 * actionWeight
+        : starFan ? fanSide * lerp(-0.36, 0.32, combat.swing) * actionWeight
+        : backhand ? lerp(-0.64, 0.63, combat.swing) * actionWeight
+        : trialAction === 'slash' || trialAction === 'throw' ? (combat.swing - 0.45) * actionWeight : 0;
     _qChest.copy(_qPelvis)
-      .multiply(qY(_q, -1.75 * this.pelvisYaw + twist))
-      .multiply(qX(_q, chestLean + breathe - 0.42 * flinch + 0.1 * fistOn * Math.max(this.fist?.l || 0, this.fist?.r || 0)))
-      .multiply(qZ(_q, -0.8 * this.pelvisRoll));
+      .multiply(qY(_q, -1.75 * this.pelvisYaw + twist + windupTwist))
+      .multiply(qX(_q, chestLean + breathe - 0.42 * flinch + 0.1 * fistOn * Math.max(this.fist?.l || 0, this.fist?.r || 0)
+        + flight * 0.25 + buckle * 0.62 + tackle * 0.34 + brace * 0.23
+        + (trialAction === 'smash' ? (combat.swing - 0.24) * actionWeight * 0.9 : 0)
+        + (slam ? (stickProgress - 0.23) * 0.65 * stickAmount : 0)))
+      .multiply(qZ(_q, -0.8 * this.pelvisRoll - buckleSide * 0.28));
     this.writeBone(BONE.CHEST, _qChest, this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest));
     const look = Math.sin(this.time * 0.37 + this.seed) * 0.22 * idle * idle;
     const headPitch = -0.5 * flinch + 0.015 * idle - 0.02 * run * (1 - this.back) - 0.16 * prepSquat - 0.04 * airB * clamp01(vyNorm) - 0.38 * landNorm;
-    qY(_qa, yaw + this.headTurn + look).multiply(qX(_q, headPitch));
+    qY(_qa, yaw + this.headTurn + look).multiply(qX(_q, headPitch + buckle * 0.44));
     this.writeBone(BONE.HEAD, _qa, this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v));
 
     // Arms: relaxed symmetric pendulum in walk; energetic "cheek-to-hip-pocket" pump in run; backswing -> upward punch
@@ -2632,8 +2717,83 @@ class PersonRig {
     const fwdRun = run * (1 - 0.6 * this.back);
     const moveJump = smooth(0.75, 3.3, this.speed) * (1 - 0.45 * this.back);
     const backScale = 1 - 0.42 * this.back;
+    let stickGrip;
+    if (this.trialWeapon) {
+      const direction = this.trialStickDirection ??= new THREE.Vector3();
+      stickGrip = this.trialStickGrip ??= new THREE.Vector3();
+      const guard = combat?.block;
+      const swingArc = Math.sin(stickProgress * Math.PI);
+      const downstroke = stickProgress;
+      const angle = yaw + lerp(guard ? 1.3 : 0.48, stickSwing === 'slam' ? 0 : swingAngle, stickAmount);
+      const pitch = lerp(guard ? 0.15 : 0.58,
+        slam ? lerp(overhead ? 1.24 : 1.7, overhead ? -0.93 : -1.49, downstroke) : 0.05 + swingArc * 0.15, stickAmount);
+      direction.set(Math.sin(angle) * Math.cos(pitch), Math.sin(pitch), Math.cos(angle) * Math.cos(pitch));
+      const gripX = (overhead ? lerp(-0.18, 0.18, downstroke) : slam ? 0 : lerp(-0.32, 0.31, stickProgress)) * stickAmount;
+      const gripY = lerp(guard ? 0.23 : -0.07, slam ? lerp(0.44, -0.22, downstroke) : 0.13, stickAmount);
+      const gripZ = lerp(0.32, slam ? lerp(0.19, 0.49, downstroke) : 0.26 + swingArc * 0.21, stickAmount);
+      stickGrip.set((cosY * gripX + sinY * gripZ) * s + _chest.x, gripY * s + _chest.y,
+        (-sinY * gripX + cosY * gripZ) * s + _chest.z);
+    }
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i];
+      if (stickGrip && !buckle && (!combat?.kind || combat.block)) {
+        this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+        _target.copy(stickGrip).addScaledVector(this.trialStickDirection, side * 0.082 * s);
+        _pole.set(side * 0.85, -0.6, -0.2).applyQuaternion(_qChest);
+        _front.set(0, 0, 1).applyQuaternion(_qChest);
+        this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target,
+          UPPER_ARM * s, (FOREARM + 0.06) * s, _pole, _front, side * ARM_BIND_ABDUCTION);
+        continue;
+      }
+      if (combat) {
+        const punching = i === 1 && combat.kind === 'punch' ? combat.amount : 0;
+        const guard = combat.block ? 1 : 0;
+        this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+        _target.set(side * lerp(0.29, 0.18, Math.max(punching, guard)),
+          0.14 + 0.17 * guard + 0.05 * punching, 0.26 + 0.43 * punching);
+        if (buckle && !guard) {
+          _target.lerp(_v.set(side * 0.29, i === 1 ? -0.43 : -0.26, 0.31), buckle);
+        } else if (tackle) {
+          _target.lerp(_v.set(side * 0.36, -0.12, i === 1 ? 0.49 : 0.33), tackle);
+        } else if (trialAction === 'smash') {
+          _target.lerp(_v.set(side * 0.22, lerp(0.62, -0.33, combat.swing), lerp(-0.14, 0.65, combat.swing)), actionWeight);
+        } else if (backhand && i === 1) {
+          const arc = Math.sin(combat.swing * Math.PI);
+          _target.lerp(_v.set(lerp(0.39, -0.73, combat.swing), 0.21 + arc * 0.07, 0.23 + arc * 0.42), actionWeight);
+        } else if (brace) {
+          _target.lerp(_v.set(side * 0.31, -0.52, 0.37), brace);
+        } else if (bow) {
+          if (i === 0) _v.set(0.32, 0.25, 0.56);
+          else _v.set(lerp(0.15, -0.22, combat.draw) - 0.16 * combat.release,
+            lerp(0.14, 0.31, combat.draw), lerp(0.44, 0.09, combat.draw) - 0.20 * combat.release);
+          _target.lerp(_v, actionWeight);
+        } else if (starFan) {
+          if (i === 0) _v.set(0.24, 0.09 + 0.15 * Math.sin(combat.swing * Math.PI), 0.24);
+          else _v.set(fanSide * lerp(-0.34, 0.38, combat.swing),
+            0.13 + 0.26 * Math.sin(combat.swing * Math.PI), lerp(0.15, 0.59, combat.swing));
+          _target.lerp(_v, actionWeight);
+        } else if (i === 1 && trialAction === 'slash') {
+          _target.lerp(_v.set(lerp(-0.46, 0.40, combat.swing), 0.18, 0.42 + 0.2 * Math.sin(combat.swing * Math.PI)), actionWeight);
+        } else if (i === 1 && trialAction === 'throw') {
+          _target.lerp(_v.set(-0.30, lerp(0.53, 0.19, combat.swing), lerp(-0.40, 0.68, combat.swing)), actionWeight);
+        } else if (roundhouse && i === 1) {
+          const arc = Math.sin(combat.swing * Math.PI);
+          _target.lerp(_v.set(lerp(-0.42, 0.27, combat.swing) - arc * 0.3,
+            lerp(0.43, 0.12, combat.swing), lerp(-0.11, 0.54, combat.swing) + arc * 0.24), combat.amount);
+        } else if (crane || flying) {
+          if (crane) _v.set(side * 0.43, 0.39, 0.17);
+          else _v.set(side * 0.57, 0.07, i === 1 ? -0.27 : 0.27);
+          _target.lerp(_v, combat.amount);
+        }
+        _target.multiplyScalar(s).applyQuaternion(_qChest).add(_chest);
+        if (bow && i === 1) _pole.set(-0.9, 0.34, -0.72);
+        else _pole.set(side * 0.65, -1, -0.35);
+        _pole.applyQuaternion(_qChest);
+        _front.set(0, 0, 1).applyQuaternion(_qChest);
+        this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target,
+          UPPER_ARM * s, (FOREARM + 0.055) * s, _pole, _front, side * ARM_BIND_ABDUCTION);
+        continue;
+      }
       const drive = -side * armSignal * armScale;
       const posD = 0.5 * (drive + Math.sqrt(drive * drive + 0.015));
       const negD = posD - drive;

@@ -39,7 +39,7 @@ const systems = (live.data.systems ??= new Set());
 // Atmospheric sky, environment lighting, sunlight and time-of-day presets.
 
 // Directions in the city's frame: x east, z south. Over Ann Arbor the sun and moon cross the southern sky, so the fixed
-// looks are lit from there: midday nearly due south, golden hour and twilight low in the west-south-west, the night's
+// looks are lit from there: midday from the south-southwest, golden hour and twilight low in the west-south-west, the night's
 // moonlight high in the south-west
 const TIME_PRESETS = {
   golden: {
@@ -69,31 +69,29 @@ const TIME_PRESETS = {
   },
   midday: {
     id: 'midday',
-    sunDir: new THREE.Vector3(-0.10, 0.82, 0.56).normalize(),
-    sunColor: 0xfff5e8,
-    // the sun carries the day and the sky's fill is the baked sky's (envIntensity) more than the hemisphere's: with both
-    // at full the shade sat only ~1.5 stops under the sun and the whole street read flat and washed out
+    // A clear afternoon sun lights the sides of buildings and gives window trim a visible shadow.
+    sunDir: new THREE.Vector3(-0.34, 0.72, 0.60).normalize(),
+    sunColor: 0xfff2dc,
     sunIntensity: 6.3,
-    // (Lamp: the shade under the street trees lit more and less blue: midday's tree shadow on the asphalt read near
-    // navy, three stops under the sun, where the town's shaded streets are a mid grey a stop and a half under it)
-    hemiSky: 0xdcdedf,
-    hemiGround: 0xb89678, // Warm sunlit masonry & pavement bounce
-    hemiIntensity: 2.0,
-    skyTop: 0x3468a8,
-    skyHorizon: 0xd6e3ee,
-    fogColor: 0xcfdbe6,
-    fogDensity: 0.00026,
+    // Keep the shade readable with cool skylight and warm bounce from pavement and masonry.
+    hemiSky: 0xd9e2ee,
+    hemiGround: 0xc4a181,
+    hemiIntensity: 1.9,
+    skyTop: 0x326fac,
+    skyHorizon: 0xd2e4f4,
+    fogColor: 0xcadbea,
+    fogDensity: 0.000205,
     interiorGlow: 0.24,
     roadWetness: 0.08,
     envIntensity: 0.45,
     canyonBounce: 0.58,
-    turbidity: 4.6, // a Michigan summer's light haze: the sky pales toward the horizon without going white
-    rayleigh: 2.0,
-    mieCoefficient: 0.0055,
+    turbidity: 3.0,
+    rayleigh: 1.9,
+    mieCoefficient: 0.0038,
     mieDirectionalG: 0.86,
-    cloudCoverage: 0.32,
-    cloudDensity: 0.35,
-    skyExposure: 0.142,
+    cloudCoverage: 0.27,
+    cloudDensity: 0.46,
+    skyExposure: 0.157,
     nightFactor: 0.0
   },
   twilight: {

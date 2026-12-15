@@ -36,7 +36,7 @@ function createWireSparks(scene, { cue = null } = {}) {
   const { sparks } = wire;
   const later = [];
   const dummy = new THREE.Object3D();
-  let clock = 0, screechAt = -1, arcAt = -1;
+  let clock = 0, screechAt = -1, arcAt = -1, chargeAt = 0;
   const sound = (kind, x, y, z, i) => cue?.(kind, { x, y, z }, i);
 
   // n streaks from (x, y, z), flung every way at up to `power` m/s, a little upward
@@ -49,6 +49,12 @@ function createWireSparks(scene, { cue = null } = {}) {
       s.vx = Math.cos(a) * v; s.vz = Math.sin(a) * v; s.vy = (random() - 0.25) * power * 0.7;
       s.max = s.life = 0.25 + random() * 0.3;
     }
+  }
+
+  function charge(at, strength) {
+    if (strength < 0.2 || clock < chargeAt) return;
+    chargeAt = clock + 0.36;
+    burst(at.x, at.y, at.z, 1, 1.2 + strength * 1.3);
   }
 
   // a pole going over: the lines tearing at its crossarm (x, y, z)
@@ -128,7 +134,7 @@ function createWireSparks(scene, { cue = null } = {}) {
     if (n) P.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  return { tear, snap, scrape, update };
+  return { tear, snap, scrape, charge, update };
 }
 
 export { createWireSparks };

@@ -144,7 +144,8 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
 
   // One instanced draw per level of detail; every pedestrian has a PersonRig that plants its footsteps on the
   // sidewalk (no sliding), with their own build, height, sex, hair, clothes and gait
-  const pedCrowd = new PersonCrowd(NUM_PEDS);
+  const pedCrowd = new PersonCrowd(NUM_PEDS + 24);
+  const combatOccupants = new Set();
   // Lamp: umbrellas in the rain (near people only) and dogs on the leash (none on the Xbox, where animals are left out)
   const UMBRELLA_RANGE = 70, DOG_RANGE = 90;
   const umbrellas = createUmbrellas(Math.max(8, Math.min(160, Math.round(NUM_PEDS * 0.4))));
@@ -309,7 +310,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     curbNodes.length = 0;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (p.placed) atCurb(p);
+      if (p.placed && !p.combat) atCurb(p);
     }
   }
 
@@ -429,6 +430,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   // gone home (out of range, or too many out): their seat and their dog are free at once, for whoever's placed next
   function goHome(p) {
     endPlayerConversation(p);
+    p.fighter = null;
     if (p.seat) { releaseSeat(p); sitting--; }
     if (p.dog) { dogs.release(p.dog); p.dog = null; }
   }
@@ -1414,7 +1416,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     meetingCells.clear();
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (!p.placed || p.node || p.seat || !(p.route?.edge || p.route?.chain) || p.conversation || p.playerConversation
+      if (!p.placed || p.combat || p.node || p.seat || !(p.route?.edge || p.route?.chain) || p.conversation || p.playerConversation
         || clock < p.chatUntil || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
       const ix = Math.floor(p.x * 0.5), iz = Math.floor(p.z * 0.5);
       let partner = null;
@@ -1504,7 +1506,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     let hit = false;
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
-      if (!p.placed || clock - p.hitAt < 0.5) continue;
+      if (!p.placed || p.combat || clock - p.hitAt < 0.5) continue;
       const dx = p.x - x, dz = p.z - z;
       if (dx * dx + dz * dz > r * r || y - groundHeight(p.x, p.z) > 1.9) continue;
       p.hitAt = clock;
@@ -1554,6 +1556,82 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     if (off < 1.8) return groundHeight(x, z) + SIDEWALK_Y;
     const b = blockAt(x, z);
     return groundHeight(x, z) + (b && !(b.park > 0.6 && !b.median) ? SIDEWALK_Y : CROSSWALK_Y);
+  }
+
+  function combatGround(p, x, z) {
+    return p.combatFloor ? p.combatFloor(x, z) : ragGround(p, x, z);
+  }
+
+  function addTrialFighter({ x, z, heading, seed, role }) {
+    const roll = (n) => (seed * n) % 1;
+    const size = role === 'giant' ? [1.78, 1.56] : role === 'runner' ? [0.74, 0.82]
+      : role === 'guardian' ? [1.14, 1.17] : role === 'athlete' ? [1.06, 1.08] : [0.94, 0.94];
+    const rig = new PersonRig({ seed, female: roll(0.382) < 0.42, hair: roll(0.27),
+      scale: size[0] + roll(0.62) * 0.09, girth: size[1] + roll(0.17) * 0.09 });
+    rig.yaw = heading;
+    const teamColors = role === 'guardian' || role === 'athlete' || role === 'giant';
+    rig.setStyle(PERSON_STYLE.CASUAL + PERSON_STYLE.NO_PACK + (teamColors ? PERSON_STYLE.MAIZE_BLUE : 0)
+      + (role === 'ninja' ? PERSON_STYLE.NINJA : 0));
+    const fighter = { x, z, rig, placed: true, trial: true, combatFloor: floorAt };
+    combatOccupants.add(fighter);
+    return fighter;
+  }
+
+  function removeTrialFighter(fighter) {
+    combatOccupants.delete(fighter);
+    fighter.placed = false;
+    fighter.combat = null;
+    fighter.rig.ragdolling = false;
+    fighter.rig.combatPose = null;
+  }
+
+  function beginCombatPed(p) {
+    if (p.seat) releaseSeat(p);
+    if (p.conversation) endConversation(p.conversation);
+    if (p.dog) { dogs.release(p.dog); p.dog = null; }
+    p.hold = p.rig.hold = 0;
+    p.rig.reset(p.x, p.z, p.combat.heading, combatGround, p);
+  }
+
+  function endCombatPed(p) {
+    if (p.ragdoll) p.rig.placed = false;
+    p.combat = null;
+    p.ragdoll = p.rig.ragdolling = false;
+    p.t = clamp((p.x - p.ax) * p.ux + (p.z - p.az) * p.uz, 0, p.len);
+    p.dodge = (p.x - p.ax) * p.uz - (p.z - p.az) * p.ux;
+    p.dodgeTarget = p.shift = p.shiftTarget = 0;
+    p.bx = p.x - (p.ax + p.ux * p.t + p.uz * p.dodge);
+    p.bz = p.z - (p.az + p.uz * p.t - p.ux * p.dodge);
+    p.v = 0;
+    p.pause = 0.5;
+    p.returning = true;
+    p.diveStart = -Infinity;
+    p.avoidUntil = 0;
+    p.restTime = Math.max(p.restTime, clock + 10);
+  }
+
+  function knockDownCombatPed(p, vx, vy, vz, travelClear) {
+    p.rig.startRagdoll(vx, vy, vz, 0.28, 1.3, travelClear);
+    p.ragdoll = true;
+  }
+
+  function renderCombatPed(p, dt) {
+    if (!p.combat) return;
+    const state = p.combat, rig = p.rig;
+    const draw = !hasView || visible(p.x, p.z, 7);
+    if (state.downUntil && state.getUp == null) {
+      if (!rig.rag.done) rig.rag.done = rig.stepRagdoll(dt, combatGround, p, draw, 0.35);
+      p.x = rig.x;
+      p.z = rig.z;
+    } else {
+      if (p.ragdoll && state.getUp != null) {
+        state.heading = rig.yaw = rig.ragdollHeading();
+        p.ragdoll = rig.ragdolling = false;
+      }
+      const gettingUp = state.getUp == null ? -1 : 1.15 + state.getUp * (PEDESTRIAN_DIVE_DURATION - 1.15);
+      rig.update(dt, p.x, p.z, state.heading, combatGround, p, state.air ?? 0, draw, gettingUp);
+    }
+    if (draw) pedCrowd.add(rig, Math.hypot(p.x - focusX, p.z - focusZ));
   }
 
   // A limp body tumbles until it lies still, then a few seconds on the person gets up from where they fell (through
@@ -1822,6 +1900,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       pedCursor = (pedCursor + 1) % NUM_PEDS;
       if (p.booberSeat) continue;
       // too many out for the place and hour: one out of sight goes home
+      if (p.combat) continue;
       if (p.placed && !p.booberSeat && placedCount > wanted && (jump || !nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE))) {
         if (p.conversation) endConversation(p.conversation);
         goHome(p);
@@ -1843,7 +1922,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       sitCheck = clock + 0.5;
       for (let k = 0; k < 2; k++) {
         const p = peds[Math.floor(Math.random() * NUM_PEDS)];
-        if (!p.placed || p.seat || p.ragdoll || p.node || p.playerConversation
+        if (!p.placed || p.combat || p.seat || p.ragdoll || p.node || p.playerConversation
           || clock - p.diveStart < PEDESTRIAN_DIVE_DURATION || nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE)) continue;
         if (!sitDown(p, PLACE_MIN * PLACE_MIN, PLACE_MAX * PLACE_MAX, true)) continue;
         if (p.dog) { dogs.release(p.dog); p.dog = null; }
@@ -1851,7 +1930,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     }
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
-      if (!p.placed) continue;
+      if (!p.placed || p.combat) continue;
       if (p.booberSeat) continue;
       if (pedRange) strike(p, player);
       if (strikes2) strike(p, player2);
@@ -1867,6 +1946,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       const p = peds[i];
       if (!p.placed) continue;
       if (p.booberSeat) { renderBooberPassenger(p); continue; }
+      if (p.combat) { renderCombatPed(p, dt); continue; }
       if (p.ragdoll) { renderRagdoll(p, dt); continue; }
       if (p.seat) {
         // up again when they've sat long enough, or when the chair's knocked over or put away
@@ -1884,6 +1964,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       walk(p, dt);
       renderPed(p, dt);
     }
+    for (const p of combatOccupants) renderCombatPed(p, dt);
     pedCrowd.end();
     umbrellas.end();
     dogs?.end();
@@ -1906,7 +1987,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     let order = 0;
     for (const p of peds) {
       p.bumpOrder = order++;
-      if (!p.placed || p.seat || p.booberSeat || p.ragdoll) continue;
+      if (!p.placed || p.combat || p.seat || p.booberSeat || p.ragdoll) continue;
       if (Math.abs(p.x - focusX) > BUMP_NEAR || Math.abs(p.z - focusZ) > BUMP_NEAR) continue;
       const k = bumpKey(p.x, p.z);
       let cell = bumpGrid.get(k);
@@ -2000,7 +2081,11 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   }
 
   return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setRaceExclusion(fn) { raceExcluded = typeof fn === 'function' ? fn : () => false; }, setHitListener(fn) { onHit = fn; }, knockBy, holdUp, flee, scatter, applyWaterForce, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
-    talkable, holdForTalk, releaseTalk, boardBooberPassenger, releaseBooberPassenger, beginPlayerConversation, endPlayerConversation };
+    talkable, holdForTalk, releaseTalk, boardBooberPassenger, releaseBooberPassenger, beginPlayerConversation, endPlayerConversation,
+    combatGround, beginCombatPed, endCombatPed, knockDownCombatPed, addTrialFighter, removeTrialFighter,
+    *combatPeds() { yield* peds; yield* combatOccupants; },
+    addCombatOccupant(p) { combatOccupants.add(p); },
+    removeCombatOccupant(p) { combatOccupants.delete(p); } };
 }
 
 export { createPedestrianSystem, setSitSpots };

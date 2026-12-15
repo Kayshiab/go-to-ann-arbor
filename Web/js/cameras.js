@@ -64,7 +64,12 @@ class CameraSystem {
   }
 
   // Lamp: the game's code ran again and this system goes with that run; the camera it drove is kept (main.js).
-  release() { systems.delete(this); }
+  release() {
+    this.releaseMouseLook();
+    this._clearPointers();
+    this._pointerControls.abort();
+    systems.delete(this);
+  }
 
   constructor(domElement, controllerManager, camera = CameraSystem.makeCamera()) {
     systems.add(this);
@@ -99,10 +104,43 @@ class CameraSystem {
   bindPointerControls() {
     const canvas = this.domElement;
     const pointers = new Map();
+    this._pointerControls = new AbortController();
+    const { signal } = this._pointerControls;
+    let lastMouse = null;
+    const mouseDelta = (dx, dy) => {
+      if (!this.canAimOnFoot() || this.controllerManager.entities.person.fallen || (!dx && !dy)) return;
+      this.controllerManager.turnPerson(-dx * 0.0035);
+      this.orbitPitchOffset = Math.max(-1.1, Math.min(1.15, this.orbitPitchOffset + dy * 0.0035));
+      this._snap = true;
+    };
+    const startAim = () => {
+      this.orbitYawOffset = 0;
+      this.lookUp = 0;
+      this._snap = true;
+      lastMouse = null;
+    };
+    const lockFailed = () => {
+      if (!this._aimRequested) return;
+      this._aimRequested = false;
+      if (document.pointerLockElement || !this.canAimOnFoot()) return;
+      this._aimWithoutLock = true;
+      startAim();
+    };
     canvas.style.touchAction = 'none';
 
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || pointers.size >= 2) return;
+      if (e.pointerType === 'mouse' && this.canAimOnFoot()) {
+        if (this.mouseLookActive) return; // Let the active click reach the mouse button handler.
+        e.preventDefault();
+        if (this._aimRequested) return;
+        this._aimRequested = true;
+        if (typeof canvas.requestPointerLock !== 'function') lockFailed();
+        else {
+          try { canvas.requestPointerLock()?.catch(lockFailed); } catch { lockFailed(); }
+        }
+        return;
+      }
       // Only two touch pointers may share a gesture; mouse and pen drags stay independent.
       if (pointers.size && (e.pointerType !== 'touch' || pointers.values().next().value.type !== 'touch')) return;
       e.preventDefault();
@@ -110,9 +148,43 @@ class CameraSystem {
       canvas.setPointerCapture(e.pointerId);
       this.isDragging = true;
       this.userOrbitTimer = 4.0;
-    });
+    }, { signal });
+
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement === canvas) {
+        if (!this._aimRequested || !this.canAimOnFoot()) { document.exitPointerLock(); return; }
+        this._aimRequested = false;
+        this._aimLocked = true;
+        startAim();
+      } else if (this._aimLocked) {
+        this._aimLocked = false;
+        this.endMouseLook();
+      }
+    }, { signal });
+    document.addEventListener('pointerlockerror', lockFailed, { signal });
+    document.addEventListener('mousemove', (e) => {
+      if (this._aimLocked && document.pointerLockElement === canvas) mouseDelta(e.movementX || 0, e.movementY || 0);
+    }, { signal });
+    // Mouse events report each button independently, including presses while another button is already down.
+    canvas.addEventListener('mousedown', (e) => {
+      if (this.mouseLookActive) this.onMouseButton?.(e, true);
+    }, { signal });
+    window.addEventListener('mouseup', (e) => {
+      if (this.mouseLookActive) this.onMouseButton?.(e, false);
+    }, { signal });
+    canvas.addEventListener('contextmenu', (e) => {
+      if (this.mouseLookActive && this.canAimOnFoot()) e.preventDefault();
+    }, { signal });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this._aimWithoutLock) this.releaseMouseLook();
+    }, { signal });
 
     canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' && this._aimWithoutLock) {
+        if (lastMouse) mouseDelta(e.clientX - lastMouse.x, e.clientY - lastMouse.y);
+        lastMouse = { x: e.clientX, y: e.clientY };
+        return;
+      }
       const pointer = pointers.get(e.pointerId);
       if (!pointer) return;
       e.preventDefault();
@@ -134,7 +206,8 @@ class CameraSystem {
       }
       this.pointerInputAt = performance.now();
       this.userOrbitTimer = 4.0;
-    });
+    }, { signal });
+    canvas.addEventListener('pointerleave', () => { lastMouse = null; }, { signal });
 
     const releasePointer = (id) => {
       if (!pointers.delete(id)) return;
@@ -142,30 +215,57 @@ class CameraSystem {
       if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     };
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      canvas.addEventListener(type, (e) => releasePointer(e.pointerId));
+      canvas.addEventListener(type, (e) => releasePointer(e.pointerId), { signal });
     }
     const clearPointers = () => {
       clearCameraPointer(this);
       for (const id of pointers.keys()) releasePointer(id);
     };
     this._clearPointers = clearPointers;
-    window.addEventListener('blur', clearPointers);
+    window.addEventListener('blur', () => { clearPointers(); this.releaseMouseLook(); }, { signal });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearPointers();
-    });
+      if (document.hidden) { clearPointers(); this.releaseMouseLook(); }
+    }, { signal });
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       queueCameraWheel(this, e, performance.now());
       this.pointerInputAt = performance.now();
       this.userOrbitTimer = 4.0;
-    }, { passive: false });
+    }, { passive: false, signal });
+  }
+
+  canAimOnFoot() {
+    const cm = this.controllerManager;
+    const p = cm.entities.person;
+    return cm.activeMode === 'person' && !cm.keysSuspended && this.getActivePreset().category === 'follow'
+      && !p.chute && !p.sitting && !p.swing && !p.onBus && !p.golf && !p.fishing;
+  }
+
+  get mouseLookActive() {
+    return !!(this._aimWithoutLock || this._aimLocked);
+  }
+
+  endMouseLook() {
+    this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset));
+    this.controllerManager.resetInput();
+    this.onMouseLookEnd?.();
+  }
+
+  releaseMouseLook() {
+    this._aimRequested = false;
+    if (this._aimWithoutLock || this._aimLocked) {
+      this._aimWithoutLock = this._aimLocked = false;
+      this.endMouseLook();
+    }
+    if (document.pointerLockElement === this.domElement) document.exitPointerLock();
   }
 
   setCameraPreset(presetId, snapImmediately = false) {
     const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     this.activePresetId = preset.id;
+    if (preset.category !== 'follow') this.releaseMouseLook();
     this.setFov(preset.fov);
     if (snapImmediately) {
       this.initialized = false;
@@ -673,6 +773,9 @@ class CameraSystem {
     const entity = this.controllerManager.getActiveEntity();
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;
+    if (this.mouseLookActive && !this.canAimOnFoot()) this.releaseMouseLook();
+    const aiming = this.mouseLookActive && !entity.fallen;
+    const speed = Math.hypot(entity.speed, entity.strafeSpeed || 0);
 
     if (this.userOrbitTimer > 0 && !this.isDragging) {
       this.userOrbitTimer = Math.max(0, this.userOrbitTimer - dt);
@@ -683,21 +786,21 @@ class CameraSystem {
       this.orbitYawOffset += (0.0 - this.orbitYawOffset) * (1 - Math.exp(-dt * 2.2));
     }
     // a teleport to a tall landmark looks up at it (lookUp, in meters), and eases down once the player moves off
-    if (this.lookUp && (this.isDragging || Math.abs(entity.speed) > 0.5)) {
+    if (this.lookUp && (this.isDragging || speed > 0.5)) {
       this.lookUp *= Math.exp(-dt * 2.5);
       if (this.lookUp < 0.05) this.lookUp = 0;
     }
 
     // The follow cameras pull back with speed, eased so that they drift back as the entity speeds up (and in as it
     // slows down); speedLag is about how far their former world-space smoothing left them trailing at 60 FPS
-    this.smoothedSpeed += (Math.abs(entity.speed) - this.smoothedSpeed) * (1 - Math.exp(-dt * 3.0));
+    this.smoothedSpeed += (speed - this.smoothedSpeed) * (1 - Math.exp(-dt * 3.0));
     const speedLag = this.smoothedSpeed * 0.1;
 
     // looking back (X, the left stick's click, held: controllers.js keys.lookBack): every follow view turned to see
     // what's behind, at once (a glance, not a pan), and back as it's let go
-    const back = this.controllerManager.keys?.lookBack ? Math.PI : 0;
+    const back = !aiming && this.controllerManager.keys?.lookBack ? Math.PI : 0;
     if (back !== (this._back || 0)) { this._back = back; this._snap = true; }
-    const totalYaw = entity.heading + this.orbitYawOffset + back;
+    const totalYaw = entity.heading + (aiming ? 0 : this.orbitYawOffset) + back;
     const ahead = entity.heading + back;
     // heard from inside (audio-sources.js: no electric car's warning hum from the driver's seat)
     this.controllerManager.viewInside = this.activePresetId === 'pov';
@@ -1004,6 +1107,10 @@ class CameraSystem {
       this.currentLookAt.lerp(desiredLook, k);
     }
 
+    if (aiming) {
+      this.currentLookAt.set(this.currentPos.x + Math.sin(ahead) * 10,
+        this.currentPos.y - Math.tan(this.orbitPitchOffset) * 10, this.currentPos.z + Math.cos(ahead) * 10);
+    }
     this.camera.position.copy(this.currentPos);
     this.camera.lookAt(this.currentLookAt);
     this.feel(entity, dt, elapsed);

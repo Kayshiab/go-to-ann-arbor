@@ -193,7 +193,7 @@ function buildFarCity(scene, farRecords, houseStream) {
     for (const p of r.polygons) area += Math.abs(ringArea(p.outer));
     if (area < L.big && r.height < L.tall) continue;
     const look = FACADE_LOOK[r.facade ?? 1] || FACADE_LOOK[1];
-    const wall = [...srgb(look[0]), Math.round(look[2] * 255)];
+    const wall = [...srgb(r.masonryColor ?? look[0]), Math.round(look[2] * 255)];
     const roof = [...srgb(look[1]), 255];
     const unit = unitFor(chunk, () => ({ chunk }));
     const g = r.ground ?? 0, base = Math.min(r.minGround ?? g, g) - 0.4, top = g + r.height + 0.22;
