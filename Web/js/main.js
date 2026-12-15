@@ -58,6 +58,7 @@ import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
 import { createUfo } from './ufo.js';
 import { CourierPlay } from './courier-play.js';
 import { FoamBlaster } from './paintball.js';
+import { SideQuests } from './side-quests.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -1345,6 +1346,11 @@ async function initApp() {
   const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {
     onStateChange: updateSoundButton
   });
+  // side quests and the bag: J the journal, I the bag, U to use what's in it (side-quests.js)
+  const sideQuests = new SideQuests({ scene, cm: controllerManager, camera: keptCamera, groundHeight, notice: (t, secs) => showNotice(t, secs),
+    chime: (pos) => { if (pos) audioSystem.cue('buschime', pos, 0.8); },
+    // (the map's made further on: until then, its keys aren't ours either)
+    blocked: (e) => { try { return isTypingInField(e) || mapSystem.isFullMapOpen; } catch { return true; } } });
   // a cone, drum or barricade the player runs into: a knock, a bang (road-work.js)
   roadWork.onHit = (it, speed, who) => {
     audioSystem.cue(it.kind === 'cone' ? 'thud' : 'crash', { x: it.x, y: it.g, z: it.z }, Math.min(1, (it.kind === 'cone' ? 0.25 : 0.4) + speed * 0.02));
@@ -3943,6 +3949,7 @@ async function initApp() {
     campusTour.update();
     ufo.update(dt);
     courier.update(dt);
+    sideQuests.update(dt, now);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -4489,7 +4496,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

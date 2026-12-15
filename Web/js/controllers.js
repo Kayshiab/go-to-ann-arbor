@@ -4104,7 +4104,8 @@ class ThirdPersonControllerManager {
     }
     // in water over their head they swim: slower, turning slower, held at the surface; out where it's shallow again
     const swimming = !!p.swimming;
-    const maxSpeed = swimming ? 2.6 : p.flying ? FLIGHT.speed : this.character.current.run || 8.2;
+    // (a coffee from the bag quickens the walk for a while: side-quests.js sets walkBoost)
+    const maxSpeed = swimming ? 2.6 : p.flying ? FLIGHT.speed : this.character.current.run || 8.2 * (this.walkBoost || 1);
     const turnRate = swimming ? 1.7 : 2.6;
 
     // Flying off a swing (leaveSwing), they carry its speed until they land.
