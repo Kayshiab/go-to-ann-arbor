@@ -3782,3 +3782,12 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
 
 .sq-hud[hidden] { display: none; }
 .sq-type { margin-left: 4px; font-size: 11px; font-weight: 700; }
+
+/* Street races (street-race.js): the route, the checkpoint, the clock, the best and the gap at each checkpoint, in the
+   lap clock's panel style under the toolbar */
+.street-race-hud { min-width: 240px; }
+.street-race-hud[hidden] { display: none; }
+.street-race-hud .sr-name { max-width: 340px; margin-bottom: 4px; overflow: hidden; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; opacity: 0.8; }
+.street-race-hud .sr-cp { font-size: 13px; font-weight: 600; }
+.street-race-hud .sr-time { font-size: 26px; font-weight: 700; }
+.street-race-hud .sr-gap { font-size: 14px; }

@@ -33,7 +33,7 @@ import { pumpSpots, canopyFootprints, insideCanopy } from './gas-stations.js';
 import { buildParkedCars } from './parked-cars.js';
 import { GARAGE_CARS } from './cars.js';
 import { createRacetrack, lapTime } from './racetrack.js';
-import { createStreetCircuit } from './street-circuit.js';
+import { StreetRace } from './street-race.js';
 import { buildCityBlocks } from './buildings.js';
 import { setDistricts, setNeighborhoods } from './districts.js';
 import { setRoofShapes, setBuildingLooks } from './houses.js';
@@ -112,7 +112,7 @@ import { createSkidEffects } from './skid-effects.js';
 import { createWireSparks } from './wire-sparks.js';
 import { createWallDebris } from './wall-debris.js';
 import { createLooseCargo } from './car-cargo.js';
-import { CityMapSystem } from './city-map.js';
+import { CityMapSystem, findRoute } from './city-map.js';
 import { createMuralQuest, QUEST_MURALS } from './mural-quest.js';
 import { setupSceneCulling, updateSceneCulling, cullAlso, showShadowStandIns } from './scene-culling.js';
 import { installNodeFrameIds } from './node-frame-ids.js';
@@ -1216,14 +1216,12 @@ async function initApp() {
   controllerManager.parking = parkingPart.made;
   controllerManager.bikeRacks = racksPart.made;
   controllerManager.pools = poolsPart.made;
-  // the race mode's circuits, each built the first time it's driven: the Ann Arbor Grand Prix on the town's own streets
-  // (street-circuit.js), the race mode's own (Y), and the Circuit de Monaco far off past the countryside (racetrack.js),
-  // from Activities. `racetrack` is whichever one the race mode is on, or last was
-  const grandPrix = createStreetCircuit();
+  // the racetrack (racetrack.js): the Circuit de Monaco, far off past the countryside, built the first time it's driven,
+  // from Activities. (The race mode, Y, is the street races in town: street-race.js, made below)
   const monaco = createRacetrack();
   monaco.title = 'Circuit de Monaco';
-  scene.add(grandPrix.group, monaco.group);
-  let racetrack = grandPrix;
+  scene.add(monaco.group);
+  const racetrack = monaco;
   controllerManager.racetrack = racetrack;
   controllerManager.scooters = scootersPart.made;
   controllerManager.airport = airportPart.made;
@@ -2691,8 +2689,8 @@ async function initApp() {
       showNotice('Finish or forfeit the race before changing mode', 2.2);
       return;
     }
-    // the racetrack is a mode of its own: there in the car, and away from it back to the town
-    if (mode === 'track') { goToTrack(); return; }
+    // Race (Y): a street race from here (street-race.js); Monaco's racetrack is a mode of its own, from Activities
+    if (mode === 'track') { if (racetrack.active) goToTrack(); else raceHere(); return; }
     if (racetrack.active) { leaveTrack(mode); return; }
     if (mode === 'squirrel') { beSquirrel(); return; }
     // (from the squirrel, any other way of getting around: a person again first, where they are)
@@ -2707,6 +2705,8 @@ async function initApp() {
       if (mode === 'person') { savePlayerState(); return; }
     }
     if (mode === 'car' && GROUND_KINDS.has(cm.entities.car.machine) && !airportPart.made.groundHeld) retakeGround();
+    // Car (2) is the player's own car, not whatever they drove last (the fire truck, a car taken off the street)
+    if (mode === 'car' && !isMyCar(cm.carLook)) { backToMyCar(); return; }
     if (mode === 'person' && cm.activeMode === 'person' && cm.entities.person.booberRide) {
       exitBooberNow(cm.entities.person);
       return;
@@ -2752,6 +2752,47 @@ async function initApp() {
     }
   }
 
+  // The player's own car: the Garage's last pick (saved as 'myCar'), or the maize car they start in. The game has one car
+  // entity, which becomes whatever the player drives (a parked car taken, the fire truck from 6, a work machine), so 2
+  // used to bring back that last vehicle; now 2 swaps their own back in (student-features). Driving the other vehicle,
+  // it's swapped under them where they are; otherwise the other one's left standing where it is (an ordinary car as a
+  // parked car, a special vehicle, machine, semi or train as leaveCar leaves it) and their own car is brought to them
+  function myCarPick() {
+    return GARAGE_CARS.find((c) => c.id === load('myCar')) || GARAGE_CARS.find((c) => c.id === 'own');
+  }
+  function isMyCar(look) {
+    const mine = myCarPick();
+    return look?.kind === mine.kind && look.hex === mine.hex && (look.style ?? 0) === (mine.style ?? 0);
+  }
+  function backToMyCar() {
+    const cm = controllerManager, car = cm.entities.car, mine = myCarPick();
+    const driving = cm.activeMode === 'car', onFoot = cm.activeMode === 'person';
+    const unusual = car.machine || car.special || car.rig === 'semi' || car.train || car.trailer || car.lifted;
+    if (unusual || !driving) {
+      const drop = leaveCar();
+      // (an ordinary car left on foot stays parked where it is, as their own is brought to them; from a bike, the
+      // helicopter or the water it goes, as their own is put back in its place; the fire truck isn't left behind)
+      if (drop && onFoot && cm.carLook.kind !== 'firetruck') { const done = parkedCars.take(null, drop); if (done?.collider) addColliders([done.collider]); }
+    }
+    cm.restyleCar({ kind: mine.kind, hex: mine.hex, style: mine.style, nos: true });
+    cm.stopCar(car);
+    // brought round to the player: beside them on foot, or a car's length to the side of what they leave standing
+    const from = onFoot ? cm.entities.person : driving && unusual ? car : null;
+    if (from) {
+      const side = driving && unusual ? 4.5 : 0;
+      const x = from.position.x + Math.cos(from.heading) * side, z = from.position.z - Math.sin(from.heading) * side;
+      car.position.set(x, cm.getGroundHeight(x, z, 'car'), z);
+      car.heading = from.heading;
+      car.prevX = x; car.prevZ = z;
+      car.mesh.position.copy(car.position);
+      car.mesh.rotation.y = car.heading;
+    }
+    showNotice(`Your ${mine.name.replace(/^Your /, '')}`, 2);
+    log(`[car] back to the player's own car (${mine.id}) from ${driving ? 'driving' : cm.activeMode}`);
+    if (!driving) travelBy('car');
+    else { showMode('car'); savePlayerState(); }
+  }
+
   // 6 turns the single persistent player car into the engine at the player's current place.  It intentionally does
   // not add a second special vehicle: F can therefore leave it as the usual reclaimable parked car, and carLook is
   // saved through the normal vehicle path.
@@ -2784,6 +2825,8 @@ async function initApp() {
       return;
     }
     cm.restyleCar({ kind: pick.kind, hex: pick.hex, style: pick.style, nos: true });
+    // (the car picked is the player's own from now on: Car, 2, brings it back)
+    save('myCar', pick.id);
     cm.stopCar(car);
     if (cm.activeMode === 'person') {
       const p = cm.entities.person;
@@ -2804,45 +2847,31 @@ async function initApp() {
   // there, it's a fresh start. A machine, special vehicle, semi, train or car on a trailer or lift is left in town for
   // the player's own car. Leaving for another mode, the car goes back where it was taken from (2) or that mode's start
   let trackReturn = null, trackLoading = false;
-  // the street circuit's streets shut while it's raced, as the Night Run shuts its own: traffic off them and their cross
-  // streets' ends barricaded (traffic.js), the parked cars along them and road work on them put away, nobody on them
-  function closeCircuit(on) {
-    if (on) {
-      const t = trafficSystem.closeCourse?.((ax, az, bx, bz) => grandPrix.onRoad(ax, az, bx, bz));
-      const p = parkedCars?.keepClear?.((x, z) => grandPrix.near(x, z)) ?? 0;
-      roadWork?.suspend?.((x, z) => grandPrix.near(x, z));
-      trafficSystem.setRaceExclusion((x, z) => grandPrix.near(x, z));
-      // (and no speeding tickets on a closed course)
-      trafficSystem.setEventRun?.(true);
-      log(`[track] Ann Arbor Grand Prix closed: ${t ? `${t.closed} stretches shut, ${t.cleared} cars off` : 'no traffic to shut'}, ${p} parked cars cleared`);
-    } else {
-      trafficSystem.openCourse?.();
-      parkedCars?.keepClear?.(null);
-      roadWork?.suspend?.(null);
-      trafficSystem.setRaceExclusion(null);
-      trafficSystem.setEventRun?.(false);
+  // the street races (street-race.js), made once the map is, below
+  let streetRace = null;
+  // Race (Y, the mode bar's Race, Activities): a street race from where the player is, in their car. On foot, their own
+  // car's brought to them first (backToMyCar); in anything else, they're put in a car first (travelBy) and then race
+  function raceHere() {
+    const cm = controllerManager;
+    if (!streetRace) return;
+    if (nightRun.active || racingZones?.state === 'racing' || golf.active) { showNotice('Finish what you are doing first', 2); return; }
+    if (cm.activeMode !== 'car') {
+      if (isMyCar(cm.carLook)) travelBy('car'); else backToMyCar();
+      if (cm.activeMode !== 'car') return;
     }
+    if (streetRace.key()) placeLapClock();
   }
-  async function goToTrack(circuit = grandPrix) {
+  async function goToTrack() {
     const cm = controllerManager;
     if (trackLoading) return;
-    // (from one circuit straight to the other: the first one's put away, its streets opened again)
-    if (racetrack.active && racetrack !== circuit) {
-      racetrack.active = false;
-      racetrack.group.visible = false;
-      if (racetrack.closes) closeCircuit(false);
-    }
-    racetrack = circuit;
-    cm.racetrack = circuit;
+    if (streetRace?.active) streetRace.stop();
     if (!racetrack.built) {
       trackLoading = true;
+      showNotice('Laying out Monaco…', 5);
       try {
-        if (racetrack === monaco) {
-          showNotice('Laying out Monaco…', 5);
-          const bytes = await asset('data/monaco.json');
-          if (!bytes) { showNotice('The racetrack could not be loaded', 3); return; }
-          racetrack.build(JSON.parse(new TextDecoder().decode(bytes)), groundHeight(90000, 0) + 1);
-        } else racetrack.build(groundHeight);
+        const bytes = await asset('data/monaco.json');
+        if (!bytes) { showNotice('The racetrack could not be loaded', 3); return; }
+        racetrack.build(JSON.parse(new TextDecoder().decode(bytes)), groundHeight(90000, 0) + 1);
       } finally { trackLoading = false; }
     }
     const car = cm.entities.car;
@@ -2857,7 +2886,6 @@ async function initApp() {
     endChampionFlyover();
     racetrack.active = true;
     racetrack.group.visible = true;
-    if (racetrack.closes) closeCircuit(true);
     if (cm.activeMode !== 'car') selectMode('car'); else showMode('car');
     const s = racetrack.start();
     cm.teleportActiveTo(s.x, s.z, s.heading);
@@ -2875,7 +2903,6 @@ async function initApp() {
     const cm = controllerManager, back = trackReturn;
     racetrack.active = false;
     racetrack.group.visible = false;
-    if (racetrack.closes) closeCircuit(false);
     trackReturn = null;
     elLap.hidden = true;
     selectMode(mode);
@@ -4352,6 +4379,13 @@ async function initApp() {
       return result;
     }
   });
+  streetRace = new StreetRace({ scene, cm: controllerManager, findRoute, landmarks: LANDMARKS,
+    // (a route's ends by their street, not the building beside it)
+    placeName: (x, z) => getLocationLabel(x, z).split(' · ').pop(), groundHeight,
+    notice: (t, secs) => showNotice(t, secs), chime: (pos) => { if (pos) audioSystem.cue('buschime', pos, 0.8); },
+    map: mapSystem, traffic: trafficSystem, hud: document.querySelector('.hud-top-center'),
+    onChange: () => renderControlHints(controllerManager.activeMode) });
+  window.streetRace = streetRace; // (for a look from the console, as window.ufo)
   hunt = createItemHunt({ scene, roads: ROADS, groundHeight, map: mapSystem, cm: controllerManager,
     spawn(x, z) { selectMode('person'); teleportTo(x, z); } });
   mapSystem.hunt = hunt;
@@ -4417,8 +4451,8 @@ async function initApp() {
   // their card as the player arrives in it on foot: racing-zones.js)
   activitiesPopover?.addEventListener('click', (e) => {
     const what = e.target.closest('[data-activity]')?.dataset.activity;
-    if (what === 'track') { travelBy('track'); return; }
-    if (what === 'monaco') { goToTrack(monaco); return; }
+    if (what === 'track') { raceHere(); return; }
+    if (what === 'monaco') { goToTrack(); return; }
     const course = what?.startsWith('trial-') && RACE_COURSES.find((c) => c.id === what.slice(6));
     if (!course || !foodDelivery.confirmTeleport()) return;
     selectMode('person');
@@ -5995,9 +6029,10 @@ async function initApp() {
       } else firetruckWater.reset();
     }
     racingZones?.update(dt, cameraSystem.camera);
-    mapSystem.raceRoute = racingZones?.raceRoute || (racetrack.active && racetrack.route) || null;
+    if (!streetRace?.active) mapSystem.raceRoute = racingZones?.raceRoute || null;
     mapSystem.raceRival = racingZones?.npc ? { x: racingZones.npc.position.x, z: racingZones.npc.position.z } : null;
     if (racetrack.active) updateTrack(dt);
+    streetRace?.update(dt);
     // the Night Run's gates on where the car is after this step (held on the grid through the countdown)
     nightRun.update(dt);
     gameDay.update();
@@ -6650,7 +6685,7 @@ async function initApp() {
       combat.reset(); combatKnockout.hidden = true; combatHud.hidden = true; combatRating.classList.remove('flash');
       tour?.dispose(); basketball.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); streetRace?.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       controllerManager.disposeWardrobeHat(); controllerManager.eagle?.dispose(); cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); reflectionView?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }
