@@ -360,6 +360,69 @@ body.delivery-map-open .hud-top-left .location { display: none; }
   right: var(--edge);
 }
 
+#hud-landmark-walk {
+  width: fit-content;
+  max-width: min(330px, 46vw);
+  margin-top: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+#start-landmark-walk, #start-clue-hunt {
+  margin-top: 6px;
+  background: var(--taxi);
+  color: #161616;
+}
+
+#start-landmark-walk[hidden], #start-clue-hunt[hidden], #map-clue-hunt[hidden] { display: none; }
+#clue-actions { margin-top: 4px; }
+#check-clue { color: var(--taxi); }
+
+.darts-and-guide, #open-postcard { margin-top: 6px; }
+.darts-and-guide { display: flex; gap: 5px; width: fit-content; }
+.hud-top-left:has(#hud-landmark-walk:not([hidden])) #open-feature-guide { display: none; }
+body.guiding-features .hud-top-left { z-index: 12; }
+body.guiding-features.hud-minimized .hud.hud-top-left { opacity: 1; transform: none; }
+body.guiding-features.hud-minimized .guide-target { pointer-events: auto; }
+body.guiding-features .guide-target { outline: 3px solid var(--taxi); outline-offset: 3px; }
+#feature-guide {
+  position: fixed; z-index: 13; width: min(280px, calc(100vw - 24px)); padding: 14px;
+  background: #191b20; border: 1px solid #8c7836;
+}
+#feature-guide::before {
+  content: ""; position: absolute; left: var(--arrow); top: -7px;
+  width: 12px; height: 12px; background: #191b20;
+  border: solid #8c7836; border-width: 1px 0 0 1px; transform: translateX(-50%) rotate(45deg);
+}
+#feature-guide.above::before { top: auto; bottom: -7px; transform: translateX(-50%) rotate(225deg); }
+#guide-step { color: var(--taxi); font-size: 12px; }
+#guide-title { font-size: 17px; margin: 4px 0; }
+#guide-description { color: var(--text); line-height: 1.4; }
+.guide-actions { display: flex; justify-content: space-between; margin-top: 10px; }
+#guide-next { background: var(--taxi); color: var(--taxi-ink); }
+.hud-top-left:has(:is(#postcard-panel, #darts-panel):not([hidden])) > :is(#start-landmark-walk, #start-clue-hunt, #open-postcard, .darts-and-guide) { display: none; }
+#darts-panel { width: fit-content; max-width: min(275px, 66vw); margin-top: 6px; padding: 10px; }
+#darts-title { margin: 0; color: var(--taxi); font-size: 16px; }
+#darts-panel p { margin: 6px 0; font-size: 13px; }
+#darts-retry[hidden] { display: none; }
+#postcard-panel {
+  width: min(320px, 78vw);
+  max-height: 48vh;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 10px;
+}
+#postcard-panel > header, .postcard-actions, .postcard-photos { display: flex; align-items: center; gap: 6px; }
+#postcard-panel > header { justify-content: space-between; }
+#postcard-title { margin: 0; font-size: 16px; }
+#close-postcard { font-size: 22px; width: 32px; }
+.postcard-photos figure { margin: 0; flex: 1; min-width: 0; }
+.postcard-photos img { display: block; max-height: 132px; max-width: 100%; border: 2px solid #eee6ce; }
+.postcard-photos figcaption { margin-top: 3px; font-size: 12px; }
+#postcard-feedback { font-size: 13px; margin: 8px 0; }
+#postcard-shutter { background: var(--taxi); color: #161616; }
+
 /* In its own window on the Mac the top strip is the window's title bar, which takes clicks for moving the window:
    the top panels sit below it, clear of the window's buttons */
 html.mac-window .hud-top-left,
@@ -517,6 +580,9 @@ body.hud-minimized .hud:not(.hud-top-right) > * {
 }
 
 body.hud-minimized .hud-top-left { transform: translateY(-10px); }
+body.touch-quest-hud.hud-minimized .hud-top-left { opacity: 1; transform: none; }
+body.touch-quest-hud.hud-minimized #hud-location { display: none; }
+body.touch-quest-hud.hud-minimized .hud-top-left button { pointer-events: auto; }
 body.hud-minimized .hud-bottom-left,
 body.hud-minimized .hud-bottom-right { transform: translateY(12px); }
 body.hud-minimized .hud-bottom-center { transform: translate(-50%, 12px); }
@@ -1536,6 +1602,12 @@ body[data-mode='helicopter'] .gauge-alt {
   pointer-events: auto;
 }
 
+.map-quest-actions {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+}
+
 .fullmap-modal:not(.hidden) .fullmap-header,
 .fullmap-modal:not(.hidden) .map-controls,
 .fullmap-modal:not(.hidden) .fullmap-credit { color: var(--text-3); }
@@ -2122,6 +2194,21 @@ body.racing #mode-switch { filter: grayscale(.55); }
   .race-card { padding: 24px 20px; }
   .race-hud { font-size: 13px; padding: 8px 11px; }
 }
+
+.notice.mission {
+  top: 28%;
+  bottom: auto;
+  z-index: 95;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  border-top: 3px solid var(--taxi);
+  background: #111923;
+  white-space: pre-line;
+  text-align: center;
+  font-size: clamp(18px, 3vw, 30px);
+}
+
+.notice.mission::first-line { color: var(--taxi); font-weight: 750; }
 
 /* Recording mode: the button turns red with the time running while a video records */
 #btn-record[aria-pressed="true"] { color: #ff4d4d; background: rgba(255, 60, 60, 0.14); }

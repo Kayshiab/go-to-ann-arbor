@@ -3624,14 +3624,20 @@ class ThirdPersonControllerManager {
     p.verticalVel = Math.min(0, h.verticalSpeed);
     p.grounded = false;
     // the canopy opens when the player pulls it (the jump button, pressed afresh: one held to climb doesn't count)
-    p.chute = kind === 'chute' ? { t: 0, open: 0, pulled: false, held: !!this.keys.up, vx: sn * h.speed, vz: cs * h.speed, sway: 0 } : null;
-    if (p.chute) {
-      // the camera falls back and looks up past the player to take in the canopy (eased in updateChute, back on landing)
-      p.walkCamera = true;
-    }
+    if (kind === 'chute') this.startChute(h.speed);
+    else p.chute = null;
     p.rig.reset(p.position.x, p.position.z, p.heading, personGround, this);
     h.coasting = true;
     log(kind === 'chute' ? `[helicopter] jumped out ${Math.round(h.position.y - this.helicopterFloor(h, h.position.y))} m up with a parachute` : '[helicopter] jumped down');
+  }
+
+  startChute(speed = 0) {
+    const p = this.entities.person;
+    p.grounded = false;
+    p.walkCamera = true;
+    p.chute = { t: 0, open: 0, pulled: false, held: !!this.keys.up,
+      vx: Math.sin(p.heading) * speed, vz: Math.cos(p.heading) * speed, sway: 0 };
+    return p.chute;
   }
 
   // A round canopy in maize and blue panels on its shroud lines, made the first time it's needed
@@ -3686,7 +3692,8 @@ class ThirdPersonControllerManager {
     const w = p.walkCamera, e = Math.min(1, dt * 3);
     if (w) {
       p.chaseDistance += (6 + 7 * ch.open - p.chaseDistance) * e;
-      p.chaseHeight += (3.2 - 2.4 * ch.open - p.chaseHeight) * e;
+      const height = ch.viewGround ? 19 : 3.2 - 2.4 * ch.open;
+      p.chaseHeight += (height - p.chaseHeight) * e;
       p.cameraTargetOffset.y += (-1.4 + 3.6 * ch.open - p.cameraTargetOffset.y) * e;
     }
     // steering: in free fall the body turns quickly and tracks forward (lean in, glide up to about 30 m/s, or back
@@ -3742,6 +3749,7 @@ class ThirdPersonControllerManager {
         log('[parachute] landed');
         p.verticalVel = 0;
       }
+      ch.onLanding?.(p.position, fall <= 9);
     }
   }
 

@@ -1676,7 +1676,7 @@ class CityMapSystem {
     if (this.waypoint && !this.isFullMapOpen) {
       const p = this.controllerManager.getActiveEntity().position;
       const radius = Number.isFinite(this.waypoint.arrivalRadius) ? this.waypoint.arrivalRadius : 25;
-      if (Math.hypot(p.x - this.waypoint.x, p.z - this.waypoint.z) < radius) this.waypoint = null;
+      if (!this.waypoint.clueHint && Math.hypot(p.x - this.waypoint.x, p.z - this.waypoint.z) < radius) this.waypoint = null;
     }
     // The full map covers the whole screen, radar included
     if (this.isFullMapOpen) {
@@ -1702,7 +1702,8 @@ class CityMapSystem {
       c.pts[0].z = z;
       return c.pts;
     }
-    r.route = { waypoint, x, z, pts: findRoute(x, z, waypoint.x, waypoint.z) };
+    const pts = waypoint.clueHint ? [{ x, z }, waypoint] : findRoute(x, z, waypoint.x, waypoint.z);
+    r.route = { waypoint, x, z, pts };
     return r.route.pts;
   }
 

@@ -17,12 +17,13 @@ import { LIFT } from './ground-lifts.js';
 const YD = 0.9144;
 // [x, z] of the pitch's middle, its long axis [dx, dz], and Huron's track: its middle's offset in the field's frame
 // (along, across), the half-length of its straights and the inner radius of its curves
+export const PIONEER_TRACK_CENTER = [-428, 2205.5];
 const FIELDS = [
   { name: 'Hollway Field (Pioneer High)', at: [-297.8, 2198.5], axis: [4, 117] },
   { name: 'Huron High', at: [3833, -19.5], axis: [-60, 92], track: { off: [1.3, 2.1], straight: 50, inner: 33.7, lanes: 6 } },
   { name: 'Skyline High', at: [-2338.3, -2654], axis: [3, 119] },
   // Pioneer's running track, beside Hollway Field to its west (OSM 512165619): a track with grass inside, no field
-  { name: 'Pioneer track', at: [-428, 2205.5], axis: [4, 117], trackOnly: true, track: { off: [0, 0], straight: 48.5, inner: 30.7, lanes: 6 } }
+  { name: 'Pioneer track', at: PIONEER_TRACK_CENTER, axis: [4, 117], trackOnly: true, track: { off: [0, 0], straight: 48.5, inner: 30.7, lanes: 6 } }
 ];
 
 const flat = (g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };

@@ -222,6 +222,37 @@
         </div>
       </div>
     </section>
+    <button id="start-landmark-walk" class="panel tool-btn" type="button">Start landmark walk</button>
+    <button id="start-clue-hunt" class="panel tool-btn" type="button">Start clue hunt</button>
+    <button id="open-postcard" class="panel tool-btn" type="button" aria-expanded="false" aria-controls="postcard-panel">Postcard challenge</button>
+    <div class="darts-and-guide">
+      <button id="play-darts" class="panel tool-btn" type="button">Play Parachute Darts</button>
+      <button id="open-feature-guide" class="panel tool-btn" type="button" aria-controls="feature-guide">Feature guide</button>
+    </div>
+    <section id="darts-panel" class="panel" aria-labelledby="darts-title" hidden>
+      <h2 id="darts-title">Parachute Darts</h2>
+      <p id="darts-status" role="status"></p>
+      <p id="darts-best" hidden></p>
+      <button id="darts-retry" class="tool-btn" type="button" hidden>Retry</button>
+      <button id="darts-exit" class="tool-btn" type="button">Return to exploration</button>
+    </section>
+    <div id="hud-landmark-walk" class="panel" role="status" hidden></div>
+    <div id="clue-actions" hidden>
+      <button id="check-clue" class="panel tool-btn" type="button">Check clue</button>
+      <button id="hint-clue" class="panel tool-btn" type="button">Hint</button>
+    </div>
+    <section id="postcard-panel" class="panel" hidden aria-labelledby="postcard-title">
+      <header><h2 id="postcard-title">Graffiti Alley postcard</h2><button id="close-postcard" type="button" aria-label="Close postcard challenge">×</button></header>
+      <div class="postcard-photos">
+        <figure><img src="img/graffiti-alley-postcard.jpg" alt="Painted trash can on the left and dark doorway at the back of Graffiti Alley"><figcaption>Reference</figcaption></figure>
+        <figure id="postcard-attempt" hidden><img id="postcard-photo" alt="Your photograph of the city"><figcaption id="postcard-caption">Your shot</figcaption></figure>
+      </div>
+      <p id="postcard-feedback" role="status"></p>
+      <div class="postcard-actions">
+        <button id="postcard-visit" class="tool-btn" type="button">Visit alley</button>
+        <button id="postcard-shutter" class="tool-btn" type="button">Take photo</button>
+      </div>
+    </section>
   </header>
 
   <!-- Top-Centre: the racetrack's lap clock (racetrack.js) -->
@@ -231,6 +262,18 @@
       <div class="lap-row"><span>Last</span><span id="lap-last">–:––.–––</span></div>
       <div class="lap-row"><span>Best</span><span id="lap-best">–:––.–––</span></div>
       <div id="lap-delta" class="lap-delta"></div>
+    </div>
+  </div>
+
+  <div id="feature-guide" class="panel" role="dialog" aria-labelledby="guide-title" aria-describedby="guide-description" hidden>
+    <div aria-live="polite" aria-atomic="true">
+      <span id="guide-step"></span>
+      <h2 id="guide-title"></h2>
+      <p id="guide-description"></p>
+    </div>
+    <div class="guide-actions">
+      <button id="guide-skip" class="tool-btn" type="button">Skip tour</button>
+      <button id="guide-next" class="tool-btn" type="button">Next</button>
     </div>
   </div>
 
@@ -660,6 +703,10 @@
       <button id="close-fullmap-btn" class="panel tool-btn fullmap-close" type="button" title="Close map [M / Esc]">
         <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span class="tool-label">Close</span><kbd data-key="Escape" data-pad="B">Esc</kbd>
       </button>
+      <div class="map-quest-actions">
+        <button id="map-landmark-walk" class="panel tool-btn" type="button">Start landmark walk</button>
+        <button id="map-clue-hunt" class="panel tool-btn" type="button">Start clue hunt</button>
+      </div>
     </div>
 
     <div class="map-controls">
