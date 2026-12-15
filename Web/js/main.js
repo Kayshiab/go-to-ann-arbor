@@ -1,5 +1,6 @@
 // Lamp's game runtime first: in Lamp's preview it sets the clock and random numbers before anything reads them.
 import { game, hot, save, load, log, asset, input, onInput, label, glyph, pendingRestore, rumble, BUTTON, STICK, TRIGGER } from '../lamp-game.js';
+import { createItemHunt } from './item-hunt.js';
 import { BIKE_OFF_DV, bikeOnCar } from './car-bikes.js';
 import { sunShadowPass } from './shadow-cadence.js';
 import * as THREE from 'three/webgpu';
@@ -59,7 +60,7 @@ import { createLooseCargo } from './car-cargo.js';
 import { CityMapSystem } from './city-map.js';
 import { setupSceneCulling, updateSceneCulling, cullAlso, showShadowStandIns } from './scene-culling.js';
 import { installNodeFrameIds } from './node-frame-ids.js';
-import { loadTerrain, setPools, setOnTerrain, groundHeight, waterLevel, riverDepth, streamGround, updateGroundStreaming, putStreamedGround, streamNear, groundStreamCenter } from './terrain.js';
+import { loadTerrain, setPools, setOnTerrain, groundHeight, waterLevel, nearestWater, riverDepth, streamGround, updateGroundStreaming, putStreamedGround, streamNear, groundStreamCenter } from './terrain.js';
 import { loadYardData, allYards, squareYards } from './yards.js';
 import { LIFT } from './ground-lifts.js';
 import { buildCascades, CASCADE_START } from './cascades.js';
@@ -1843,8 +1844,9 @@ async function initApp() {
   }
   // the page's half of a change of mode (buttons, hints, touch and pad controls), also for the changes the controller
   // makes on its own: thrown off a bike, knocked off by a car (controllers.js setMode)
+  let hunt;
   let selectingMode = false;
-  controllerManager.onModeChange = (mode) => { if (!selectingMode) showMode(mode); };
+  controllerManager.onModeChange = (mode) => { hunt?.switched(mode); if (!selectingMode) showMode(mode); };
   function showMode(mode) {
     touchControls.setMode(controllerManager.activeMode);
     gamepadControls.reset();
@@ -1876,9 +1878,23 @@ async function initApp() {
     if (jump && mode === 'person') { getInOrOut(); return; }
     const here = left.position, there = cm.entities[mode].position;
     const close = Math.hypot(there.x - here.x, there.z - here.z) < 40;
+    let launch;
+    if (hunt?.active && !close && mode === 'kayak') {
+      launch = nearestWater(here.x, here.z, 20);
+      if (!launch || Math.hypot(launch.x - here.x, launch.z - here.z) > 20) {
+        showNotice('Move closer to water to paddle');
+        return;
+      }
+    }
     selectMode(mode);
     if (jump) { left.leftEmpty = true; left.coasting = true; }
-    if (!close) { goToStart(mode); return; }
+    if (!close) {
+      if (hunt?.active) {
+        const at = launch || here;
+        cm.teleportActiveTo(at.x, at.z, left.heading, here.y);
+      } else goToStart(mode);
+      return;
+    }
     // taken close by, as F takes it: the person rides in it, and what they were in stands empty
     if (mode !== 'person') {
       cm.entities.person.riding = mode;
@@ -1889,6 +1905,7 @@ async function initApp() {
   // Reset game: every way of getting around back at its own start, the player in their own car on Main St, the time
   // back to now and what earlier plays left behind (parked cars swapped) forgotten
   function resetGame() {
+    hunt?.stop();
     const cm = controllerManager;
     const p = cm.entities.person;
     // a round of golf or a line in the water ended now, not left to end on its own a frame later (and its saved round
@@ -2923,6 +2940,7 @@ async function initApp() {
     trafficSystem,
     allBlocks: cityBlocks.allBlocks,
     onToggle: (open) => {
+      if (!open && hunt?.picking) hunt.stop();
       mapOpenedAt = open ? performance.now() : null;
       controllerManager.resetInput();
       // the arrows and Space are the map's while it's open (controllers.js onKey)
@@ -2934,8 +2952,11 @@ async function initApp() {
         mapHint.textContent = 'Tap to teleport · Drag to pan · Use + / − to zoom';
       }
     },
-    onTeleport: (x, z) => toFishingSpot(x, z) || teleportTo(x, z)
+    onTeleport: (x, z) => !hunt?.active && (toFishingSpot(x, z) || teleportTo(x, z))
   });
+  hunt = createItemHunt({ scene, roads: ROADS, groundHeight, map: mapSystem, cm: controllerManager,
+    spawn(x, z) { selectMode('person'); teleportTo(x, z); } });
+  mapSystem.hunt = hunt;
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.workSites = (roadWork?.closures || []).map((e) => ({ x: e.sx + e.dx * e.len / 2, z: e.sz + e.dz * e.len / 2 }));
@@ -2967,6 +2988,7 @@ async function initApp() {
 
   teleportButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (hunt.active || hunt.picking) return;
       const key = btn.getAttribute('data-teleport');
       const loc = TELEPORT_LOCATIONS[key];
       if (loc) {
@@ -3724,6 +3746,7 @@ async function initApp() {
         showNotice('Quest complete · Michigan Theater!', 3.5);
       }
     }
+    hunt.update();
     if (!XBOX || radarTick || mapSystem.isFullMapOpen) mapSystem.update();
     placeChampionSign();
     // (by the clock, as the weather is: a frame of play counts at most 0.05 s, and none while the page was hidden)

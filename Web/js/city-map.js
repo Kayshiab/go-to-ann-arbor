@@ -1073,7 +1073,8 @@ class CityMapSystem {
   // anywhere else straight there
   goTo(best) {
     this.goOnFind = null;
-    if (!best) return;
+    if (!best || this.hunt?.active) return;
+    if (this.hunt?.picking) { this.hunt.start(best.x, best.z); return; }
     const btn = best.key && document.querySelector(`[data-teleport="${best.key}"]`);
     this.toggleFullMap(false);
     if (btn) btn.click();
@@ -1082,6 +1083,12 @@ class CityMapSystem {
 
   // Teleports to a point on the full map, clearing any GPS route (you're there)
   teleportAt(mx, my, w, h) {
+    if (this.hunt?.active) return;
+    if (this.hunt?.picking) {
+      const p = this.screenToWorld(mx, my, w, h);
+      this.hunt.start(p.x, p.z);
+      return;
+    }
     let wPos = this.clampToTown(this.screenToWorld(mx, my, w, h));
     // a fishing spot's sign tapped: right onto the spot (main.js stands you there on foot, facing the water)
     const r = 12 / this.viewZoom;
@@ -1844,6 +1851,19 @@ class CityMapSystem {
     v.screen(ctx);
     const toX = (wx) => v.toX(wx);
     const toY = (wz) => v.toY(wz);
+
+    if (this.hunt?.picking) {
+      const { x, z, radius } = this.hunt.area;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(toX(x), toY(z), radius * v.s, 0, 2 * Math.PI);
+      ctx.fillStyle = 'rgba(236, 178, 26, .12)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffbf35';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // GPS route on the full map
     if (this.waypoint) {

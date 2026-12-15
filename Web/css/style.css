@@ -1829,3 +1829,10 @@ body.hud-minimized .hud-bottom-left:has(#wanted-stars.show) > :not(#wanted-stars
 }
 .notice.citation::first-line { font-weight: 700; font-size: 12px; letter-spacing: 0.1em; }
 @media (max-width: 700px) { .notice.citation { font-size: 13px; padding: 10px 16px; } }
+
+.hunt-card { padding: 12px; color: white; background: #192634; border-radius: 10px; }
+#hunt-setup label, #hunt-seed { display: block; margin-bottom: 8px; }
+#hunt-seed { width: 100%; box-sizing: border-box; }
+#hunt-panel { position: fixed; z-index: 8; left: 50%; top: 18%; transform: translateX(-50%); text-align: center; }
+#hunt-panel .tool-btn { margin: 6px auto 0; }
+#hunt-map-info:not([hidden]) + #fullmap-hover-info { display: none; }

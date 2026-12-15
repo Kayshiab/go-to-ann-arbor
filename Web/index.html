@@ -172,6 +172,7 @@
       <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" title="Teleport the active player">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
+      <button id="btn-hunt" class="tool-btn" type="button" popovertarget="hunt-setup">Item Hunt</button>
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
       </button>
@@ -195,6 +196,17 @@
   </div>
 
   <!-- Reset: everything back where a first play starts -->
+  <form id="hunt-setup" class="popover hunt-card" popover data-anchor="hud-toolbar" data-side="below">
+    <label for="hunt-seed">Enter a seed (1–5)</label>
+    <input id="hunt-seed" type="number" min="1" max="5" required inputmode="numeric">
+    <button class="tool-btn" type="submit">Use seed</button>
+    <button class="tool-btn" id="hunt-random" type="button">Random</button>
+  </form>
+  <aside id="hunt-panel" class="hunt-card" hidden>
+    <strong id="hunt-heading">Item Hunt</strong>
+    <div id="hunt-status"></div>
+    <button class="tool-btn" id="hunt-stop" type="button">Stop hunt</button>
+  </aside>
   <div id="reset-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Reset game">
     <div class="pop-title">Start over?</div>
     <button id="reset-confirm" class="pop-item" type="button"><span class="pop-name">Reset game</span><span class="pop-sub">Your car, bike, kayak and helicopter go back to the start</span></button>
@@ -449,7 +461,7 @@
 
     <div class="fullmap-footer">
       <div class="panel fullmap-status">
-        <span id="fullmap-hover-info">Click to teleport · Right-click to set a route · Drag to pan · Scroll to zoom</span>
+        <span id="hunt-map-info" hidden></span><span id="fullmap-hover-info">Click to teleport · Right-click to set a route · Drag to pan · Scroll to zoom</span>
       </div>
       <button id="map-clear-route" class="panel tool-btn map-clear-route hidden" type="button" title="Clear the GPS route">
         <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span>Clear route</span>
