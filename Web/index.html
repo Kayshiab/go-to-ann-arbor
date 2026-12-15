@@ -115,6 +115,7 @@
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.2s-6.6-5.7-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.5-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10" r="2.4"/></symbol>
       <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4.5h11.5l-2 4 2 4H5"/></symbol>
       <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11l-2.4 4 2.4 4h-11"/></symbol>
+      <symbol id="i-tour" viewBox="0 0 24 24"><path d="M6 21V3.5"/><path d="M6 4.5h11.5l-2.6 4 2.6 4H6"/></symbol>
       <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6 9 4.5zM9 4.5v13M15 6.6v13"/></symbol>
       <symbol id="i-notebook" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M3 8h4M3 12h4M3 16h4M11 8h4M11 12h4"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
@@ -258,6 +259,8 @@
     <div id="hud-quest" class="panel quest-card" aria-live="polite" hidden></div>
     <!-- the quest's messages, a short log typed in under the card (quests.js say) -->
     <div id="hud-quest-log" class="quest-log" aria-live="polite"></div>
+    <!-- the campus tour: the next stop and how far it is (campus-tour.js) -->
+    <div id="hud-tour-line" class="tour-line" aria-live="off" hidden></div>
   </header>
 
   <!-- Top-Centre: the racetrack's lap clock (racetrack.js) -->
@@ -332,6 +335,9 @@
       </button>
       <button id="btn-quest" class="tool-btn" type="button" title="Open quests" aria-controls="quest-panel" aria-expanded="false">
         <span class="quest-tool-icon" aria-hidden="true">✦</span><span class="tool-label">Quest</span>
+      </button>
+      <button id="btn-tour" class="tool-btn" type="button" title="Tour" aria-label="Tour">
+        <svg class="icon" aria-hidden="true"><use href="#i-tour"/></svg><span class="tool-label">Tour</span><span class="tour-done" aria-hidden="true" hidden>✓</span>
       </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <button id="btn-record" class="tool-btn icon-only" type="button" title="Record a video" aria-label="Record a video" aria-pressed="false">
@@ -815,5 +821,18 @@
       <button value="no" aria-keyshortcuts="2"><kbd>2</kbd> No</button>
     </form>
   </dialog>
+  <!-- The campus tour's card at each stop (campus-tour.js): the backdrop keeps clicks and taps off the game while it's open -->
+  <div id="tour-backdrop" class="tour-backdrop" hidden>
+    <div id="tour-card" class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-card-title">
+      <div class="tour-card-step"></div>
+      <h2 id="tour-card-title"></h2>
+      <p class="tour-card-text"></p>
+      <div class="tour-card-buttons">
+        <button id="tour-card-skip" type="button" hidden>Not now</button>
+        <button id="tour-card-continue" type="button">Continue</button>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>

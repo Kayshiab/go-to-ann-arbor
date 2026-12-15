@@ -587,7 +587,7 @@ body.hud-minimized .hud-bottom-left,
 body.hud-minimized .hud-bottom-right { transform: translateY(12px); }
 body.hud-minimized .hud-bottom-center { transform: translate(-50%, 12px); }
 
-body.hud-minimized .toolbar > :not(#btn-toggle-hud) {
+body.hud-minimized .toolbar > :not(#btn-toggle-hud):not(#btn-tour) {
   display: none;
 }
 
@@ -3210,3 +3210,81 @@ html.mac-window .hud-top-center { top: 58px; }
 .race-hud-medal[data-medal='gold'] { color: #ffd34d; }
 .race-hud-medal[data-medal='silver'] { color: #d9dde3; }
 .race-hud-medal[data-medal='bronze'] { color: #d58b4c; }
+
+/* The campus tour (campus-tour.js): the next stop under the place's name, the Tour button's badge once it's been
+   walked, and the card at each stop over a backdrop that keeps clicks and taps off the game */
+.tour-line {
+  max-width: 480px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 14px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+#btn-tour .tour-done { color: #ffcb05; font-weight: 800; margin-left: 2px; }
+.tour-line[hidden], #btn-tour[hidden], .tour-done[hidden], .tour-backdrop[hidden] { display: none; }
+/* (in clean view the tour line stays, as the wanted stars do: its header shows, the place's name doesn't) */
+body.hud-minimized .hud-top-left:has(#hud-tour-line:not([hidden])) { opacity: 1; }
+body.hud-minimized .hud-top-left:has(#hud-tour-line:not([hidden])) > :not(#hud-tour-line) { opacity: 0; }
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 8, 12, 0.28);
+}
+.tour-card {
+  width: min(440px, 90vw);
+  padding: 20px 22px 18px;
+  color: var(--text);
+  background: var(--grain), var(--glass-strong);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 28px 60px -22px rgba(0, 0, 0, 0.8), 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.tour-card-step {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffcb05;
+}
+.tour-card h2 { margin: 6px 0 10px; font-size: 22px; font-weight: 700; line-height: 1.2; }
+.tour-card-text { margin: 0 0 16px; font-size: 15px; line-height: 1.5; color: rgba(255, 255, 255, 0.9); }
+/* (the popup as the game opens has a second, quieter button: Not now) */
+.tour-card-buttons { display: flex; justify-content: flex-end; gap: 10px; }
+#tour-card-skip {
+  padding: 9px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+}
+#tour-card-skip:hover { background: var(--hover); }
+#tour-card-skip[hidden] { display: none; }
+#tour-card-continue {
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  color: #121314;
+  background: var(--text);
+  cursor: pointer;
+}
+#tour-card-continue:hover { background: #ffcb05; }

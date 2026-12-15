@@ -76,6 +76,8 @@ import { buildDeliveryScene } from './delivery-scene.js';
 import { deliveryPhone } from './delivery-phone.js';
 import { GolfPlay } from './golf-play.js';
 import { QuestSystem as MissionQuests } from './quest-missions.js';
+import { CampusTour } from './walking-tour.js';
+import { TOUR_STOPS as WALK_TOUR_STOPS, TOUR_START as WALK_TOUR_START, DONE_CARD as WALK_DONE_CARD } from './tour-stops.js';
 import { FishingPlay } from './fishing-play.js';
 import { QuestSystem } from './quests.js';
 import { StreetTalk } from './street-talk.js';
@@ -1926,6 +1928,8 @@ async function initApp() {
   const carRadio = new CarRadio();
   // split screen's state (see showSplit), here before anything that reads it
   const split = { on: false, second: null, view: null, offered: false, kept: null, drawn: false };
+  // the campus walking tour (campus-tour.js), made once the map and teleporting are (below)
+  let tour = null;
   const swingFoci = [null, null];
   // a swing's chain creaking on its hook at the end of its arc (audio-events.js creak)
   const swingCreak = (at, loud) => audioSystem?.cue('creak', at, loud);
@@ -2599,6 +2603,8 @@ async function initApp() {
     if (nightRun.active) nightRun.quit();
     foodDelivery.endShift();
     if (acorns.active) acorns.quit();
+    // (a campus tour stops, keeping how far it got)
+    tour?.onReset();
     p.fallen = null;
     // (and the computer judged afresh: see watchWork)
     save('slowWork', null);
@@ -4065,6 +4071,74 @@ async function initApp() {
     return teleportTo(s.x, s.z, Math.atan2(Math.cos(s.faceA), Math.sin(s.faceA)), 0, true);
   }
 
+  // The campus walking tour (campus-tour.js, its stops in tour-stops.js): the Tour button starts it, the player walks
+  // the stops in order on foot, and a card at each tells its story. While a card's open the player's held still the way
+  // the full map holds them (and the map's toolbar popovers close)
+  {
+    const backdrop = document.getElementById('tour-backdrop');
+    const cardStep = backdrop.querySelector('.tour-card-step');
+    const cardTitle = document.getElementById('tour-card-title');
+    const cardText = backdrop.querySelector('.tour-card-text');
+    const cardButton = document.getElementById('tour-card-continue');
+    const skipButton = document.getElementById('tour-card-skip');
+    const tourLine = document.getElementById('hud-tour-line');
+    const tourButton = document.getElementById('btn-tour');
+    let lineShown = null;
+    tour = new CampusTour({
+      stops: WALK_TOUR_STOPS, start: WALK_TOUR_START, doneCard: WALK_DONE_CARD, cm: controllerManager,
+      teleport: (x, z, heading) => teleportTo(x, z, heading, 0),
+      // on foot as the Teleport menu does it for its on-foot places; a bus rider gets off first
+      toFoot: () => {
+        if (controllerManager.entities.person.onBus) { showNotice('Get off the bus first'); return false; }
+        if (golf.active) golf.quit();
+        if (fishing.active) fishing.quit();
+        if (controllerManager.activeMode !== 'person') selectMode('person');
+        return true;
+      },
+      waypoint: { get: () => mapSystem.waypoint, set: (w) => { mapSystem.waypoint = w; } },
+      // (the same four as the full map's onToggle)
+      freezeInput: (on) => {
+        if (on) closePopovers();
+        controllerManager.resetInput();
+        controllerManager.keysSuspended = on;
+        touchControls.setEnabled(!on);
+        gamepadControls.setEnabled(!on);
+      },
+      ui: {
+        showCard: (step, title, text, buttonText, secondText) => {
+          cardStep.textContent = step;
+          cardTitle.textContent = title;
+          cardText.textContent = text;
+          cardButton.textContent = buttonText;
+          skipButton.textContent = secondText || '';
+          skipButton.hidden = !secondText;
+          backdrop.hidden = false;
+          cardButton.focus({ preventScroll: true });
+        },
+        hideCard: () => { backdrop.hidden = true; cardButton.blur(); },
+        // (written only when it changes: it's set each frame)
+        line: (text) => {
+          if (text === lineShown) return;
+          lineShown = text;
+          tourLine.textContent = text;
+          tourLine.hidden = !text;
+        },
+        button: (label, done) => {
+          tourButton.querySelector('.tool-label').textContent = label;
+          const name = done ? `${label} (walked)` : label;
+          tourButton.title = name;
+          tourButton.setAttribute('aria-label', name);
+          tourButton.querySelector('.tour-done').hidden = !done;
+        }
+      },
+      save, load
+    });
+    tour.restore();
+    tourButton.addEventListener('click', () => tour.toggle());
+    cardButton.addEventListener('click', () => tour.continue());
+    skipButton.addEventListener('click', () => tour.dismiss());
+  }
+
   teleportButtons.forEach((btn) => {
     btn.addEventListener('click', (event) => {
       if (hunt.active || hunt.picking) return;
@@ -4690,6 +4764,10 @@ async function initApp() {
     if (on === split.drawn) return;
     if (!on && split.second && paintball.players.has(split.second.cm)) paintball.quit(split.second.cm);
     split.drawn = on;
+    // the campus tour is the first player's alone: it stops (keeping how far it got) while the screen's split
+    if (on && tour?.running) tour.stop();
+    const tourButton = document.getElementById('btn-tour');
+    if (tourButton) tourButton.hidden = on;
     if (on) {
       joinSecondPlayer();
       split.view ??= createSplitView(renderer, { samples: QUALITY.antialias ? 4 : 0 });
@@ -4767,7 +4845,7 @@ async function initApp() {
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
       if (!phone.open) {
-        if (!mapSystem.isFullMapOpen && !diagDialog.open) championPad(f.pads[0]);
+        if (!mapSystem.isFullMapOpen && !diagDialog.open && !tour?.cardOpen) championPad(f.pads[0]);
         gamepadControls.supply(f.pads[0]);
         gamepadControls.update(dt);
       }
@@ -4786,6 +4864,10 @@ async function initApp() {
     foodDeliveryHud.update(dt);
     acorns.update(dt);
     missions?.update(dt);
+    // the campus tour: the pad's A presses a stop card's button, and the walk's checked (the first player's alone)
+    if (tour.cardOpen && f.pads[0] && (f.pads[0].pressed & BUTTON.A)) tour.continue();
+    else if (tour.cardOpen && f.pads[0] && (f.pads[0].pressed & BUTTON.B)) tour.dismiss();
+    if (!split.drawn) tour.tick();
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -5189,6 +5271,8 @@ async function initApp() {
         if (loadingOverlay && window.lampPreview) loadingOverlay.style.transition = 'none';
         if (loadingOverlay) loadingOverlay.classList.add('hidden');
         featureGuide.welcome();
+        // the campus tour's popup, once the city's on screen (not after a change of code, nor in split screen)
+        if (!split.drawn) tour?.offer();
         warm.compiled = true;
         // every kind of car ready to get into, compiled a few seconds into play (compileLater)
         const carsReady = compileLater([controllerManager.carsToPrepare()], { detached: true, what: 'cars to get into' });
@@ -5369,7 +5453,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
+    dispose() { tour?.dispose(); questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
