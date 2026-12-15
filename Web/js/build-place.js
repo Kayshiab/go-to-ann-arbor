@@ -165,11 +165,14 @@ export class BuildPlacer {
 
   // whether a piece can't go where a built one is: a ramp under a floor or a roof (or a floor or a roof over a ramp) of the
   // cell's own stack, as the ramp's high end would meet it, and the walker going up it would be stopped at the head (the
-  // ceiling rule, step 9, doesn't lift this: it only stops a jump); a ramp and a roof at one level share the cell's space
+  // ceiling rule, step 9, doesn't lift this: it only stops a jump); a ramp and a roof at one level share the cell's space.
+  // Likewise a roof under a floor or a roof one level up: its ridge is 1.1 m under the one above, which is a wall to a
+  // walker going up the slope (stepOn's head room) and would shove them out from under it, off the roof
   stacked(piece) {
     const g = this.grid, at = (slot, dy) => g.has(`${piece.plot}:${slot}:${piece.ix}:${piece.iy + dy}:${piece.iz}`);
     if (piece.kind === 'ramp') return at('f', 1) || at('o', 1) || at('o', 0);
-    if (piece.kind === 'floor' || piece.kind === 'roof') return at('r', -1) || (piece.kind === 'roof' && at('r', 0));
+    if (piece.kind === 'floor') return at('r', -1) || at('o', -1);
+    if (piece.kind === 'roof') return at('r', -1) || at('r', 0) || at('f', 1) || at('o', 1) || at('o', -1);
     return false;
   }
 
