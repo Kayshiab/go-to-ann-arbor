@@ -1,4 +1,5 @@
-import { TIER, XBOX } from './device-tier.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { QUALITY_CHOOSABLE, TIER, XBOX } from './device-tier.js';
 // Trees kept apart on the Xbox were tried (half the triangles, ~140 more draws) and made frames no faster: there each
 // draw costs ~70 us, and triangles barely count. Set here, not in its tier, so a change rebuilds only the street details.
 const MERGE_TREES = TIER.mergeTrees;
@@ -951,7 +952,7 @@ function placeCards(sp, branches, lod, tileMeters, rng, crown) {
 
 // One species / variant: [lod0, lod1, lod2] geometries. Bare (winter): no leaf cards, and near by the twigs and
 // branches the cards stood for drawn as bark instead (far off, the limbs alone)
-function buildTreeGeometries(speciesIndex, variant, tileMeters) {
+function buildTreeGeometries(speciesIndex, variant, tileMeters, closeDetail = false) {
   const sp = SPECIES[speciesIndex];
   const seed = 7919 * (speciesIndex + 1) + 104729 * (variant + 1);
   const branches = growTree(sp, seed);
@@ -975,13 +976,15 @@ function buildTreeGeometries(speciesIndex, variant, tileMeters) {
     .map((c) => ({ ...c, mirror: canopyRng() < 0.5, random: canopyRng() }));
 
   const geos = [];
-  for (let lod = 0; lod < 3; lod++) {
+  for (let lod = 0; lod < (closeDetail ? 1 : 3); lod++) {
     const gb = new TreeGeometryBuilder();
     const rng = mulberry32(seed + lod * 31337);
     const aoAt = (p) => crown.barkAO(p);
     // Small twigs are drawn in the leaf cards; simplify the remaining bark with distance.
     for (const b of branches) {
-      if (lod === 0 && b.level <= 2) {
+      if (closeDetail) {
+        addTube(gb, b, [9, 6, 4, 3][b.level], [1, 2, 3, 4][b.level], aoAt, swayWeight);
+      } else if (lod === 0 && b.level <= 2) {
         addTube(gb, b, [5, 3, 3][b.level], [2, 3, 4][b.level], aoAt, swayWeight);
       } else if (lod === 1 && b.level <= 1) {
         addTube(gb, b, 3, b.level === 0 ? 4 : 8, aoAt, swayWeight);
@@ -991,14 +994,64 @@ function buildTreeGeometries(speciesIndex, variant, tileMeters) {
     }
     const cards = (lod === 0 ? cards0 : lod === 1 ? placeCards(sp, branches, lod, tileMeters, rng, crown) : [])
       .map((c) => ({ ...c, mirror: rng() < 0.5, random: rng() }))
-      .filter((_, i) => i % 2 === 0);
-    for (const c of cards) addCard(gb, c.at, c.up, c.face, c.size, c.tile, c.mirror, c.random, crown);
+      .filter((_, i) => closeDetail || i % 2 === 0);
+    for (const c of cards) addCard(gb, c.at, c.up, c.face, c.size * (closeDetail ? 0.82 : 1), c.tile, c.mirror, c.random, crown);
     for (const c of canopyCards) addCard(gb, c.at, c.up, c.face, c.size, c.tile, c.mirror, c.random, crown);
     const g = gb.build();
     g.userData = { species: sp.name, variant, lod, cards: cards.length + canopyCards.length, triangles: gb.idx.length / 3 };
+    if (lod === 0) g.userData.crown = crown;
     geos[lod] = g;
   }
   return geos;
+}
+
+// Fit the baked canopy to the native variant before applying its placement
+// matrix. Keep the bottom ring centered and at the native trunk radius.
+function fitDetailTree(branches, leaves, crown, top, species) {
+  const gb = new TreeGeometryBuilder();
+  const leafBounds = leaves.boundingBox;
+  const leafSize = leafBounds.getSize(new V3());
+  const leafCenter = leafBounds.getCenter(new V3());
+  const sx = 2 * crown.R.x / leafSize.x, sz = 2 * crown.R.z / leafSize.z;
+  const dx = crown.C.x - leafCenter.x * sx, dz = crown.C.z - leafCenter.z * sz;
+  const sourceTop = Math.max(leafBounds.max.y, branches.boundingBox.max.y);
+  const sourceCrownBase = Math.max(0.01, leafBounds.min.y);
+  const crownBase = Math.min(top * 0.9, Math.max(0.1, crown.bottom));
+  const syLow = crownBase / sourceCrownBase;
+  const syHigh = (top - crownBase) / (sourceTop - sourceCrownBase);
+  const base = branches.attributes.position;
+  const baseRadius = Math.hypot(base.getX(0), base.getZ(0));
+  const baseScale = species.trunk.r / baseRadius;
+  const [ox, oy] = tileOrigin(species.tile);
+  const rng = mulberry32(0xad9277);
+  const p = new V3(), n = new V3();
+
+  for (const [source, isLeaf] of [[branches, 0], [leaves, 1]]) {
+    const { position, normal, uv } = source.attributes;
+    const start = gb.pos.length / 3;
+    let phase = 0;
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      const baseBlend = smooth(0, sourceCrownBase, p.y);
+      const localX = lerp(baseScale, sx, baseBlend), localZ = lerp(baseScale, sz, baseBlend);
+      const sy = p.y <= sourceCrownBase ? syLow : syHigh;
+      const y = p.y <= sourceCrownBase ? p.y * sy : crownBase + (p.y - sourceCrownBase) * sy;
+      p.set(p.x * localX + dx * baseBlend, y, p.z * localZ + dz * baseBlend);
+      n.fromBufferAttribute(normal, i);
+      n.set(n.x / localX, n.y / sy, n.z / localZ).normalize();
+      if (isLeaf) {
+        if (i % 4 === 0) phase = rng();
+        const shade = crown.shade(p, n);
+        const u = (ox + GUTTER + uv.getX(i) * (TILE - 2 * GUTTER)) / ATLAS_SIZE;
+        const v = (oy + TILE - GUTTER - uv.getY(i) * (TILE - 2 * GUTTER)) / ATLAS_SIZE;
+        gb.vertex(p, shade.n, u, v, 1, shade.ao, 1, phase);
+      } else {
+        gb.vertex(p, n, uv.getX(i), uv.getY(i), 0, crown.barkAO(p), smooth(0, crownBase, p.y), 0);
+      }
+    }
+    for (const index of source.index.array) gb.idx.push(start + index);
+  }
+  return gb.build();
 }
 
 // Christmas lights on a tree of a species and variant, in its own frame (holidays.js): round the trunk and limbs in
@@ -1289,6 +1342,7 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
   const meshes = [];
   const counts = [];
   const lit = new Map(), litMeshes = [];
+  const nativeShape = new Uint8Array(capacity);
   const litOf = new Map(); // (Lamp: a lit tree's index to its lights' group and instance, to knock them over with it)
 
   for (let n = 0; n < list.length; n++) {
@@ -1311,6 +1365,7 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
       litOf.set(i, [l, l.trees.length]);
       l.trees.push({ shape: treeLightsGeometry(sp, variant), matrix: dummy.matrix.clone(), at: 0 });
     }
+    nativeShape[i] = !!(t.champion || t.spread || litOf.has(i));
     seasonTint(sp, r1, r2, r3, tint);
     data.set([tint.r, tint.g, tint.b, sp + r2 * 0.999], i * 4);
     px[i] = t.x;
@@ -1433,6 +1488,7 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
 
   // Repack only cells whose trees changed level; the meshes and their buffer capacities stay fixed.
   const dirtyCells = new Set();
+  let detailTrees = new Set(), detailRevision = 0, disposed = false;
   function rebuild() {
     for (const cell of dirtyCells) {
       const mIndices = cell.meshIndices;
@@ -1452,7 +1508,7 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
       for (let k = 0; k < trees.length; k++) {
         const i = trees[k];
         const l = lod[i];
-        if (l === 255 || (l === 2) !== cell.far) continue;
+        if (l === 255 || (l === 2) !== cell.far || detailTrees.has(i)) continue;
         const mi = meshOf[i * 3 + l];
         const mesh = instanced[mi];
         const c = counts[mi]++;
@@ -1678,6 +1734,7 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
     if (i === undefined) return;
     if (!standing) standing = mats.slice();
     _m.fromArray(standing, i * 16).premultiply(turn).toArray(mats, i * 16);
+    if (detailTrees.has(i)) detailRevision++;
     // its Christmas lights go over with it
     const lights = litOf.get(i);
     if (lights?.[0].mesh) {
@@ -1697,6 +1754,7 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
 
   // A new day: every tree's tint again (its leaves on or off are the material's), drawn at its level as it is
   function retint() {
+    if (detailTrees.size) detailRevision++;
     for (const [t, i] of indexOf) {
       const [r1, r2, r3] = randomsOf(t);
       seasonTint(Math.floor(data[i * 4 + 3]), r1, r2, r3, tint);
@@ -1711,6 +1769,7 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
 
   // the meshes' own buffers given back (the trees' shapes are shared, and stay)
   function dispose() {
+    disposed = true;
     seasonFields.delete(retint);
     group.removeFromParent();
     for (const m of litMeshes) m.geometry.dispose(); // (each square's lights its own)
@@ -1721,7 +1780,37 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
       mesh.dispose();
     }
   }
-  return { group, update: (p, ...more) => { showLights(p); return update(p, ...more); }, info, pose, instanced, dispose, get N() { return N; }, indexOf, list };
+  const field = {
+    group, update: (p, ...more) => { showLights(p); return update(p, ...more); },
+    info, pose, instanced, dispose, get N() { return N; }, indexOf, list,
+    get detailRevision() { return detailRevision; },
+    detailCandidates(focus, radius, out) {
+      const radiusSq = radius * radius;
+      const planted = standing || mats;
+      for (const cell of cellList) {
+        if (Math.hypot(cell.cx - focus.x, cell.cz - focus.z) > cell.radius + radius) continue;
+        for (const index of cell.trees) {
+          if (nativeShape[index]) continue;
+          const dy = planted[index * 16 + 13] - focus.y;
+          const distance = (px[index] - focus.x) ** 2 + dy ** 2 + (pz[index] - focus.z) ** 2;
+          if (distance <= radiusSq) out.push({ field, index, distance, kind: kindOf[index] });
+        }
+      }
+    },
+    setDetailTrees(next) {
+      if (disposed) return;
+      const mark = (index) => { dirtyCells.add(cellOf[index]); dirtyCells.add(farOf[index]); };
+      for (const index of detailTrees) if (!next.has(index)) mark(index);
+      for (const index of next) if (!detailTrees.has(index)) mark(index);
+      detailTrees = next;
+      if (dirtyCells.size) rebuild();
+    },
+    drawDetailTree(index, mesh, slot) {
+      mesh.instanceMatrix.array.set(mats.subarray(index * 16, index * 16 + 16), slot * 16);
+      mesh.geometry.attributes.aTreeData.array.set(data.subarray(index * 4, index * 4 + 4), slot * 4);
+    }
+  };
+  return field;
   }
 
   // the trunks of a field's trees, solid to the player, each to be knocked over (knockdowns.js)
@@ -1734,6 +1823,118 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
     }
     return out;
   };
+
+  const detailBudget = QUALITY_CHOOSABLE && new URLSearchParams(globalThis.location?.search).get('golfTrees') !== '0'
+    ? { full: [10, 40], light: [6, 34], slow: [3, 24] }[TIER.name] : null;
+  const detailMeshes = new Map(), requestedKinds = new Set();
+  const assetDir = new URL('../assets/ez-trees/', import.meta.url);
+  let detailLoader, detailMaterial;
+  let wantedTrees = [], selectedTrees = [], selectedFields = new Map(), detailCheckAt = 0;
+  const lastFocus = new V3(Infinity, Infinity, Infinity), lastOther = lastFocus.clone();
+
+  function loadDetailMaterial() {
+    const loader = new THREE.TextureLoader();
+    return Promise.all(['Color', 'NormalGL', 'Roughness'].map(async name => {
+      const map = await loader.loadAsync(new URL(`bark-${name}.jpg`, assetDir).href);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      if (name === 'Color') map.colorSpace = THREE.SRGBColorSpace;
+      return map;
+    })).then(([color, normal, roughness]) => createTreeMaterial(atlas.texture, {
+      barkMaps: { color, normal, roughness }
+    }));
+  }
+
+  async function loadDetailMesh(kind) {
+    requestedKinds.add(kind);
+    const species = Math.floor(kind / 2), variant = kind % 2;
+    const sp = SPECIES[species];
+    detailLoader ??= new GLTFLoader();
+    detailMaterial ??= loadDetailMaterial();
+    try {
+      const [model, mat] = await Promise.all([
+        detailLoader.loadAsync(new URL(`${sp.name}-${variant}.glb`, assetDir).href),
+        detailMaterial
+      ]);
+      const branches = model.scene.getObjectByName('branches').geometry;
+      const leaves = model.scene.getObjectByName('leaves').geometry;
+      const crown = geos[species][variant][0].userData.crown;
+      const geo = fitDetailTree(branches, leaves, crown, heightOf[species][variant], sp);
+      geo.setAttribute('aTreeData', new THREE.InstancedBufferAttribute(new Float32Array(detailBudget[0] * 4), 4));
+      const mesh = new THREE.InstancedMesh(geo, mat, detailBudget[0]);
+      mesh.name = 'EZTreeDetail';
+      mesh.frustumCulled = false;
+      mesh.castShadow = TIER.shadows !== false;
+      mesh.receiveShadow = true;
+      mesh.count = 0;
+      mesh.visible = false;
+      group.add(mesh);
+      detailMeshes.set(kind, mesh);
+    } catch (error) {
+      console.warn(`[trees] Could not load ${sp.name} detail ${variant}`, error);
+    }
+  }
+
+  function refreshDetailTrees() {
+    for (const mesh of detailMeshes.values()) mesh.count = 0;
+    for (const tree of selectedTrees) {
+      const mesh = detailMeshes.get(tree.kind);
+      tree.field.drawDetailTree(tree.index, mesh, mesh.count++);
+      tree.revision = tree.field.detailRevision;
+    }
+    for (const mesh of detailMeshes.values()) {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.geometry.attributes.aTreeData.needsUpdate = true;
+    }
+  }
+
+  function updateDetailTrees(focus, other, fields) {
+    if (!detailBudget) return;
+    const now = performance.now();
+    const moved = (p, previous) => previous.distanceToSquared(p) > 36;
+    if (now >= detailCheckAt || moved(focus, lastFocus) ||
+        (other ? moved(other, lastOther) : Number.isFinite(lastOther.x))) {
+      lastFocus.copy(focus);
+      if (other) lastOther.copy(other);
+      else lastOther.set(Infinity, Infinity, Infinity);
+      const candidates = [];
+      for (const field of fields) {
+        field.detailCandidates(focus, detailBudget[1], candidates);
+        if (other) field.detailCandidates(other, detailBudget[1], candidates);
+      }
+      // Sorting both views together keeps the closest occurrence of a tree
+      // visible to both players, within one shared budget.
+      candidates.sort((a, b) => a.distance - b.distance);
+      wantedTrees = [];
+      const seen = new Map();
+      for (const tree of candidates) {
+        if (!seen.has(tree.field)) seen.set(tree.field, new Set());
+        const indices = seen.get(tree.field);
+        if (indices.has(tree.index)) continue;
+        indices.add(tree.index);
+        wantedTrees.push(tree);
+        if (!requestedKinds.has(tree.kind)) void loadDetailMesh(tree.kind);
+        if (wantedTrees.length === detailBudget[0]) break;
+      }
+      detailCheckAt = now + 180;
+    }
+    const ready = wantedTrees.filter(tree => detailMeshes.has(tree.kind));
+    const changed = ready.length !== selectedTrees.length || ready.some((tree, i) =>
+      tree.field !== selectedTrees[i].field || tree.index !== selectedTrees[i].index);
+    if (changed) {
+      const next = new Map();
+      for (const tree of ready) {
+        if (!next.has(tree.field)) next.set(tree.field, new Set());
+        next.get(tree.field).add(tree.index);
+      }
+      for (const field of selectedFields.keys()) if (!next.has(field)) field.setDetailTrees(new Set());
+      for (const [field, indices] of next) field.setDetailTrees(indices);
+      selectedFields = next;
+      selectedTrees = ready;
+    }
+    if (changed || selectedTrees.some(tree => tree.revision !== tree.field.detailRevision)) refreshDetailTrees();
+  }
 
   const stats = {
     trees: 0,
@@ -1756,7 +1957,11 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
     group.userData.terrain = 'set';
     group.matrixAutoUpdate = false;
     group.matrixWorldAutoUpdate = false;
-    return { group, material, atlas, update: field.update, meshes: field.instanced, stats, sites: plantedSites,
+    return { group, material, atlas, update(position, other, golfFocus) {
+      const changed = field.update(position, other);
+      updateDetailTrees(golfFocus ?? position, other, [field]);
+      return changed;
+    }, meshes: field.instanced, stats, sites: plantedSites,
       info: field.info, pose: field.pose, obstacles: () => obstaclesOf(field) };
   }
 
@@ -1849,7 +2054,7 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
   // `position2`: the second player's view in split screen; the squares near either are planted, and each square's trees
   // take their detail from the nearer of the two
   let last2X = NaN, last2Z = NaN;
-  function update(position, position2 = null) {
+  function update(position, position2 = null, golfFocus = null) {
     const x = position.x, z = position.z;
     const two = Number.isFinite(position2?.x) && Number.isFinite(position2?.z);
     const x2 = two ? position2.x : NaN, z2 = two ? position2.z : NaN;
@@ -1878,11 +2083,15 @@ function createTreeField(_scene, sites, colliders = [], { stream = 0, at = null 
       do r = growing.steps.next(); while (!r.done && performance.now() < until);
       if (r.done) { settle(growing.k, r.value, added); growing = null; }
     }
-    if (added.length || removed.length) onObstacles?.(added, removed);
+    if (added.length || removed.length) {
+      detailCheckAt = 0;
+      onObstacles?.(added, removed);
+    }
     let changed = false;
     if (two) {
       for (const [k, field] of planted) if (field.update(chunkDistance(k, x2, z2) < chunkDistance(k, x, z) ? position2 : position)) changed = true;
     } else for (const field of planted.values()) if (field.update(position)) changed = true;
+    updateDetailTrees(golfFocus ?? position, two ? position2 : null, planted.values());
     return changed;
   }
   console.info(`[trees] ${stats.trees} trees in ${chunks.size} square kilometres, ${planted.size} planted near the start`);

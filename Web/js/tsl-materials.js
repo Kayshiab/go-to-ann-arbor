@@ -18,6 +18,7 @@ import {
   positionView,
   positionViewDirection,
   normalLocal,
+  normalMap,
   normalWorld,
   normalWorldGeometry,
   normalGeometry,
@@ -2007,7 +2008,7 @@ const TREE_WIND = treeWind.dir;
  * pass (alpha-tested in the shadow maps: dappled shadows). Wind: gusts rolling across the city sway the crowns
  * (shadows follow), branches bob and leaves flutter.
  */
-function createTreeMaterial(leafAtlas, { merged = false } = {}) {
+function createTreeMaterial(leafAtlas, { merged = false, barkMaps = null } = {}) {
   // Use alpha-test nodes rather than `alphaTest`: switching that property on the shared shadow material
   // changes its version and forces shader-cache checks for shadow casters.
   const mat = new TreeNodeMaterial({
@@ -2102,16 +2103,21 @@ function createTreeMaterial(leafAtlas, { merged = false } = {}) {
     // (lifted: under the crown's shade and the street's sky occlusion the old values read as black)
     const furrowed = mix(color(0x2e261f), color(0x5c5043), smoothstep(0.35, 0.9, ridge)).mul(1.6);
     const planeBark = mix(mix(color(0x645e4b), color(0x948c73), smoothstep(0.56, 0.66, n2)), color(0x4a3f31), smoothstep(0.3, 0.22, n2)).mul(1.2);
-    const bark = mix(furrowed, planeBark, step(species, 0.5)).mul(crownAO.mul(0.25).add(0.75));
+    const proceduralBark = mix(furrowed, planeBark, step(species, 0.5));
+    const bark = (barkMaps ? mix(proceduralBark, texture(barkMaps.color, bu).rgb, 0.65) : proceduralBark)
+      .mul(crownAO.mul(0.25).add(0.75));
 
     if (smoothEdges) Discard(alpha.lessThan(0.01));
     return vec4(mix(bark, foliage, isLeaf), alpha);
   })();
 
-  mat.roughnessNode = mix(float(0.93), float(0.72).sub(leaf.r.mul(0.1)), isLeaf);
+  const barkRoughness = barkMaps ? texture(barkMaps.roughness, uv()).r : float(0.93);
+  mat.roughnessNode = mix(barkRoughness, float(0.72).sub(leaf.r.mul(0.1)), isLeaf);
 
-  // Card normals are crown-shell normals on both faces: no back-face flip
-  mat.normalNode = normalViewGeometry;
+  // Card normals are crown-shell normals on both faces.
+  mat.normalNode = barkMaps
+    ? mix(normalMap(texture(barkMaps.normal, uv()), vec2(0.55)), normalViewGeometry, isLeaf).normalize()
+    : normalViewGeometry;
 
   // Sky light: street-canyon occlusion, deep inside the crown far less
   mat.aoNode = canyonSkyAONode().mul(crownAO.mul(mix(float(0.45), float(0.75), isLeaf)).add(mix(float(0.55), float(0.25), isLeaf)));
@@ -3650,8 +3656,14 @@ function createWaterMaterial() {
   mat.side = THREE.DoubleSide;
 
   const waveTex = getWaterWaveTexture();
+  const profile = attribute('waterProfile', 'vec3');
   const harbourY = TOWN_BOUNDS ? TOWN_BOUNDS.waterLevel : -2.2;
-  const pond = smoothstep(harbourY + 1.0, harbourY + 2.0, positionWorld.y);
+  const originalPond = smoothstep(harbourY + 1, harbourY + 2, positionWorld.y);
+  const upgraded = profile.z;
+  const pond = mix(originalPond, profile.y, upgraded);
+  const shallows = float(1).sub(smoothstep(0.08, 1.35, profile.x)).mul(upgraded);
+  const pondCalm = mix(float(1), mix(float(0.42), float(0.34), upgraded), pond);
+
 
   // [tile size (m), rotation (rad), RMS slope]: incommensurate scales & angles so no pattern repeats
   const LAYERS = [
@@ -3685,13 +3697,13 @@ function createWaterMaterial() {
   const waves = Fn(() => {
     const p = positionWorld.xz;
     const t = time;
-    const q = p.mul(mix(float(1.0), float(2.6), pond)); // sheltered ponds: finer ripples
+    const q = p.mul(mix(float(1), mix(float(2.6), float(3), upgraded), pond)); // sheltered ponds: finer ripples
 
     // Wind patches drifting with the breeze: large-scale wave energy that reads from the air and hides tiling
     const gustA = noise2D(p.mul(0.0047).add(vec2(t.mul(0.011), t.mul(-0.007))));
     const gustB = noise2D(p.mul(0.0135).add(vec2(t.mul(-0.009), t.mul(0.013))).add(31.7));
     const gust = smoothstep(0.18, 0.82, gustA.mul(0.62).add(gustB.mul(0.38)));
-    const energy = mix(float(0.45), float(1.3), gust).mul(mix(float(1.0), float(0.42), pond)).toVar();
+    const energy = mix(float(0.45), float(1.3), gust).mul(pondCalm).toVar();
 
     const slope = vec2(0.0, 0.0).toVar();
     const variance = energy.mul(energy).mul(0.0022).toVar(); // capillary ripples, always below a pixel
@@ -3701,7 +3713,8 @@ function createWaterMaterial() {
       const s = Math.sin(rot);
       const speed = (0.8 * Math.sqrt(L / 9)) / L; // ~phase speed of the tile's dominant waves, in tiles per second
       const uv = vec2(q.x.mul(c).sub(q.y.mul(s)), q.x.mul(s).add(q.y.mul(c))).div(L)
-        .add(vec2(Math.cos(0.3) * speed, Math.sin(0.3) * speed).mul(t));
+        .add(mix(vec2(Math.cos(0.3), Math.sin(0.3)), vec2(treeWind.dir.x.mul(c).sub(treeWind.dir.y.mul(s)),
+          treeWind.dir.x.mul(s).add(treeWind.dir.y.mul(c))), upgraded).mul(t.mul(speed)));
       const smp = texture(waveTex, uv);
       const amp = energy.mul(sigma);
       slope.addAssign(vec2(smp.x.mul(c).add(smp.y.mul(s)), smp.y.mul(c).sub(smp.x.mul(s))).mul(amp));
@@ -3723,7 +3736,7 @@ function createWaterMaterial() {
   mat.normalNode = cameraViewMatrix.transformDirection(waterNormal);
 
   // GGX alpha ≈ RMS slope of the unresolved waves (Beckmann m), roughness = sqrt(alpha); murkier ponds a touch duller
-  mat.roughnessNode = max(clamp(pow(variance, 0.25).add(pond.mul(0.05)), 0.08, 0.65), foam.mul(0.85));
+  mat.roughnessNode = max(clamp(pow(variance, 0.25).add(pond.mul(mix(float(0.05), float(-0.035), upgraded))), 0.08, 0.65), foam.mul(0.85));
 
   const viewDir = normalize(cameraPosition.sub(positionWorld));
   const fresnel = pow(float(1.0).sub(clamp(dot(waterNormal, viewDir), 0.0, 1.0)), 5.0).mul(0.98).add(0.02);
@@ -3733,7 +3746,7 @@ function createWaterMaterial() {
   mat.transparent = true;
   // (two passes, back faces then front: in one, a both-sided see-through surface draws its two sides in whatever order
   // its triangles come, and the cascades' raised waves flickered between them)
-  mat.opacityNode = mix(clamp(max(float(0.58).add(fresnel.mul(0.9)), foam), 0.0, 1.0), float(0.7), float(1).sub(float(frontFacing)));
+  mat.opacityNode = mix(clamp(max(mix(float(0.58), mix(float(0.68), float(0.31), shallows), upgraded).add(fresnel.mul(mix(float(0.9), float(0.86), upgraded))), foam), 0.0, 1.0), float(0.7), float(1).sub(float(frontFacing)));
 
   // The Huron's tea-coloured water (tannins from the wetlands upstream) over silt: dark olive-brown where it runs,
   // a little greener on the still ponds behind the dams; thin sunlit crests transmit a lighter tint
@@ -3744,7 +3757,9 @@ function createWaterMaterial() {
     const crestTint = smoothstep(0.6, 2.4, waves.w).mul(0.35).add(1.0);
     // white water bluish-white, PFAS froth a creamy off-white
     const froth = mix(color(0xdfe8e4), color(0xe9e3d2), smoothstep(rapids.z, rapids.z.add(0.2), pfasFoam));
-    return mix(mix(body, lake, pond).mul(crestTint), froth, foam);
+    const shallowTint = mix(color(0x6c6040), color(0x65744b), pond);
+    const shore = shallows.mul(mix(float(0.42), float(0.62), pond));
+    return mix(mix(mix(body, lake, pond), shallowTint, shore).mul(crestTint), froth, foam);
   })();
 
   // No analytic night skyline on the water: New York's (a lit wall of towers round a park's lake, rows of them across
@@ -3869,7 +3884,14 @@ function leafLitterTexture() {
  */
 // `mown` ({ width, lift }): a golf course's fairway, tee or green, the same grass cut closer: a touch lighter (`lift`)
 // in soft stripes `width` metres wide across its `mow` attribute's direction, so it reads as mown turf on the lawn
+export const golfTurfFocus = uniform(new THREE.Vector4());
+const golfTurfDetail = (point) => golfTurfFocus.w.mul(float(1).sub(
+  smoothstep(20, 55, length(point.sub(golfTurfFocus.xy)))
+));
+
 function createParkLawnMaterial(isMeadow = false, mown = null) {
+  const fairway = mown?.width === 8;
+  const bladeFrequency = mown?.width === 1.5 ? 8.5 : mown?.width === 2 ? 5.5 : 2.2;
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.86
@@ -3904,16 +3926,17 @@ function createParkLawnMaterial(isMeadow = false, mown = null) {
     // the blades: the painted tile at about 45 cm and, turned and offset so the two don't line up, at about 1.6 m
     // (a green's or tee's cut finer: smaller and fainter); each averages to 1 where its mips blur it away
     const bladeTex = grassBladeTexture();
-    const fine = mown && mown.width < 4 ? 3.6 : 2.2;
     // (one pair of slow noises, shared: it bends the blade tiles here and the leaf tiles and drifts below, so a lawn
     // pixel costs six noises in all rather than fourteen)
     const slow = vec2(noise2D(wp.mul(0.11).add(7.7)), noise2D(wp.mul(0.11).add(29.9))).sub(0.5);
     const bend = slow.mul(2.6);
-    const b1 = texture(bladeTex, wp.mul(fine).add(bend)).r;
+    const b1 = texture(bladeTex, wp.mul(bladeFrequency).add(bend)).r;
     const b2 = texture(bladeTex, vec2(wp.x.mul(0.53).add(wp.y.mul(0.36)), wp.y.mul(0.53).sub(wp.x.mul(0.36))).add(0.37).sub(bend)).r;
     const blades = b1.mul(0.6).add(b2.mul(0.4)).div(0.42); // about 1 on average
     const bladeAmt = mown && mown.width < 4 ? 1.0 : 1.8;
-    const green = greenSoft.mul(mix(float(1), blades, bladeAmt));
+    const close = mown ? golfTurfDetail(wp) : float(0);
+    const bladeContrast = mix(float(1), blades, close.mul(fairway ? 1.8 : 1.35).add(bladeAmt));
+    const green = greenSoft.mul(mown ? bladeContrast.max(0.18) : bladeContrast);
     // Lamp: dormant in winter (cityUniforms.uLawnDormant, seasons.js): straw tan, in patches, a little green left in
     // the low spots (snow-cover.js whitens it over, as it does a green lawn)
     const straw = mix(color(0x7a6a45), color(0xa89466), macroPatch.mul(0.5).add(microBlade.mul(0.5)));
@@ -3973,11 +3996,16 @@ function createParkLawnMaterial(isMeadow = false, mown = null) {
     const fw = max(fwidth(v), 0.001);
     // soft-edged stripes, fading to their average where they get thinner than a few pixels
     const band = mix(smoothstep(fw.negate(), fw, abs(fract(v).sub(0.5)).sub(0.25)), float(0.5), smoothstep(0.08, 0.3, fw));
-    return grass.mul(band.mul(0.2).add(1.0 + mown.lift - 0.04));
+    return grass.mul(band.mul(close.mul(fairway ? 0.18 : 0.03).add(0.2)).add(1.0 + mown.lift - 0.04));
   })();
 
-  mat.normalNode = Fn(() => {
+  if (!mown || TIER.name === 'full' || TIER.name === 'light') mat.normalNode = Fn(() => {
     const wp = positionWorld.xz;
+    if (mown) {
+      const blades = texture(grassBladeTexture(), wp.mul(bladeFrequency)).r;
+      return bumpNormal(blades.mul(golfTurfDetail(wp)).mul(fairway ? 0.004 : 0.0015)
+        .mul(float(1).sub(cityUniforms.uLawnDormant)));
+    }
     const camDist = length(positionWorld.sub(cameraPosition));
     const detail = smoothstep(85.0, 10.0, camDist);
     const turf = noise2D(wp.mul(7.5)).sub(0.5).mul(0.008);

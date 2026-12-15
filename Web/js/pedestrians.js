@@ -771,7 +771,7 @@ const qrot = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2
 const isPackVertex = (skin) => step(abs(skin.w.sub(PART.PACK)), 0.25);
 
 // `costume` (characters.js): uniforms that redress whoever's drawn, for the player's character
-function createPersonMaterial(pose, detail = 1, costume = null, outfit = null) {
+function createPersonMaterial(pose, detail = 1, costume = null, outfit = null, style = null) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const base = int(instanceIndex).mul(STRIDE);
   const info = pose.element(base.add(STRIDE - 1)); // seed, female (+ style flags: STYLE), girth, hair
@@ -781,20 +781,29 @@ function createPersonMaterial(pose, detail = 1, costume = null, outfit = null) {
   const femaleOf = fract(info.y.mul(0.5)).mul(2.0);
   const whites = fract(info.y.mul(0.0625).floor().mul(0.5)).mul(2.0);
 
+  const hair = style ? mix(info.w, style.hair, step(0, style.hair)) : info.w;
+  const hasDefaultPack = step(fract(sin(info.x.add(83.0).mul(12.9898)).mul(43758.5453)), PACK_SHARE);
+  const pack = style ? mix(hasDefaultPack, style.backpack, step(0, style.backpack)) : hasDefaultPack;
+  const styled = (id, original) => style ? mix(original, style.colors[id].xyz, style.colors[id].w) : original;
+
   mat.positionNode = Fn(() => {
     const skin = attribute('skin', 'vec4');
     const extra = attribute('extra', 'vec3');
     // hair volume on the shell (part 6), hair length on the long hair (part 7)
-    const hairAmount = mix(clamp(info.w.mul(2.0), 0.0, 1.0), clamp(info.w.mul(2.0).sub(1.0), 0.0, 1.0), step(PART.LONG_HAIR - 0.5, skin.w));
+    const hairAmount = mix(clamp(hair.mul(2.0), 0.0, 1.0), clamp(hair.mul(2.0).sub(1.0), 0.0, 1.0), step(PART.LONG_HAIR - 0.5, skin.w));
     const p = attribute('position', 'vec3')
       .add(vec3(extra.x, 0.0, extra.y).mul(info.z.sub(1.0)))
       .add(attribute('femaleDelta', 'vec3').mul(femaleOf))
       .add(attribute('hairDelta', 'vec3').mul(hairAmount))
       .toVar();
-    const randomNoPack = step(PACK_SHARE, fract(sin(info.x.add(83.0).mul(12.9898)).mul(43758.5453)));
-    const noPackBase = max(randomNoPack, whites);
+    const noPackBase = max(float(1).sub(pack), whites);
     const noPack = step(abs(skin.w.sub(PART.PACK)), 0.25).mul(outfit ? max(noPackBase, step(0.5, outfit)) : noPackBase);
     p.assign(mix(p, vec3(0.0, 1.3, -0.05), costume ? max(noPack, isPackVertex(skin).mul(costume.on)) : noPack));
+    if (style) {
+      const hideHair = step(PART.HAIR - 0.5, skin.w).mul(step(skin.w, PART.LONG_HAIR + 0.5))
+        .mul(step(0, style.hair)).mul(step(style.hair, 0));
+      p.assign(mix(p, vec3(0, 1.68, 0), hideHair));
+    }
     const n = attribute('normal', 'vec3');
     if (outfit) {
       const torso = step(abs(skin.w.sub(PART.BODY)), 0.25);
@@ -845,26 +854,26 @@ function createPersonMaterial(pose, detail = 1, costume = null, outfit = null) {
   // a color, or a flag, as the costume has it while one's worn
   const worn = (own, part) => (costume ? mix(own, costume[part], costume.on) : own);
   const plain = (flag) => (costume ? flag.mul(float(1.0).sub(costume.on)) : flag);
-  const ownSkin = pickColorFromPalette(SKIN_COLORS, lane(17.0));
+  const ownSkin = styled('skin', pickColorFromPalette(SKIN_COLORS, lane(17.0)));
   const skinCol = vertexStage(costume ? mix(ownSkin, costume.skin, costume.skinOn) : ownSkin).toVar();
-  const hairCol = vertexStage(worn(pickColorFromPalette(HAIR_COLORS, lane(3.0)), 'hair')).toVar();
+  const hairCol = vertexStage(worn(styled('hairColor', pickColorFromPalette(HAIR_COLORS, lane(3.0))), 'hair')).toVar();
   // (a maize or Michigan-blue jacket or hoodie: about two blue to every maize)
-  const coatCol = vertexStage(worn(mix(mix(mix(mix(
+  const coatCol = vertexStage(worn(mix(mix(mix(styled('jacket', mix(
     mix(pickColorFromPalette(COAT_COLORS, lane(29.0)), pickColorFromPalette(COAT_COLORS_F, lane(29.0)), female),
     mix(color(MAIZE), color(MICHIGAN_BLUE), step(0.36, lane(97.0))),
     maizeBlue
-  ), color(WHITES), whites),
+  )), color(WHITES), whites),
     color(MICHIGAN_BLUE), gameMichigan), color(0xbb0000), gameOhio), 'coat')).toVar();
-  const shirtCol = vertexStage(worn(mix(pickColorFromPalette(SHIRT_COLORS, lane(71.0)), color(WHITES), whites), 'shirt')).toVar();
-  const legsCol = vertexStage(worn(mix(mix(
-    mix(pickColorFromPalette(LEG_COLORS, lane(47.0)), pickColorFromPalette(LEG_COLORS_F, lane(47.0)), female),
-    color(WHITES),
-    whites
-  ), color(0xe7e8ec), gamePlayer), 'legs')).toVar();
-  const bald = vertexStage(step(lane(41.0), 0.08).mul(float(1.0).sub(female))).toVar();
+  const shirtCol = vertexStage(worn(mix(styled('shirt', pickColorFromPalette(SHIRT_COLORS, lane(71.0))), color(WHITES), whites), 'shirt')).toVar();
+  const legsCol = vertexStage(worn(mix(mix(styled('trousers',
+    mix(pickColorFromPalette(LEG_COLORS, lane(47.0)), pickColorFromPalette(LEG_COLORS_F, lane(47.0)), female)
+  ), color(WHITES), whites), color(0xe7e8ec), gamePlayer), 'legs')).toVar();
+  const defaultBald = step(lane(41.0), 0.08).mul(float(1.0).sub(female));
+  const bald = vertexStage(style ? mix(defaultBald, step(style.hair, 0), step(0, style.hair)) : defaultBald).toVar();
   // Lamp: a tailored jacket (lapels, shirt V) on about three in ten (the New York original's 58% was a Manhattan
   // office crowd's), on none in maize and blue, and on fewer on campus and in the neighbourhoods (`casual`)
-  const tailored = vertexStage(plain(step(0.7, lane(89.0)).mul(float(1.0).sub(maizeBlue)).mul(float(1.0).sub(casual)).mul(float(1.0).sub(gamePlayer)))).toVar();
+  const defaultTailored = step(0.7, lane(89.0)).mul(float(1.0).sub(maizeBlue)).mul(float(1.0).sub(casual)).mul(float(1.0).sub(gamePlayer));
+  const tailored = vertexStage(plain(style ? max(defaultTailored, style.colors.shirt.w) : defaultTailored)).toVar();
   const hemY = vertexStage(mix(mix(0.955, 0.88, female), 1.0, lane(61.0))).toVar();
   const sneaker = vertexStage(step(0.4, lane(5.0))).toVar();
   const upperCol = vertexStage(
@@ -876,9 +885,10 @@ function createPersonMaterial(pose, detail = 1, costume = null, outfit = null) {
   ).toVar();
   const soleCol = vertexStage(worn(mix(color(0x191816), color(0xd5d1c8), sneaker), 'sole')).toVar();
   // Lamp: backpacks (their straps over the shoulders, front and back)
-  const packStyle = step(lane(83.0), PACK_SHARE);
-  const hasPack = vertexStage(plain((outfit ? packStyle.mul(float(1).sub(step(0.5, outfit))) : packStyle).mul(float(1.0).sub(whites))).mul(float(1.0).sub(gamePlayer))).toVar();
-  const packCol = vertexStage(pickColorFromPalette(PACK_COLORS, lane(59.0))).toVar();
+  const hasPack = vertexStage(plain((outfit ? pack.mul(float(1).sub(step(0.5, outfit))) : pack).mul(float(1.0).sub(whites))).mul(float(1.0).sub(gamePlayer))).toVar();
+  const packCol = vertexStage(style
+    ? mix(pickColorFromPalette(PACK_COLORS, lane(59.0)), color(0x454144), step(0, style.backpack))
+    : pickColorFromPalette(PACK_COLORS, lane(59.0))).toVar();
   const cuffCol = vertexStage(mix(coatCol.mul(0.72), shirtCol, tailored)).toVar();
   const roughnessVal = vertexStage(
     mix(
@@ -1121,7 +1131,7 @@ class PersonCrowd {
    * @param {number} maxCount - most people drawn at once
    * @param {{ farDistance?: number, castShadow?: boolean }} options - beyond farDistance (m) people use the far LOD
    */
-  constructor(maxCount, { farDistance = 34, castShadow = true, costume = null, detail = null, wardrobe = false } = {}) {
+  constructor(maxCount, { farDistance = 34, castShadow = true, costume = null, detail = null, wardrobe = false, style = null } = {}) {
     this.farDistance = farDistance;
     this.updates = 0;
     this.outfit = wardrobe ? uniform(0) : null;
@@ -1131,7 +1141,7 @@ class PersonCrowd {
       // texture fetched by texel; without that the buffer is bound as a plain vertex attribute and every
       // `pose.element(i)` ignores its index, so each vertex skins from whatever vec4 shares its vertex number.
       const pose = attributeArray(maxCount * STRIDE, 'vec4').setPBO(true).toReadOnly();
-      const mesh = new THREE.Mesh(buildPersonGeometry(detail), createPersonMaterial(pose, detail, costume, this.outfit));
+      const mesh = new THREE.Mesh(buildPersonGeometry(detail), createPersonMaterial(pose, detail, costume, this.outfit, style));
       mesh.name = detail ? 'PeopleNear' : 'PeopleFar';
       mesh.count = 1; // one (degenerate) person until warm-up finishes, so the pipelines compile up front
       mesh.frustumCulled = false;

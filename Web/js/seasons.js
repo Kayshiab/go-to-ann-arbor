@@ -3,23 +3,35 @@
 // made and again whenever main.js's watchDate sees the date turn over (refreshSeason), so a session left running
 // past midnight changes in place. Nothing here runs per frame.
 //
-// To look at another season, open the page with `?season=01-15` (or `?season=2027-05-02`): that day stands in for
-// today's, and the date watch leaves it be.
+// The toolbar can choose a seasonal date for the session. A ?season date can
+// still set the starting season for previews.
 const annArborDate = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Detroit' });
+const PRESET_DATES = { spring: '05-01', summer: '07-15', fall: '10-27', winter: '01-15' };
 let asked = null;
 try { asked = new URLSearchParams(location.search).get('season'); } catch { /* no page address */ }
 const askedYMD = /^(\d{4}-)?\d{2}-\d{2}$/.test(asked || '') ? (asked.length === 5 ? `${new Date().getFullYear()}-${asked}` : asked) : null;
+let choice = askedYMD ? null : 'live';
+const seasonChoice = () => choice;
 
 // The day of the year (0 on January 1) of 'YYYY-MM-DD'
 function dayOfYear(ymd) {
   const [y, m, d] = ymd.split('-').map(Number);
   return (Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5;
 }
-const seasonDay = () => dayOfYear(askedYMD || annArborDate());
+const seasonDay = () => dayOfYear(seasonDate());
 
-// The date itself, 'YYYY-MM-DD', and the hour there (a date asked for has none)
-const seasonDate = () => askedYMD || annArborDate();
-const seasonHour = () => askedYMD ? null : +new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Detroit', hour: '2-digit', hourCycle: 'h23' }).slice(0, 2);
+function seasonDate() {
+  if (choice === null) return askedYMD;
+  const today = annArborDate();
+  return choice === 'live' ? today : `${today.slice(0, 4)}-${PRESET_DATES[choice]}`;
+}
+const seasonHour = () => choice === 'live' ? +new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Detroit', hour: '2-digit', hourCycle: 'h23' }).slice(0, 2) : null;
+
+function setSeasonChoice(next) {
+  if (next === choice || (next !== 'live' && !Object.hasOwn(PRESET_DATES, next))) return false;
+  choice = next;
+  return refreshSeason(true);
+}
 
 let current = seasonDay();
 const listeners = [];
@@ -29,12 +41,12 @@ function onSeason(fn) {
   fn(current);
 }
 // Looks at the date again; the listeners hear of a new day
-function refreshSeason() {
+function refreshSeason(force = false) {
   const day = seasonDay();
-  if (day === current) return false;
+  if (!force && day === current) return false;
   current = day;
   for (const fn of listeners) fn(day);
   return true;
 }
 
-export { onSeason, refreshSeason, seasonDay, seasonDate, seasonHour, dayOfYear };
+export { onSeason, refreshSeason, seasonChoice, setSeasonChoice, seasonDay, seasonDate, seasonHour, dayOfYear };

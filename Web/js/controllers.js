@@ -1,5 +1,6 @@
 import { MICHIGAN_OUTFITS, MICHIGAN_HATS, createMichiganHat, disposeMichiganHat } from './michigan-gear.js';
 import { createEagle, eagleSpawn, placeEagle, updateEagle } from './eagle-flight.js';
+import { PLAYER_LOOK, CharacterAccessories } from './character-look.js';
 import { BIKE_OFF_DV, carBikeGroup, bikeOnCar } from './car-bikes.js';
 import { hasDetails, garageDetails, garageWheel, garageCaliper } from './garage-details.js';
 import { carCargoGroup } from './car-cargo.js';
@@ -275,8 +276,6 @@ const FLIGHT = { rise: 8, sink: 10, glide: 1.6, speed: 16, ceiling: 150 };
 const CHUTE_FROM = 8;
 // The frog's tongue: how far it reaches (m), how fast it shoots out and how fast it hauls the frog in (m/s)
 const TONGUE = { reach: 40, shoot: 90, pull: 28, miss: 14 };
-// The player as they look on foot, on the bike and in the kayak alike (pedestrians.js: the seed dresses them)
-const PLAYER_LOOK = { seed: 4.2, scale: 1.0, girth: 1.02, hair: 0.18 };
 
 // White wireless earbuds in the player's ears while their music plays (radio.js): in the head bone's space (+Y up the
 // head, +Z the face, PersonRig.headPosition), a glossy bud in each ear with its short stem hanging down toward the jaw
@@ -569,7 +568,12 @@ function createGoBluePlateTexture() {
 }
 
 class ThirdPersonControllerManager {
-  constructor(scene, colliders = []) {
+  constructor(scene, colliders = [], characterStyle = null) {
+    this.characterStyle = characterStyle;
+    if (characterStyle) {
+      this.characterAccessories = new CharacterAccessories();
+      scene.add(this.characterAccessories);
+    }
     this.scene = scene;
     this.colliders = colliders;
     this._colliderCells = null; // built on first use, see nearColliders()
@@ -1096,7 +1100,7 @@ class ThirdPersonControllerManager {
 
     // One skinned person, posed in world space every frame by its rig (walk, run, turn, jump)
     const costume = createCostume();
-    const crowd = new PersonCrowd(1, { farDistance: Infinity, costume, wardrobe: true });
+    const crowd = new PersonCrowd(1, { farDistance: Infinity, costume, wardrobe: true, style: this.characterStyle });
     crowd.meshes.forEach((m) => this.scene.add(m));
     const rig = new PersonRig({ ...PLAYER_LOOK, armSwing: 1.0 });
     this.character = new PlayerCharacter(this.scene, costume);
@@ -1864,7 +1868,7 @@ class ThirdPersonControllerManager {
 
     // Skinned rider (see pedestrians.js), posed every frame with its hands on the grips and feet on the pedals; the
     // helmet rides on its head
-    const riderCrowd = new PersonCrowd(1, { farDistance: Infinity, wardrobe: true });
+    const riderCrowd = new PersonCrowd(1, { farDistance: Infinity, wardrobe: true, style: this.characterStyle });
     riderCrowd.meshes.forEach((m) => this.scene.add(m));
     const riderRig = new PersonRig(PLAYER_LOOK); // the player themselves, as dressed on foot
     const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), helmetMat);
@@ -2234,7 +2238,7 @@ class ThirdPersonControllerManager {
     tiltPivot.add(pedalBoat);
 
     // The paddler (see pedestrians.js), sitting in the cockpit with their hands on the shaft
-    const paddlerCrowd = new PersonCrowd(1, { farDistance: Infinity, wardrobe: true });
+    const paddlerCrowd = new PersonCrowd(1, { farDistance: Infinity, wardrobe: true, style: this.characterStyle });
     paddlerCrowd.meshes.forEach((m) => this.scene.add(m));
     const paddlerRig = new PersonRig(PLAYER_LOOK);
 
@@ -3533,6 +3537,17 @@ class ThirdPersonControllerManager {
       const onFoot = this.activeMode === 'person' && !p.riding && !p.onBus && !b?._thrown;
       const paddling = this.activeMode === 'kayak' && !k._paddlerHidden;
       placeOnHead(this.wardrobeHat, paddling ? k.paddlerRig : p.rig, onFoot || paddling);
+    }
+    if (this.characterAccessories) {
+      const ridingBike = this.activeMode === 'cyclist';
+      const paddling = this.activeMode === 'kayak';
+      const car = this.entities.car;
+      const ridingMotorbike = this.activeMode === 'car' && car?.riderPose;
+      const personVisible = p && !p._charHidden && !p.onBus && (!p.riding || ridingMotorbike);
+      const rig = ridingBike ? b?.riderRig : paddling ? k?.paddlerRig : personVisible ? p.rig : null;
+      const helmet = ridingBike || (ridingMotorbike && car.riderMesh?.isMesh) || (b?._thrown && p?.fallen);
+      if (rig) this.characterAccessories.place(rig, this.characterStyle.look, helmet);
+      else this.characterAccessories.visible = false;
     }
   }
 

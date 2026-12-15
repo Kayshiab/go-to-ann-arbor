@@ -1,3 +1,5 @@
+import { CharacterEditor } from './character-editor.js';
+import { CharacterStyle, loadLook } from './character-look.js';
 // Lamp's game runtime first: in Lamp's preview it sets the clock and random numbers before anything reads them.
 import { game, hot, save, load, log, asset, input, onInput, label, glyph, pendingRestore, rumble, BUTTON, STICK, TRIGGER } from '../lamp-game.js';
 import { createItemHunt } from './item-hunt.js';
@@ -104,6 +106,7 @@ import { LightingSystem, sunTimes } from './lighting.js';
 import { createKnockdowns } from './knockdowns.js';
 import { createHydrantSpray } from './hydrant-spray.js';
 import { createFiretruckWater } from './firetruck-water.js';
+import { nearReflectiveWater, waterGraphicsMode } from './water-graphics.js';
 import { createWaterSplash } from './water-splash.js';
 import { createSkidEffects } from './skid-effects.js';
 import { createWireSparks } from './wire-sparks.js';
@@ -168,7 +171,7 @@ import { dressForSnow, loadSnowCover } from './snow-cover.js';
 import { createMoon } from './moon.js';
 import { createStars } from './sky-stars.js';
 import { waterDisturb, setShopHour } from './tsl-materials.js';
-import { refreshSeason } from './seasons.js';
+import { onSeason, refreshSeason, seasonChoice, seasonDate, setSeasonChoice } from './seasons.js';
 import { buildRoadWork } from './road-work.js';
 import { buildPotholes } from './potholes.js';
 import { buildSpeedHumps } from './speed-humps.js';
@@ -281,7 +284,6 @@ async function initApp() {
     antialias: TIER.antialias,
     shadows: TIER.shadows,
     streetLights: false,
-    reflections: false,
     bloom: TIER.bloom,
     ao: !!TIER.ao,
     outskirts: TIER.outskirts
@@ -435,7 +437,7 @@ async function initApp() {
     // back from what that start saved: terrain.js), and the yards near the player when they stream
     await Promise.all([setOnTerrain(g.getObjectByName('CityGrid')), streamNear(made.yardLayers)]);
     return made;
-  }, { cull: setupSceneCulling, still: true }), { inputs: [heights], from: [CITY_MAP, 'js/cascades.js', 'js/river.js', 'js/tsl-materials.js', 'js/playgrounds.js',
+  }, { cull: setupSceneCulling, still: true }), { inputs: [heights], from: [CITY_MAP, 'js/cascades.js', 'js/river.js', 'js/water-graphics.js', 'js/golf.js', 'js/tsl-materials.js', 'js/playgrounds.js',
     'js/yards.js', 'data/yards/index.json', 'data/woods.bin.gz', 'data/curb-cuts.bin.gz'] });
   const cityGrid = grid.made;
   restoreCityGrid(cityGrid.shared);
@@ -1119,6 +1121,7 @@ async function initApp() {
     for (const part of [grid, bandShellPart, restroomsPart, outskirtsPart, landmarks, blocks, details, controlsPart, pedSignalsPart, signsPart, railPart, parkedPart, roadWorkPart, scootersPart, racksPart, seatingPart, poolsPart, diamondsPart, footballPart, bleachersPart, docksPart, skatePart, mtbPart, b2bPart, brickPart, parkingPart, airportPart]) dressForSnow(part.group);
   });
   coverWithSnow();
+  onSeason(() => poolsPart.made.setSeason?.(seasonDate()));
   // Ann Arbor's date, checked about once a minute by the clock and as the page is shown again (a session left running
   // past midnight, or a Mac woken the next day): when it turns over, the moon takes tonight's phase and the snow
   // today's depth in place. The day's curb carts and road closures are built into the city (its traffic routes round
@@ -1136,8 +1139,7 @@ async function initApp() {
     log(`[date] ${dateWatch.day} → ${day} in Ann Arbor: the moon, the snow and the day's carts and closures looked at again`);
     dateWatch.day = day;
     moonPart.made.setPhase?.();
-    poolsPart.made.setSeason?.(day);
-    refreshSeason(); // the trees' leaves and the lawns (seasons.js)
+    refreshSeason();
     coverWithSnow().catch(() => {});
     const cartsStale = (cartsPart.made.day || null) !== cartDay(cartData);
     Promise.all([builtClosures, loadCityClosures().catch(() => null)]).then(([was, list]) => {
@@ -1158,7 +1160,9 @@ async function initApp() {
   await showLoadingStage('Preparing player, vehicles and controls...');
   // each box's place in the list, so one let go is found without a search (removeColliders)
   allColliders.forEach((c, i) => { c._at = i; });
-  const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
+  const characterStyle = new CharacterStyle(loadLook());
+  const controllerManager = new ThirdPersonControllerManager(scene, allColliders, characterStyle);
+  const characterEditor = new CharacterEditor(renderer, characterStyle, document.getElementById('btn-character'));
   colliderManagers.push(controllerManager);
   controllerManager.knockdowns = knockdowns;
   controllerManager.wireSparks = wireSparks;
@@ -1817,72 +1821,99 @@ async function initApp() {
   // 5. TSL RenderPipeline with Half-Res Screen Space Reflections (SSRNode), Bloom & Filmic Toning
   //    Fade out distant and matte surfaces so SSR spends its rays on visible glossy reflections.
   await showLoadingStage('Setting up visual effects, map and interface...');
-  let renderPipeline, scenePass, colorGrade, ssrPass = null, sceneMRT = null, aoPass = null;
-  // the city drawn at RENDER_SCALE of the canvas (stage.js), brought up to it by FSR 1: edge-aware upscaling, then a
-  // light sharpening
-  const upscaled = (color) => (RENDER_SCALE < 1 ? fsr1(color).getTextureNode() : color);
-  if (!QUALITY.reflections) {
-    scenePass = pass(scene, cameraSystem.camera);
+  const upscaled = (color) => RENDER_SCALE < 1 ? fsr1(color).getTextureNode() : color;
+  function createAmbientOcclusion(scenePass) {
+    if (!QUALITY.ao) return null;
+    const node = ao(scenePass.getTextureNode('depth'), null, cameraSystem.camera);
+    node.resolutionScale = 0.5 * RENDER_SCALE;
+    node.samples.value = 8;
+    node.radius.value = 2;
+    node.scale.value = 2.5;
+    return node;
+  }
+
+  function createStandardView() {
+    const scenePass = pass(scene, cameraSystem.camera);
     scenePass.renderTarget.storeMultisampledColorBuffer = false;
     scenePass.renderTarget.storeMultisampledDepthBuffer = false;
     if (RENDER_SCALE < 1) scenePass.setResolutionScale(RENDER_SCALE);
-    // Ambient occlusion (device-tier.js `ao`: full and light): ground-truth AO at half size from the scene's depth alone
-    // (its normals worked out from the depth, so no second target), 8 samples within 2 m: cars, people, benches and
-    // bins sit on the ground and the joins of walls, porches and kerbs darken. Its radius is in metres, so far off it
-    // shrinks under a pixel and fades by itself
     scenePass.renderTarget.resolveDepthBuffer = QUALITY.ao;
-    if (QUALITY.ao) {
-      aoPass = ao(scenePass.getTextureNode('depth'), null, cameraSystem.camera);
-      aoPass.resolutionScale = 0.5 * RENDER_SCALE; // (half of the city's drawing)
-      aoPass.samples.value = 8;
-      aoPass.radius.value = 2.0;
-      aoPass.scale.value = 2.5;
+    const aoPass = createAmbientOcclusion(scenePass);
+    const colorGrade = createPostProcessing(renderer, upscaled(scenePass.getTextureNode('output')), vec3(0), { bloom: QUALITY.bloom, ao: aoPass });
+    const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
+    return { scenePass, colorGrade, renderPipeline, aoPass };
+  }
+
+  function createReflectionView() {
+    const scenePass = pass(scene, cameraSystem.camera);
+    // The multisampled colour attachments (output, normal, metalRough) only need resolving, never storing: discarding
+    // them spares the GPU writing 3 x 4 samples per pixel to memory every frame (transient, memoryless attachments where
+    // the browser supports them). The multisampled depth stays stored: SSR reads it.
+    scenePass.renderTarget.storeMultisampledColorBuffer = false;
+    const ssrFade = smoothstep(360.0, 180.0, positionView.z.negate());
+    const maxSSRRoughness = 0.75;
+    const sceneMRT = mrt({
+      output: output,
+      normal: normalView,
+      metalRough: vec2(roughness.lessThan(maxSSRRoughness).select(metalness.mul(ssrFade), 0), roughness)
+    });
+    sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
+    sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
+    scenePass.setMRT(sceneMRT);
+    if (RENDER_SCALE < 1) scenePass.setResolutionScale(RENDER_SCALE);
+
+    const scenePassColor = scenePass.getTextureNode('output');
+    const scenePassDepth = scenePass.getTextureNode('depth');
+    const scenePassNormal = scenePass.getTextureNode('normal');
+    const scenePassMetalRough = scenePass.getTextureNode('metalRough');
+
+    const ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
+      metalnessNode: scenePassMetalRough.r,
+      roughnessNode: scenePassMetalRough.g,
+      camera: cameraSystem.camera
+    });
+    ssrPass.resolutionScale = 0.5;
+    ssrPass.blurQuality = 1;
+    ssrPass.maxDistance.value = 42;
+    ssrPass.thickness.value = 0.85;
+    // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
+    ssrPass.quality.value = 0.25;
+    ssrPass.binaryRefine = true;
+    ssrPass.intensity.value = 0.50;
+    ssrPass.screenEdgeFadeBlack = true;
+
+    // Roughness mip blur must not spread reflections back onto matte or nonreflective surfaces.
+    const reflectionMask = scenePassMetalRough.r.greaterThan(0).select(smoothstep(maxSSRRoughness, 0.55, scenePassMetalRough.g), 0);
+    const reflections = ssrPass.mul(reflectionMask);
+    const aoPass = createAmbientOcclusion(scenePass);
+    const colorGrade = createPostProcessing(renderer, upscaled(scenePassColor), reflections, { bloom: QUALITY.bloom, ao: aoPass });
+    const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
+    colorGrade.applyPreset(lightingSystem.lookId, lightingSystem.lookBlend, 0);
+    return {
+      colorGrade, renderPipeline,
+      dispose() { renderPipeline.dispose(); colorGrade.dispose(); ssrPass.dispose(); aoPass?.dispose(); scenePass.dispose(); }
+    };
+  }
+
+  const { scenePass, colorGrade, renderPipeline, aoPass } = createStandardView();
+  const waterReflections = waterGraphicsMode !== 'off' && (TIER.name === 'full' || TIER.name === 'light');
+  let reflectionView = null, reflectWater = false, waterCheckAt = 0, checkedDuringGolf = false;
+  function waterView(elapsed) {
+    if (!waterReflections) return renderPipeline;
+    if (waterGraphicsMode === 'golf' && !golf.active) {
+      reflectWater = checkedDuringGolf = false;
+      return renderPipeline;
     }
-    colorGrade = createPostProcessing(renderer, upscaled(scenePass.getTextureNode('output')), vec3(0), { bloom: QUALITY.bloom, ao: aoPass });
-    renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
-  } else {
-  scenePass = pass(scene, cameraSystem.camera);
-  // The multisampled colour attachments (output, normal, metalRough) only need resolving, never storing: discarding
-  // them spares the GPU writing 3 x 4 samples per pixel to memory every frame (transient, memoryless attachments where
-  // the browser supports them). The multisampled depth stays stored: SSR reads it.
-  scenePass.renderTarget.storeMultisampledColorBuffer = false;
-  const ssrFade = smoothstep(360.0, 180.0, positionView.z.negate());
-  const maxSSRRoughness = 0.75;
-  sceneMRT = mrt({
-    output: output,
-    normal: normalView,
-    metalRough: vec2(roughness.lessThan(maxSSRRoughness).select(metalness.mul(ssrFade), 0), roughness)
-  });
-  sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
-  sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
-  scenePass.setMRT(sceneMRT);
-  if (RENDER_SCALE < 1) scenePass.setResolutionScale(RENDER_SCALE);
-
-  const scenePassColor = scenePass.getTextureNode('output');
-  const scenePassDepth = scenePass.getTextureNode('depth');
-  const scenePassNormal = scenePass.getTextureNode('normal');
-  const scenePassMetalRough = scenePass.getTextureNode('metalRough');
-
-  ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
-    metalnessNode: scenePassMetalRough.r,
-    roughnessNode: scenePassMetalRough.g,
-    camera: cameraSystem.camera
-  });
-  ssrPass.resolutionScale = 0.5;
-  ssrPass.blurQuality = 1;
-  ssrPass.maxDistance.value = 42;
-  ssrPass.thickness.value = 0.85;
-  // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
-  ssrPass.quality.value = 0.25;
-  ssrPass.binaryRefine = true;
-  ssrPass.intensity.value = 0.50;
-  ssrPass.screenEdgeFadeBlack = true;
-
-  // Roughness mip blur must not spread reflections back onto matte or nonreflective surfaces.
-  const reflectionMask = scenePassMetalRough.r.greaterThan(0).select(smoothstep(maxSSRRoughness, 0.55, scenePassMetalRough.g), 0);
-  const reflections = ssrPass.mul(reflectionMask);
-  colorGrade = createPostProcessing(renderer, upscaled(scenePassColor), reflections);
-  renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
+    if (elapsed >= waterCheckAt || checkedDuringGolf !== golf.active) {
+      waterCheckAt = elapsed + 0.25;
+      checkedDuringGolf = golf.active;
+      const camera = cameraSystem.camera.position;
+      reflectWater = nearReflectiveWater(camera.x, camera.z, reflectWater ? 90 : 75, waterGraphicsMode === 'golf' || checkedDuringGolf);
+    }
+    if (!reflectWater) return renderPipeline;
+    reflectionView ??= createReflectionView();
+    reflectionView.colorGrade.update();
+    return reflectionView.renderPipeline;
   }
 
   // 6. Wire UI Controls (Strictly using safe DOM APIs: textContent, classList, addEventListener)
@@ -1949,7 +1980,7 @@ async function initApp() {
       const now = acorns.active ? 'squirrel' : racetrack.active ? 'track' : shownMode();
       travelBy(modes[(modes.indexOf(now) + step + modes.length) % modes.length]);
     },
-    onCycleCamera: cycleCamera,
+    onCycleCamera: () => { if (!golf.active && !golf.dialog.open) cycleCamera(); },
     onGetInOut: getInOrOut,
     onInventory: () => paintball.toggleInventory(undefined, controllerManager),
     inventoryOpen: () => paintball.inventoryOpen,
@@ -2045,11 +2076,10 @@ async function initApp() {
     // View: into the toolbar (gamepad-controls.js)
     hints.push({ pad: [BUTTON.VIEW], does: 'Toolbar' });
   }
-  // Lined up over a golf ball (golf-play.js): the stick or the turn keys aim, forward and back change the club, and
   controlHints.aimWalk = [{ keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], pad: [STICK.LEFT], does: 'Move' },
     { keys: ['Drag'], pad: [STICK.RIGHT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }];
-  // swing is held to fill the meter and let go to hit
-  controlHints.golf = [{ keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Swing' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop golfing' }];
+  // Golf uses a fresh swing press for each meter stage.
+  controlHints.golf = [{ keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Swing' }, { pad: [BUTTON.Y], does: 'Yardage book / Fast-forward shot' }, { keys: ['KeyG'], pad: [BUTTON.X], does: 'Stop golfing' }];
   // Fishing (fishing-play.js): aim, hold to load the cast and let go; hold to reel, a fresh press sets the hook;
   // forward and back change the bait
   controlHints.fishing = [{ keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Cast · Reel' }, { keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Bait' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop fishing' }];
@@ -2083,7 +2113,7 @@ async function initApp() {
   let booberSkipWords = '';
   // what G does to what's towed ('' nothing), and whether the motorboat is over an empty trailer (watchBoat)
   let towWords = '', boatLoad = false;
-  // the tee a round starts from with F, or -1: not while a car, bike or boat is in reach to get into (a car left by the
+  // the tee a round starts from with G, or -1: not while a car, bike or boat is in reach to get into (a car left by the
   // tee is got back into, not a round started)
   function teeToPlay(p) {
     const tee = golf.teeNear(p.position.x, p.position.z);
@@ -2482,7 +2512,7 @@ async function initApp() {
       item.className = 'hint';
       if (hint.getIn) item.classList.add('hint-get-in');
       if (hint.booberSkip && skippingBoober) item.classList.add('hint-boober-skip');
-      for (const what of pad ? hint.pad : hint.keys) {
+      for (const what of pad ? hint.pad : hint.getIn && getInWords === 'Play golf' ? ['KeyG'] : hint.keys) {
         if (pad) {
           const badge = glyph(what, on);
           if (badge) item.appendChild(badge);
@@ -2522,7 +2552,7 @@ async function initApp() {
   function relabelKeys(on) {
     document.body.dataset.input = on.kind;
     for (const kbd of document.querySelectorAll('kbd[data-key], kbd[data-pad]')) {
-      const badge = on.kind === 'controller' && kbd.dataset.pad ? glyph(BUTTON[kbd.dataset.pad], on) : null;
+      const badge = on.kind === 'controller' && kbd.dataset.pad ? glyph(BUTTON[kbd.dataset.pad] ?? TRIGGER[kbd.dataset.pad], on) : null;
       if (badge) kbd.replaceChildren(badge);
       else if (kbd.dataset.key) kbd.textContent = label(kbd.dataset.key, on);
     }
@@ -2980,6 +3010,28 @@ async function initApp() {
     resetGame();
   });
 
+  const seasonBtn = document.getElementById('btn-season');
+  const seasonButtons = document.querySelectorAll('#season-popover [data-season]');
+  function paintSeasonChoice() {
+    let label = 'Season';
+    for (const button of seasonButtons) {
+      const selected = button.dataset.season === seasonChoice();
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+      if (selected) label = `Season · ${button.querySelector('.pop-name').textContent}`;
+    }
+    if (seasonBtn) {
+      seasonBtn.title = label;
+      seasonBtn.setAttribute('aria-label', label);
+    }
+  }
+  paintSeasonChoice();
+  for (const button of seasonButtons) button.addEventListener('click', () => {
+    closePopovers();
+    if (setSeasonChoice(button.dataset.season)) paintSeasonChoice();
+    seasonBtn?.focus();
+  });
+
   // Quality (the toolbar's gauge): Automatic (device-tier.js's own choice, by this computer and how its frames ran),
   // Full or Lighter, kept in this browser and read as the city's built, so a change reloads the page. Not on a phone
   // or the Xbox, whose city is what they can hold.
@@ -3275,8 +3327,8 @@ async function initApp() {
     showMode('car');
   }
 
-  function getInOrOut() {
-    if (mapSystem.isFullMapOpen || diagDialog.open) return;
+  function getInOrOut(allowGolf = true) {
+    if (mapSystem.isFullMapOpen || diagDialog.open || golf.dialog.open) return;
     if (npcInteraction.handleAction() || offer.open || phone.open || useBankDoor(0, controllerManager, cameraSystem)) return;
     expireBooberReboarding();
     const cm = controllerManager;
@@ -3300,7 +3352,7 @@ async function initApp() {
     }
     // golf: from a tee, a round; while playing, stopped
     if (paintball.interact(cm, cameraSystem)) return;
-    if (was === 'person' && golf.active) { golf.quit(); return; }
+    if (was === 'person' && golf.active) { if (allowGolf) golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
     if (was === 'person' && baseball.active) { baseball.quit(); return; }
     if (was === 'person' && fieldGoal.active) { fieldGoal.quit(); return; }
@@ -3335,8 +3387,8 @@ async function initApp() {
     }
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
       if (canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.interactRadius)) { toggleMdenOuterwear(); return; }
-      const tee = teeToPlay(p);
-      if (tee >= 0) { golf.start(tee); return; }
+      const tee = allowGolf ? teeToPlay(p) : -1;
+      if (tee >= 0) { golf.teeMenu(tee); return; }
       const spot = spotToFish(p);
       if (spot >= 0) { fishing.start(spot); return; }
       const order = uberDelivery.active;
@@ -3788,6 +3840,7 @@ async function initApp() {
     setRoadWeather(timeId === 'now' ? lightingSystem.weather : null);
     fallingLeaves.set(timeId === 'now' ? lightingSystem.weather : null);
     colorGrade.applyPreset(lightingSystem.lookId, lightingSystem.lookBlend, seconds);
+    reflectionView?.colorGrade.applyPreset(lightingSystem.lookId, lightingSystem.lookBlend, seconds);
     split.view?.grade.applyPreset(lightingSystem.lookId, lightingSystem.lookBlend, seconds);
     timeButtons.forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-time') === timeId);
@@ -4023,7 +4076,7 @@ async function initApp() {
   window.addEventListener('keydown', (e) => {
     if (isTypingInField(e) || e.repeat || e.metaKey || e.ctrlKey || e.altKey || mapSystem.isFullMapOpen) return;
     if (championFlying && /^(Escape|Key[WASDT]|Arrow)/.test(e.code)) endChampionFlyover();
-    else if (!championFlying && (championShown || viewLandmark) && e.code === 'KeyT') startChampionFlyover();
+    else if (!golf.active && !championFlying && (championShown || viewLandmark) && e.code === 'KeyT') startChampionFlyover();
   });
   function updateChampion(now, pos) {
     lastNow = now;
@@ -4213,6 +4266,19 @@ async function initApp() {
     gamepadControls.setEnabled(!suspended);
   }
 
+  characterEditor.dialog.addEventListener('close', () => {
+    controllerManager.keysSuspended = mapSystem.isFullMapOpen;
+    touchControls.setEnabled(!mapSystem.isFullMapOpen);
+    gamepadControls.reset();
+  });
+  characterEditor.onOpen = () => {
+    golf.clearFastForwardHold();
+    golf.clearLandingPreview();
+    controllerManager.resetInput();
+    controllerManager.keysSuspended = true;
+    touchControls.setEnabled(false);
+  };
+
   let mapOpenedAt = null; // when the full map last opened (the frame stops drawing the city under it)
   const mapSystem = new CityMapSystem({
     controllerManager,
@@ -4228,6 +4294,8 @@ async function initApp() {
       if (open) {
         updateDiagPrompt('');
         questManager?.close(false);
+        golf.clearFastForwardHold();
+        golf.clearLandingPreview();
         document.getElementById('fullmap-search')?.focus();
       }
       const mapHint = document.getElementById('fullmap-hover-info');
@@ -4239,6 +4307,9 @@ async function initApp() {
     },
     onTeleport: (x, z) => {
       if (hunt?.active || bankLobbies.get(0)) return false;
+      const landmark = LANDMARKS.find((l) => l.art === 'golf' && l.x === x && l.z === z);
+      const golfDestination = toGolfCourse(landmark);
+      if (golfDestination) return golfDestination;
       const fishingDestination = toFishingSpot(x, z);
       return fishingDestination === undefined ? teleportTo(x, z) : fishingDestination;
     },
@@ -4592,6 +4663,19 @@ async function initApp() {
     skipButton.addEventListener('click', () => tour.dismiss());
   }
 
+  function toGolfCourse(landmark) {
+    if (!landmark) return null;
+    const hole = golf.firstTee(landmark.name);
+    if (!hole) return null;
+    if (golf.active) golf.quit();
+    if (fishing.active) fishing.quit();
+    if (controllerManager.activeMode !== 'person') selectMode('person');
+    const [x, z, nextX, nextZ] = hole.line;
+    const at = teleportTo(x, z, Math.atan2(nextX - x, nextZ - z), 0);
+    arrival = { id: landmark.id, x: at.x, z: at.z };
+    return at;
+  }
+
   teleportButtons.forEach((btn) => {
     btn.addEventListener('click', (event) => {
       if (hunt.active || hunt.picking) return;
@@ -4601,7 +4685,7 @@ async function initApp() {
       const nightEvent = { nightrun: ['full', 'race'], 'nightrun-attack': ['full', 'attack'], 'nightrun-sprint': ['sprint', 'attack'] }[key];
       if (nightEvent) { closePopovers(); launchNightRun(...nightEvent); return; }
       const loc = key === 'diag-guide' ? { ...SCENIC_STARTS.person, foot: true } : TELEPORT_LOCATIONS[key];
-      if (loc) {
+      if (loc && !toGolfCourse(LANDMARKS.find((l) => l.id === key && l.art === 'golf'))) {
         if (!foodDelivery.confirmTeleport()) { event.preventDefault(); return; }
         // a place to arrive at on foot (the Cube, to push it)
         if (loc.foot && !['person', 'eagle'].includes(controllerManager.activeMode)) selectMode('person');
@@ -4703,13 +4787,24 @@ async function initApp() {
   window.addEventListener('keydown', (e) => {
     // (with the full map over the city its keys are the map's; a held key's repeats and Cmd, Ctrl or Option with a key
     // are left alone, so holding V doesn't race through the cameras or Cmd+1 change vehicle)
+    if ((characterEditor.dialog.open || golf.active) && !e.isTrusted && e.key === 'Enter') {
+      e.preventDefault();
+      return;
+    }
       // (nor while a card is up over the city that has the keys: the job application, job-application.js)
-      if (isTypingInField(e) || phone.open || controllerManager.keysSuspended || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (characterEditor.dialog.open || golf.dialog.open || isTypingInField(e) || phone.open || controllerManager.keysSuspended || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === 'KeyK') {
         toggleCaptions();
         return;
       }
       if (mapSystem.isFullMapOpen) return;
+    if (golf.active && ['Space', 'KeyE'].includes(e.code) &&
+        !(e.code === 'Space' && e.target.closest?.('button, summary'))) {
+      e.preventDefault();
+      if (e.isTrusted) golf.activateSwing(e.timeStamp);
+      return;
+    }
+    if (golf.keyboardShortcut(e.code)) { e.preventDefault(); return; }
       // (a Night Run's reveal: any key goes straight to the grid; Y does only that)
       if (nightRun.phase === 'reveal' && e.code !== 'KeyF' && nightRun.skipReveal() && e.code === 'KeyY') return;
       if (e.code === 'Escape' && npcInteraction.activeConversation) {
@@ -4770,7 +4865,7 @@ async function initApp() {
         if (handleBankAction(0, 'press')) e.preventDefault();
         break;
       case 'KeyF':
-        getInOrOut();
+        getInOrOut(false);
         break;
       case 'KeyJ':
         document.getElementById('btn-quests')?.click();
@@ -4820,10 +4915,18 @@ async function initApp() {
       case 'KeyU':
         acorns.buryOrDig();
         break;
-      case 'KeyG':
+      case 'KeyG': {
+        if (golf.active) { golf.quit(); break; }
+        const p = controllerManager.entities.person;
+        if (controllerManager.activeMode === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute &&
+            !p.onBus && !fishing.active) {
+          const tee = teeToPlay(p);
+          if (tee >= 0) { golf.teeMenu(tee); break; }
+        }
         towHold.key = true;
         if (detachBoat()) towHold.done = true;
         break;
+      }
       case 'KeyL':
         toggleSiren();
         break;
@@ -4843,10 +4946,17 @@ async function initApp() {
   window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyG') towHold.key = false;
     if (e.code === 'KeyE') handleBankAction(0, 'release');
+    if (e.code === 'KeyF') golf.clearFastForwardHold();
+    if (e.code === 'KeyP') golf.clearLandingPreviewKey();
   });
+  function releaseGolfControls() {
+    golf.clearFastForwardHold();
+    golf.clearLandingPreview();
+    golf.cancelSwing();
+  }
   const cancelBankActions = () => { for (const player of [0, 1]) clearBankAction(player); };
-  window.addEventListener('blur', cancelBankActions);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelBankActions(); });
+  window.addEventListener('blur', () => { cancelBankActions(); releaseGolfControls(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelBankActions(); releaseGolfControls(); } });
   window.addEventListener('blur', () => { towHold.key = towHold.pad = towHold.touch = false; });
   window.addEventListener('resize', () => {
     placeModeIndicator();
@@ -4960,7 +5070,7 @@ async function initApp() {
     await showLoadingStage(`Compiling scene shaders... 0 / ${jobs.length} batches`);
     setLoadingProgress(0);
     renderer.setRenderTarget(scenePass.renderTarget);
-    renderer.setMRT(sceneMRT);
+    renderer.setMRT(null);
     // one of each shader (warmKey: its materials, attributes, instancing and shadows), as compileLater and warmAhead
     // do: each compileAsync walks the whole scene, and the meshes that share a shader with one already done need none
     const compiledKeys = new Set();
@@ -5021,7 +5131,7 @@ async function initApp() {
       const wasCulled = [];
       object.traverse((o) => { if (o.frustumCulled) { wasCulled.push(o); o.frustumCulled = false; } });
       renderer.setRenderTarget(scenePass.renderTarget);
-      renderer.setMRT(sceneMRT);
+      renderer.setMRT(null);
       // (the shadows' setting is part of each shader's key, read as compileAsync sets the object up)
       const shadowsWere = renderer.shadowMap.enabled;
       if (unshadowed) renderer.shadowMap.enabled = false;
@@ -5112,7 +5222,7 @@ async function initApp() {
       const wasVisible = object.visible, wasCulled = object.frustumCulled;
       object.visible = true; object.frustumCulled = false;
       renderer.setRenderTarget(scenePass.renderTarget);
-      renderer.setMRT(sceneMRT);
+      renderer.setMRT(null);
       let done;
       try { done = compileWhole(object, scene); } catch (e) { console.warn('[compile]', e); }
       renderer.setMRT(null);
@@ -5151,6 +5261,7 @@ async function initApp() {
   // Lamp: what each frame's work costs on this machine, logged every ten seconds (milliseconds a frame on average, and
   // the draws and triangles a frame), to see what slows it down
   // (and the slowest frame's own parts, to see what a stutter is made of)
+  const frameSamples = new URLSearchParams(location.search).get('renderProfile') === '1' ? [] : null;
   const prof = { t: 0, n: 0, parts: new Map(), cur: new Map(), worst: 0, worstLine: '', draws: 0, tris: 0, next: 10 };
   let profAt = 0;
   const mark = (name) => {
@@ -5550,10 +5661,23 @@ async function initApp() {
     skidEffects.update(dt, controllerManager.entities.car, controllerManager.activeMode === 'car', cameraSystem.camera);
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
+      const editingCharacter = characterEditor.dialog.open;
       if (!phone.open) {
-        if (!mapSystem.isFullMapOpen && !diagDialog.open && !tour?.cardOpen) championPad(f.pads[0]);
         gamepadControls.supply(f.pads[0]);
-        gamepadControls.update(dt);
+        if (editingCharacter) characterEditor.handlePad(f.pads[0]);
+        else {
+          if (!mapSystem.isFullMapOpen && !diagDialog.open && !tour?.cardOpen) championPad(f.pads[0]);
+          gamepadControls.update(dt);
+          if (!mapSystem.isFullMapOpen && !document.hidden) {
+            const pad = f.pads[0];
+            if (golf.dialog.open) golf.dialogPad(pad, dt);
+            else if (golf.active && pad?.pressed) {
+              if (pad.pressed & BUTTON.DOWN) golf.tapIn();
+              else if (pad.pressed & BUTTON.Y) golf.controllerY();
+              else if (pad.pressed & BUTTON.A) golf.activateSwing();
+            }
+          }
+        }
       }
     {
       const cm = controllerManager;
@@ -5563,7 +5687,9 @@ async function initApp() {
       }
       booberUpWasDown = up;
     }
-    golf.update(dt);
+    const golfBlocked = editingCharacter || mapSystem.isFullMapOpen || document.hidden;
+    golf.controllerPreview(f.pads[0]?.lt, golfBlocked || golf.dialog.open);
+    golf.update(dt, golfBlocked);
     fishing.update(dt);
     quests.update(controllerManager.getActiveEntity().position);
     talk.update(dt);
@@ -5671,6 +5797,7 @@ async function initApp() {
     cameraSystem.update(dt, elapsed);
     foamBlaster.update(dt);
     questManager?.update(controllerManager.getActiveEntity().position, cameraSystem.camera);
+    golf.updateGrass();
     {
       // a second controller: offered split screen once, and View on either controller turns it on and off
       const two = Boolean(f.pads[1]?.connected);
@@ -5807,7 +5934,7 @@ async function initApp() {
     if (cityBlocks.updateLights && QUALITY.streetLights) cityBlocks.updateLights(cameraSystem.camera);
     mark('blocks');
     // (the trees near the second player's camera too in split screen, each at the level of the nearer: trees.js)
-    if (streetDetails.update) streetDetails.update(cameraSystem.camera, split.drawn ? split.second.camera : null, dt);
+    streetDetails.update?.(cameraSystem.camera, split.drawn ? split.second.camera : null, dt, golf.on?.ball);
     groundShade.update(cameraSystem.camera, !renderer.shadowMap.enabled, split.drawn ? split.second.camera : null);
     mark('street details');
     lightingSystem.update(cameraSystem.currentPos);
@@ -5923,6 +6050,7 @@ async function initApp() {
     // between their steps, which would keep every frame off the screen: each frame starts from the screen
     renderer.setMRT(null);
     renderer.setRenderTarget(null);
+    characterEditor.render();
     gpuTime.begin();
     if (mapCovers) {
       // (nothing drawn: see mapCovers)
@@ -5950,7 +6078,7 @@ async function initApp() {
       if (room) {
         room.before();
         renderer.render(room.scene, room.camera);
-      } else renderPipeline.render();
+      } else waterView(elapsed).render();
     }
     questManager?.captureRenderedFrame(renderer.domElement, cameraSystem.camera);
     gpuTime.end();
@@ -5958,6 +6086,7 @@ async function initApp() {
       postcard.capture(renderer.domElement, cameraSystem.camera, split.drawn, playerOnFoot());
     }
     mark('render');
+    if (warmedUp && !mapCovers) frameSamples?.push(rawDt * 1000);
     prof.n++;
     prof.draws += renderer.info.render.drawCalls;
     prof.tris += renderer.info.render.triangles;
@@ -5977,6 +6106,12 @@ async function initApp() {
       for (const [k, v] of prof.parts) if (k !== 'render') logic += v / prof.n;
       const gpu = gpuTime.take();
       log(`[frame] ms a frame: ${parts}; logic ${logic.toFixed(1)}, render ${((prof.parts.get('render') || 0) / prof.n).toFixed(1)}, GPU ${gpu == null ? 'n/a' : gpu.toFixed(1)}; ${Math.round(prof.draws / prof.n)} draws, ${(prof.tris / prof.n / 1e6).toFixed(2)}M triangles; slowest ${prof.worst.toFixed(0)} (${prof.worstLine})`);
+      if (frameSamples?.length) {
+        frameSamples.sort((a, b) => a - b);
+        const percentile = (p) => frameSamples[Math.ceil(frameSamples.length * p) - 1].toFixed(2);
+        log(`[render profile] ${TIER.name}, ${frameSamples.length} frames, median ${percentile(0.5)} ms, p95 ${percentile(0.95)} ms`);
+        frameSamples.length = 0;
+      }
       prof.worst = 0;
       prof.lastDraws = prof.draws / prof.n;
       prof.parts.clear(); prof.n = prof.draws = prof.tris = 0;
@@ -6225,12 +6360,12 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { tour?.dispose(); questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
+    dispose() { tour?.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
       stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
-      controllerManager.disposeWardrobeHat(); controllerManager.eagle?.dispose(); cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
+      controllerManager.disposeWardrobeHat(); controllerManager.eagle?.dispose(); cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); reflectionView?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }
 

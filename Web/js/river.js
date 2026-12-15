@@ -4,6 +4,7 @@ import { Fn, attribute, color, float, mix, smoothstep, positionWorld, vertexColo
 import { nearDrop } from './cascades.js';
 import { riverbedHeight, riverDepth, waterLevel, bridgeDecks } from './terrain.js';
 import { overpassBuries } from './ground-core.js';
+import { waterBodies, waterGraphicsMode } from './water-graphics.js';
 import { GEO } from './city-geodata.js';
 import { createParkLawnMaterial } from './tsl-materials.js';
 import { bridgeArt, rng } from './rail-bridge-art.js';
@@ -98,8 +99,11 @@ function buildRiver(group, geos, waterMat) {
   const byCascades = (a, b, k) => Math.max(a[0], b[0], k[0]) > 140 && Math.min(a[0], b[0], k[0]) < 660
     && Math.max(a[2], b[2], k[2]) > -1300 && Math.min(a[2], b[2], k[2]) < -1030;
   const dry = (x, z) => { const lv = waterLevel(x, z); return lv === null || riverbedHeight(x, z) > lv + 0.1; };
-  const waterPos = [];
-  for (const geo of geos) {
+  const waterPos = [], waterProfile = [];
+  const profiles = waterBodies();
+  for (const [index, geo] of geos.entries()) {
+    const body = profiles[index];
+    const profile = waterGraphicsMode === 'all' || (waterGraphicsMode === 'golf' && body?.golf) ? body : null;
     const bank = subdivide(geo, (a, b, k) => {
       const l = longest(a, b, k);
       if (l > 1600) return true;
@@ -133,6 +137,7 @@ function buildRiver(group, geos, waterMat) {
       const l = longest(a, b, k);
       if (l > 400) return true;
       if (l <= 0.36) return false;
+      if (profile && l > 9 && (sloped(a) || sloped(b) || sloped(k))) return true;
       const reach = Math.sqrt(l);
       // and every 3 m down the rest of the channel, so its pools lie at their own levels
       // (any piece reaching over it, not only those with a corner in it, so none lies across a step)
@@ -143,7 +148,12 @@ function buildRiver(group, geos, waterMat) {
       const a = [water[i], 0, water[i + 2]], b = [water[i + 3], 0, water[i + 5]], k = [water[i + 6], 0, water[i + 8]];
       // none over the land beside the cascades, where the water would show through the ground
       if (byCascades(a, b, k) && dry(a[0], a[2]) && dry(b[0], b[2]) && dry(k[0], k[2])) continue;
-      for (const [x, , z] of [a, b, k]) waterPos.push(x, waterLevel(x, z) ?? riverbedHeight(x, z) + 0.05, z);
+      for (const [x, , z] of [a, b, k]) {
+        const bed = riverbedHeight(x, z);
+        const level = waterLevel(x, z) ?? bed + 0.05;
+        waterPos.push(x, level, z);
+        waterProfile.push(Math.max(0, level - bed), profile?.sheltered ?? 0, Number(Boolean(profile)));
+      }
     }
   }
   if (bankPos.length) {
@@ -166,12 +176,16 @@ function buildRiver(group, geos, waterMat) {
     for (let i = 0; i < waterPos.length; i += 9) {
       const key = Math.floor((waterPos[i] + waterPos[i + 3] + waterPos[i + 6]) / 3 / TILE) * 1000
         + Math.floor((waterPos[i + 2] + waterPos[i + 5] + waterPos[i + 8]) / 3 / TILE);
-      if (!tiles.has(key)) tiles.set(key, []);
-      const t = tiles.get(key);
-      for (let k = 0; k < 9; k++) t.push(waterPos[i + k]);
+      if (!tiles.has(key)) tiles.set(key, { positions: [], profile: [] });
+      const tile = tiles.get(key);
+      for (let k = 0; k < 9; k++) {
+        tile.positions.push(waterPos[i + k]);
+        tile.profile.push(waterProfile[i + k]);
+      }
     }
-    for (const t of tiles.values()) {
-      const m = meshOf(t, waterMat, 'RiverWater');
+    for (const tile of tiles.values()) {
+      const m = meshOf(tile.positions, waterMat, 'RiverWater');
+      m.geometry.setAttribute('waterProfile', new THREE.Float32BufferAttribute(tile.profile, 3));
       const n = m.geometry.attributes.normal;
       // flat, but for the cascades' drops, which keep their slope (the water's shading tilts with it)
       const ps = m.geometry.attributes.position;

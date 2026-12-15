@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { GOLF_TURF_LIFT } from './golf-physics.js';
+import { CUP_RADIUS, CUP_SIDES } from './golf-rapier.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawOver } from './terrain.js';
 import { createParkLawnMaterial, treeWind } from './tsl-materials.js';
@@ -195,23 +197,28 @@ function layOutHoles(golf) {
   return mappedHoles(golf, GOLF_HOLES);
 }
 
+function golfTurfRings(rings, surface, toRing) {
+  const steps = surface === 'fairway' ? 3 : surface === 'tee' ? 0 : 2;
+  return rings.map((ring) => smooth(toRing(ring), steps));
+}
+
 function buildGolf(group, golf, flatGeo, toRing, y) {
   if (!golf) return;
   golf = layOutHoles(golf);
   const fairways = [], greens = [], tees = [], bunkers = [];
   for (const rings of golf.fairways) {
-    const r = rings.map((f) => smooth(toRing(f)));
+    const r = golfTurfRings(rings, 'fairway', toRing);
     fairways.push(tagged(flatGeo(r, y), mowAngle(r[0])));
   }
   for (const rings of golf.tees) {
-    const r = rings.map(toRing);
+    const r = golfTurfRings(rings, 'tee', toRing);
     tees.push(tagged(flatGeo(r, y + 0.004), mowAngle(r[0])));
   }
   for (const rings of golf.greens) {
-    const r = rings.map((f) => smooth(toRing(f), 2));
+    const r = golfTurfRings(rings, 'green', toRing);
     greens.push(tagged(flatGeo(r, y + 0.008), mowAngle(r[0]) + Math.PI / 4));
   }
-  for (const rings of golf.bunkers) bunkers.push(flatGeo(rings.map((f) => smooth(toRing(f), 2)), y + 0.006));
+  for (const rings of golf.bunkers) bunkers.push(flatGeo(golfTurfRings(rings, 'bunker', toRing), y + 0.006));
   // the course's own lawn, cut closer: a little lighter on the fairways, more on the tees and greens
   addMerged(group, fairways, createParkLawnMaterial(false, { width: 8, lift: 0.1 }), 'GolfFairways');
   addMerged(group, tees, createParkLawnMaterial(false, { width: 2, lift: 0.18 }), 'GolfTees');
@@ -229,7 +236,7 @@ function buildGolf(group, golf, flatGeo, toRing, y) {
   // hanging down the stick in still air; its own ripples travel out along it to the free end, each flag in its own time
   const FLAG_W = 0.5, FLAG_H = 0.36, FLAG_TOP = 2.28;
   const flag = new THREE.PlaneGeometry(FLAG_W, FLAG_H, 16, 6).translate(FLAG_W / 2, FLAG_TOP - FLAG_H / 2, 0);
-  const cup = new THREE.CircleGeometry(0.11, 10).rotateX(-Math.PI / 2).translate(0, 0.003, 0);
+  const cup = new THREE.CircleGeometry(CUP_RADIUS, CUP_SIDES).rotateX(-Math.PI / 2).translate(0, GOLF_TURF_LIFT - (y + 0.01) + 0.001, 0);
   const sticks = new THREE.InstancedMesh(stick, new THREE.MeshStandardNodeMaterial({ color: 0xf4f4f0, roughness: 0.5 }), P.length / 2);
   const flagMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide });
   {
@@ -303,4 +310,4 @@ function buildTrails(group, trails, y) {
   addMerged(group, asphalt, drawOver(overlay(0x55575a), 0.07), 'TrailsAsphalt');
 }
 
-export { buildGolf, buildTrails, layOutHoles };
+export { buildGolf, buildTrails, layOutHoles, mowAngle, golfTurfRings };

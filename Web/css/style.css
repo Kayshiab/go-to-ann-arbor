@@ -2461,10 +2461,119 @@ body.split .split-divider {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.75), 0 0 18px rgba(0, 0, 0, 0.5);
 }
 .golf-line.show { display: flex; }
-/* (over the words, clear of the key hints just under them) */
-.golf-meter { order: -1; width: 260px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); overflow: hidden; opacity: 0; transition: opacity 0.15s; }
-.golf-meter i { display: block; height: 100%; background: #fff; transform-origin: left; transform: scaleX(0); }
-.golf-line.swinging .golf-meter { opacity: 1; }
+.golf-line { font-size: 16px; }
+.golf-line [hidden] { display: none; }
+.golf-club-panel {
+  position: fixed; top: 55%; right: max(var(--edge), env(safe-area-inset-right));
+  transform: translateY(-50%); z-index: 6; pointer-events: none;
+  display: none; gap: 3px; max-width: 35vw; padding: 8px 12px;
+  border: 1px solid #91a99b; border-radius: 5px; background: #182a22;
+  color: #f3f8f4; font: 14px/1.3 system-ui, sans-serif;
+}
+.golf-line.show + .golf-club-panel:not([hidden]) { display: grid; }
+.golf-controls {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px;
+  pointer-events: auto;
+}
+.golf-controls label { display: inline-flex; align-items: center; gap: 4px; }
+.golf-address, .golf-tools > div, .golf-dialog-actions {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px;
+}
+.golf-swing { touch-action: manipulation; }
+.golf-putt-lock { font-size: 14px; }
+.golf-line .golf-flight:has(.golf-fast-hint:empty) .golf-fast-hint { display: none; }
+.golf-minimap {
+  position: fixed; z-index: 5; bottom: var(--edge); left: var(--edge);
+  width: min(184px, 25vw); padding: 3px; background: #182a22;
+}
+.golf-minimap[hidden] { display: none; }
+.golf-minimap canvas { display: block; width: 100%; height: auto; border-radius: inherit; }
+.golf-minimap:disabled { cursor: default; }
+body.golf-playing #minimap-card, body.golf-playing [data-touch-action="up"] { display: none; }
+body.split .golf-line { max-width: calc(50% - 20px); }
+body.split .golf-minimap { width: min(152px, 18vw); }
+body.touch-enabled .golf-minimap { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 115px); }
+@media (max-width: 760px) {
+  .golf-minimap { width: min(120px, 23vw); }
+  body.golf-playing .golf-line { bottom: 140px; }
+  body.golf-playing.touch-enabled .golf-line { bottom: 215px; }
+}
+
+.golf-fast, .golf-controls button, .golf-controls select, .golf-dialog button, .golf-dialog select {
+  color: #fff; background: #253b32; border: 1px solid #91a99b; border-radius: 5px;
+  padding: 6px 10px; font: inherit;
+}
+.golf-controls button:disabled, .golf-controls select:disabled { opacity: 0.55; }
+.golf-club-panel {
+  top: 20%; transform: none; max-height: 62vh;
+  max-width: min(155px, 35vw); overflow: auto;
+}
+.golf-side-controls { display: grid; gap: 4px; pointer-events: auto; }
+.golf-side-controls[hidden] { display: none; }
+.golf-side-controls button, .golf-side-controls select, .golf-side-controls summary {
+  box-sizing: border-box; width: 100%; color: inherit; background: #253b32;
+  border: 1px solid #91a99b; border-radius: 4px; padding: 4px;
+  font: inherit; cursor: pointer;
+}
+.golf-side-controls input[type="range"] { width: 100%; }
+.golf-side-controls label { display: block; }
+@media (max-height: 550px), (max-width: 760px) {
+  .golf-club-panel { top: 10%; max-height: 42vh; font-size: 12px; }
+}
+.golf-arc-meter {
+  position: fixed; left: 50%; top: 40%; z-index: 6; width: 240px; pointer-events: none;
+  display: grid; grid-template-columns: 240px; grid-template-rows: 138px 25px 22px;
+  justify-items: center; color: white;
+  font: 700 22px/1.2 system-ui, sans-serif;
+  text-shadow: 0 1px 4px #000, 0 1px 2px #000;
+  transform-origin: top left;
+  transform: scale(var(--meter-scale, .55));
+}
+.golf-arc-meter.has-spin { width: 392px; }
+.golf-arc-meter[hidden] { display: none; }
+.golf-arc-meter[data-phase="address"] { opacity: .55; transform: scale(min(var(--meter-scale, .55), .55)); }
+@media (prefers-reduced-motion: no-preference) {
+  .golf-arc-meter:not([data-phase="address"]) { transition: transform 120ms ease-out; }
+}
+.golf-arc-meter svg { width: 100%; fill: none; }
+.golf-arc-meter path { stroke-width: 9; }
+.golf-arc-meter .arc-track { stroke: #182a22; }
+.golf-arc-meter .arc-fill { stroke: #82dba1; }
+.golf-arc-meter .arc-ticks { stroke: white; stroke-width: 2; stroke-dasharray: 1 24; }
+.golf-arc-meter .arc-target { stroke: #8ecda0; }
+.golf-arc-meter[data-phase="spin"] .arc-target { stroke: #a9cfe1; }
+.golf-arc-meter .arc-cursor { stroke: #ffdc75; stroke-dasharray: 2 100; }
+.golf-arc-meter > strong { position: absolute; top: 112px; width: 240px; text-align: center; }
+.golf-live-distance { grid-row: 2; white-space: nowrap; }
+.golf-suggested-label { grid-row: 3; }
+.golf-dialog {
+  position: fixed; inset: 0; margin: auto; box-sizing: border-box;
+  max-height: calc(100% - 24px); overflow: auto;
+  width: min(420px, calc(100% - 32px)); padding: 20px; color: #fff; background: #182a22;
+  border: 1px solid #91a99b; border-radius: 10px; font: 16px system-ui, sans-serif;
+}
+.golf-dialog::backdrop { background: #0008; }
+.golf-dialog h2 { margin: 0 0 12px; font-size: 21px; }
+.golf-dialog label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.golf-dialog [hidden] { display: none; }
+.golf-dialog .golf-entry { display: block; width: 100%; min-height: 54px; margin-bottom: 10px; font-weight: 700; }
+.golf-dialog button, .golf-dialog select { min-height: 38px; }
+.golf-preview { touch-action: none; }
+body[data-input="controller"] .golf-preview[data-putt] kbd { display: none; }
+.golf-preview[aria-pressed="true"] { border-color: #ffdc75; }
+.golf-dialog canvas { display: block; max-width: 100%; height: auto; margin: auto; }
+.golf-book-map { touch-action: none; cursor: grab; }
+.golf-book-map:active { cursor: grabbing; }
+.golf-dialog-actions { margin-block: 8px; }
+.golf-scorecard-scroll { max-height: min(52vh, 28rem); overflow: auto; }
+.golf-scorecard { width: 100%; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; }
+.golf-scorecard thead, .golf-scorecard tfoot { position: sticky; background: #182a22; }
+.golf-scorecard thead { top: 0; }
+.golf-scorecard tfoot { bottom: 0; }
+.golf-scorecard th, .golf-scorecard td { padding: 4px 8px; border-bottom: 1px solid #91a99b40; }
+.golf-scorecard th:first-child { text-align: left; }
+.golf-scorecard .golf-current-hole { background: #5b5d32; }
+.golf-scorecard .golf-current-hole th { color: #ffe287; }
 body.touch-enabled .golf-line { bottom: 150px; font-size: 15px; }
 /* Field goals (fieldgoal-play.js) use the same line and meter: once the power's set, it stays dimmed under a green
    band in the middle and a needle sweeping across it */
@@ -3460,3 +3569,105 @@ body.split .bank-hud { left: 25%; max-width: min(44vw, 360px); }
 body.split .bank-hud[data-player="1"] { left: 75%; }
 body:not(.split) .bank-hud[data-player="1"] { display: none; }
 body.touch-enabled:not(.split) .bank-hud { max-width: 60vw; }
+
+.character-editor {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(45rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+  color: #f4f5f2;
+  background: #192323;
+  border: 1px solid #586662;
+  border-radius: 12px;
+  padding: 1rem;
+}
+.character-editor::backdrop { background: #080e10b3; }
+.character-editor h2 { margin: 0 0 .8rem; }
+.character-layout { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 1rem; }
+.character-editor canvas {
+  width: 100%;
+  height: auto;
+  position: sticky;
+  align-self: start;
+  top: 0;
+  border-radius: 8px;
+  background: #303a3c;
+}
+.character-editor fieldset { min-width: 0; margin: 0 0 .65rem; border: 1px solid #4a5855; border-radius: 6px; }
+.character-editor button {
+  font: inherit;
+  color: inherit;
+  background: #263533;
+  border: 1px solid #5a6965;
+  border-radius: 5px;
+  padding: .4rem .5rem;
+  margin: .12rem;
+  cursor: pointer;
+}
+.character-editor button[aria-pressed="true"], .character-editor [data-apply] { background: #f1d475; color: #16221f; }
+.character-editor button[style]::before {
+  content: "";
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-right: .35em;
+  background: var(--swatch);
+  border: 1px solid #778582;
+  border-radius: 50%;
+}
+.character-editor footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem; }
+.golf-flight { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.golf-fast { pointer-events: auto; }
+.golf-controls kbd { font-size: 0.8em; }
+body[data-input="controller"] .golf-fast-hint { display: none; }
+
+@media (max-width: 560px) {
+  .character-layout { grid-template-columns: 1fr; }
+  .character-editor canvas { position: static; width: 8rem; justify-self: center; }
+  .character-editor button { min-height: 40px; }
+}
+
+/* Kenney Adventure button, recolored for the golf HUD. */
+.golf-side-controls button, .golf-side-controls summary,
+.golf-line button, .golf-dialog button {
+  border: 8px solid transparent;
+  border-image: url("../assets/golf-ui/adventure-button.svg") 8 fill stretch;
+  background: #203a30;
+  background-clip: padding-box;
+  color: #fff8e7;
+  padding: 2px 5px;
+}
+.golf-side-controls :is(button, summary):hover, .golf-line button:hover, .golf-dialog button:hover {
+  filter: brightness(1.16);
+}
+.golf-side-controls :is(button, summary):active, .golf-line button:active, .golf-dialog button:active {
+  filter: brightness(.86);
+}
+.golf-side-controls [aria-pressed="true"], .golf-side-controls details[open] summary {
+  filter: brightness(1.25);
+}
+.golf-side-controls :is(button, summary):focus-visible, .golf-line button:focus-visible,
+.golf-dialog button:focus-visible { outline: 2px solid #ffdc75; outline-offset: -3px; }
+.golf-side-controls button:disabled, .golf-line button:disabled, .golf-dialog button:disabled { opacity: .55; }
+.golf-arc-meter .arc-suggested { stroke: #ffdc75; stroke-width: 12; stroke-dasharray: 1.5 100; }
+.golf-suggested-label { color: #ffdc75; font-size: 19px; }
+.golf-spin-meter {
+  position: absolute; left: 248px; top: 8px;
+  display: grid; grid-template-columns: 18px auto; gap: 5px 9px;
+  opacity: .65; font-size: 18px; white-space: nowrap;
+}
+.golf-spin-meter[hidden] { display: none; }
+.golf-spin-meter.active { opacity: 1; }
+.golf-spin-track {
+  position: relative; height: 126px; border: 1px solid #e3ce9a; border-radius: 3px;
+  background: linear-gradient(#b67946 0 33.3%, #486657 33.3% 66.6%, #588bb2 66.6%);
+}
+.golf-spin-track i {
+  position: absolute; inset: var(--spin-position) -3px auto;
+  height: 4px; transform: translateY(-50%); background: #fff3b5;
+}
+.golf-spin-zones { display: grid; grid-template-rows: repeat(3, 1fr); align-items: center; }
+.golf-spin-meter .golf-spin-result { grid-column: 1 / -1; margin: 0; }

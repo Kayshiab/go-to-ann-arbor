@@ -1907,11 +1907,11 @@ function buildStreetDetails(scene, colliders = [], streetFurniture = null, inStr
   }
 
   // `camera2`: the second player's in split screen, whose trees are planted and detailed from where they are too
-  function update(camera, camera2 = null, dt = 1 / 60) {
+  function update(camera, camera2 = null, dt = 1 / 60, golfFocus = null) {
     darkClock += dt;
     if (darkened.length) updateDark();
     if (!camera) return;
-    treeField.update(camera.position, camera2?.position ?? null);
+    treeField.update(camera.position, camera2?.position ?? null, golfFocus);
     // without the clustered lighting main.js takes every small light out of the scene: nothing left to place
     if (!streetlightSpotPool[0]?.parent && !streetPointPool[0]?.parent) return;
     const glow = cityUniforms.uInteriorGlow.value;
