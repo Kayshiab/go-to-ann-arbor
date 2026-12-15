@@ -735,7 +735,8 @@ function buildPersonGeometry(detail = 1) {
 // ============================================================================
 const PACK_COLORS = [0x1f2a44, 0x1c1c1e, 0x55585d, 0xb8952a, 0x5e2430, 0x2f4a3a, 0x00274c, 0x3a3a3a];
 const MAIZE = 0xffcb05, MICHIGAN_BLUE = 0x00274c;
-const STYLE = { MAIZE_BLUE: 2, CASUAL: 4, STRIPED: 8, WHITES: 8 }; // flags added to info.y (female 0/1) in a rig's pose
+// flags added to info.y (female 0/1) in a rig's pose, one bit each (merge of PRs #41, #39 and #11 gave each its own bit)
+const STYLE = { MAIZE_BLUE: 2, CASUAL: 4, STRIPED: 8, WHITES: 16, GAME_MICHIGAN: 32, GAME_OHIO: 64 };
 const WHITES = 0xf1eee4; // cricket whites: shirt and trousers in cream white
 const COAT_COLORS = [0x2b3a52, 0x33332f, 0x8a6a44, 0x5a2f2f, 0x4f5238, 0x6a6a66, 0x222024, 0x7d3f22];
 const COAT_COLORS_F = [0x7a2630, 0xb89a72, 0x2e3e5c, 0x1f1d22, 0xc9c1b2, 0x5b6b4a, 0x8c5a7a, 0x3c3c40];
@@ -773,10 +774,10 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
   const base = int(instanceIndex).mul(STRIDE);
   const info = pose.element(base.add(STRIDE - 1)); // seed, female (+ style flags: STYLE), girth, hair
   // Lamp: female is the 1s bit of info.y, wearing maize or Michigan blue the 2s, dressed casually (no tailored jacket
-  // whatever the hash says) the 4s; pedestrian-system.js sets the flags by where and when each one's out. The 8s are
+  // whatever the hash says) the 4s; pedestrian-system.js sets the flags by where and when each one's out. The 16s are
   // cricket whites (cricket-play.js): shirt and trousers in white, and no backpack
   const femaleOf = fract(info.y.mul(0.5)).mul(2.0);
-  const whites = step(7.5, info.y);
+  const whites = fract(info.y.mul(0.0625).floor().mul(0.5)).mul(2.0);
 
   mat.positionNode = Fn(() => {
     const skin = attribute('skin', 'vec4');
@@ -817,8 +818,11 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
 
   const female = femaleOf;
   const maizeBlue = fract(info.y.mul(0.5).floor().mul(0.5)).mul(2.0);
-  const casual = step(3.5, info.y);
-  const striped = step(7.5, info.y);
+  const casual = fract(info.y.mul(0.25).floor().mul(0.5)).mul(2.0);
+  const striped = fract(info.y.mul(0.125).floor().mul(0.5)).mul(2.0);
+  const gameMichigan = fract(info.y.mul(0.03125).floor().mul(0.5)).mul(2.0);
+  const gameOhio = fract(info.y.mul(0.015625).floor().mul(0.5)).mul(2.0);
+  const gamePlayer = max(gameMichigan, gameOhio);
   const lane = (salt) => fract(sin(info.x.add(salt).mul(12.9898)).mul(43758.5453));
   // a color, or a flag, as the costume has it while one's worn
   const worn = (own, part) => (costume ? mix(own, costume[part], costume.on) : own);
@@ -827,21 +831,22 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
   const skinCol = vertexStage(costume ? mix(ownSkin, costume.skin, costume.skinOn) : ownSkin).toVar();
   const hairCol = vertexStage(worn(pickColorFromPalette(HAIR_COLORS, lane(3.0)), 'hair')).toVar();
   // (a maize or Michigan-blue jacket or hoodie: about two blue to every maize)
-  const coatCol = vertexStage(worn(mix(mix(
+  const coatCol = vertexStage(worn(mix(mix(mix(mix(
     mix(pickColorFromPalette(COAT_COLORS, lane(29.0)), pickColorFromPalette(COAT_COLORS_F, lane(29.0)), female),
     mix(color(MAIZE), color(MICHIGAN_BLUE), step(0.36, lane(97.0))),
     maizeBlue
-  ), color(WHITES), whites), 'coat')).toVar();
+  ), color(WHITES), whites),
+    color(MICHIGAN_BLUE), gameMichigan), color(0xbb0000), gameOhio), 'coat')).toVar();
   const shirtCol = vertexStage(worn(mix(pickColorFromPalette(SHIRT_COLORS, lane(71.0)), color(WHITES), whites), 'shirt')).toVar();
-  const legsCol = vertexStage(worn(mix(
+  const legsCol = vertexStage(worn(mix(mix(
     mix(pickColorFromPalette(LEG_COLORS, lane(47.0)), pickColorFromPalette(LEG_COLORS_F, lane(47.0)), female),
     color(WHITES),
     whites
-  ), 'legs')).toVar();
+  ), color(0xe7e8ec), gamePlayer), 'legs')).toVar();
   const bald = vertexStage(step(lane(41.0), 0.08).mul(float(1.0).sub(female))).toVar();
   // Lamp: a tailored jacket (lapels, shirt V) on about three in ten (the New York original's 58% was a Manhattan
   // office crowd's), on none in maize and blue, and on fewer on campus and in the neighbourhoods (`casual`)
-  const tailored = vertexStage(plain(step(0.7, lane(89.0)).mul(float(1.0).sub(maizeBlue)).mul(float(1.0).sub(casual)))).toVar();
+  const tailored = vertexStage(plain(step(0.7, lane(89.0)).mul(float(1.0).sub(maizeBlue)).mul(float(1.0).sub(casual)).mul(float(1.0).sub(gamePlayer)))).toVar();
   const hemY = vertexStage(mix(mix(0.955, 0.88, female), 1.0, lane(61.0))).toVar();
   const sneaker = vertexStage(step(0.4, lane(5.0))).toVar();
   const upperCol = vertexStage(
@@ -853,7 +858,7 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
   ).toVar();
   const soleCol = vertexStage(worn(mix(color(0x191816), color(0xd5d1c8), sneaker), 'sole')).toVar();
   // Lamp: backpacks (their straps over the shoulders, front and back)
-  const hasPack = vertexStage(plain(step(lane(83.0), PACK_SHARE).mul(float(1.0).sub(whites)))).toVar();
+  const hasPack = vertexStage(plain(step(lane(83.0), PACK_SHARE).mul(float(1.0).sub(whites))).mul(float(1.0).sub(gamePlayer))).toVar();
   const packCol = vertexStage(pickColorFromPalette(PACK_COLORS, lane(59.0))).toVar();
   const cuffCol = vertexStage(mix(coatCol.mul(0.72), shirtCol, tailored)).toVar();
   const roughnessVal = vertexStage(
@@ -1041,10 +1046,10 @@ class PersonCrowd {
    * @param {number} maxCount - most people drawn at once
    * @param {{ farDistance?: number, castShadow?: boolean }} options - beyond farDistance (m) people use the far LOD
    */
-  constructor(maxCount, { farDistance = 34, castShadow = true, costume = null } = {}) {
+  constructor(maxCount, { farDistance = 34, castShadow = true, costume = null, detail = null } = {}) {
     this.farDistance = farDistance;
     this.updates = 0;
-    const levels = Number.isFinite(farDistance) ? [1, 0] : [1];
+    const levels = detail == null ? (Number.isFinite(farDistance) ? [1, 0] : [1]) : [detail];
     this.lods = levels.map((detail) => {
       // Lamp: on WebGL (which the game forces) three.js reads a storage buffer by index only as a "PBO", a float
       // texture fetched by texel; without that the buffer is bound as a plain vertex attribute and every

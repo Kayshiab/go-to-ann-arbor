@@ -2284,6 +2284,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null, { slot = null, styl
   const isBoro = isLivery(2.0);
   const isTLC = isLivery(3.0);
   const isAmbulance = isLivery(5.0); // a plain ambulance: a red band and pinstripe, no lettering
+  const isMichigan = isLivery(7.0); // Game Day reward: blue paint with a maize roof and side stripe
   const isTwoTone = max(isLivery(4.0), step(abs(trimCode.sub(3.0)), 0.25));
   const isBlackout = step(abs(trimCode.sub(2.0)), 0.25);
   const hasChrome = max(float(spec.chrome ? 1.0 : 0.0), step(abs(trimCode.sub(1.0)), 0.25)).mul(one.sub(isBlackout));
@@ -2432,10 +2433,12 @@ function createLoftedCarMaterial(spec, fixedColorHex = null, { slot = null, styl
 
       // Side doors, handles & liveries (evaluated only on side-facing body fragments)
       If(abs(n.x).greaterThan(0.2), () => { // (wider than isSide: the ambulance band runs on round the curved panels)
-        const hasLivery = max(max(max(isPolice, isPoliceEV), isAmbulance), max(isBoro, float(spec.sign ? 1.0 : 0.0)));
+        const hasLivery = max(max(max(isPolice, isPoliceEV), isAmbulance), max(max(isBoro, isMichigan), float(spec.sign ? 1.0 : 0.0)));
         If(hasLivery.greaterThan(0.5), () => {
           const along = smoothstep(spec.zRear + 0.22, spec.zRear + 0.3, p.z).mul(smoothstep(spec.zFront - 0.28, spec.zFront - 0.36, p.z));
           const stripe = band(p.y.sub(0.57), 0.072, fwY).mul(along);
+          const maizeStripe = band(p.y.sub(0.73), 0.11, fwY).mul(along).mul(isMichigan).mul(isSide);
+          bCol.assign(mix(bCol, color(0xffcb05), maizeStripe));
           const pin = band(p.y.sub(0.675), 0.011, fwY).mul(along);
           const letterPattern = mix(float(0.35), smoothstep(0.2, 0.55, sin(p.z.mul(72.0))), fadeFine(fwZ));
           const lettering = letterPattern
@@ -2612,6 +2615,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null, { slot = null, styl
         .mul(isTLC);
       const glassCol = mix(glassBase, color(0x3a88e8), tlcSticker.mul(0.65));
       let roofPaint = mix(basePaint.mul(ao), color(0x111418), isTwoTone.mul(cov(float(rf.y - 0.04).sub(p.y), fwY)));
+      roofPaint = mix(roofPaint, color(0xffcb05), isMichigan.mul(cov(float(rf.y - 0.04).sub(p.y), fwY)));
       if (spec.slidingDoor) {
         const [sdFront, sdRear, sdTop] = spec.slidingDoor;
         const sdMidZ = (sdFront + sdRear) * 0.5;

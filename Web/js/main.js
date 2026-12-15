@@ -111,6 +111,7 @@ import { buildDraftedHouses } from './drafted-houses.js';
 import { buildHelipads } from './helipads.js';
 import { speedLimitAt } from './speed-limits.js';
 import { townTime, crowdShares, trafficShare } from './town-clock.js';
+import { createMichiganGameDay, MICHIGAN_CAR_LOOK, isMichiganRewardLook, defaultPaintAfterGameDayReset } from './michigan-game-day.js';
 import { createSeats } from './seats.js';
 import { CityAudioSystem } from './audio-system.js';
 import { fetchWeather, createPrecipitation } from './weather.js';
@@ -1353,6 +1354,30 @@ async function initApp() {
         mode: controllerManager.activeMode, riding: !!(person.onBus || person.riding) };
     }, save, load
   });
+
+  const gameDay = createMichiganGameDay({ scene, groundHeight,
+    getPlayer: () => controllerManager.getActiveEntity(),
+    getPerson: () => {
+      const p = controllerManager.entities.person;
+      return controllerManager.activeMode === 'person' && !p.fallen && !p.chute && !p.sitting && !p.swing && !p.onBus ? p : null;
+    },
+    onReward: () => {
+      const look = controllerManager.carLook;
+      if (isMichiganRewardLook(look)) return false;
+      controllerManager.restyleCar(MICHIGAN_CAR_LOOK);
+      savePlayerState();
+      return true;
+    },
+    onResetReward: () => {
+      const defaultLook = defaultPaintAfterGameDayReset(controllerManager.carLook);
+      if (!defaultLook) return false;
+      controllerManager.restyleCar(defaultLook);
+      savePlayerState();
+      return true;
+    },
+    onNotice: (message, seconds) => showNotice(message, seconds)
+  });
+  controllerManager.interactOnE = (e) => gameDay.tryInteract(e);
 
   const keptCamera = live.keep('camera', () => CameraSystem.makeCamera());
   // a camera that once followed a broken position keeps it: start it again rather than draw nothing
@@ -4517,6 +4542,7 @@ async function initApp() {
     if (racetrack.active) updateTrack(dt);
     // the Night Run's gates on where the car is after this step (held on the grid through the countdown)
     nightRun.update(dt);
+    gameDay.update();
     {
       const cm = controllerManager, look = cm.carLook;
       const mode = cm.activeMode, inCar = mode === 'car' && !cm.entities.car.bike;
@@ -5064,7 +5090,7 @@ async function initApp() {
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

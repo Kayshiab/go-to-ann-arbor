@@ -167,6 +167,39 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="#i-close"/></svg>
       </button>
     </div>
+    <section id="game-day-hud" class="panel game-day-hud" aria-label="Michigan Game Day tailgate quest">
+      <div class="game-day-heading"><strong>Michigan Game Day</strong><span id="game-day-count" aria-live="polite">0/3</span></div>
+      <div id="game-day-phase" class="game-day-phase">Checking Ann Arbor time…</div>
+      <div id="game-day-scoreboard" class="game-day-scoreboard" aria-live="polite" hidden><strong id="game-day-score-status">LIVE</strong><span id="game-day-score">MICHIGAN 0 · OHIO STATE 0</span></div>
+      <div id="game-day-play" class="game-day-play" hidden></div>
+      <ol class="game-day-stops">
+        <li data-game-day-stop="pioneer"><span class="game-day-check">1</span>Pioneer High School</li>
+        <li data-game-day-stop="golf"><span class="game-day-check">2</span>U-M Golf Course</li>
+        <li data-game-day-stop="burns"><span class="game-day-check">3</span>Burns Park</li>
+      </ol>
+      <p id="game-day-next" class="game-day-next"></p>
+      <div id="game-day-activity" class="game-day-activity" hidden>
+        <strong id="game-day-activity-title"></strong>
+        <p id="game-day-activity-help"></p>
+        <div class="game-day-activity-meter" aria-hidden="true"><span id="game-day-activity-meter-fill"></span></div>
+        <p id="game-day-activity-status" aria-live="polite"></p>
+      </div>
+      <label class="game-day-preview">Game Day Preview
+        <select id="game-day-preview" aria-label="Game Day Preview phase">
+          <option value="auto">Auto · Ann Arbor time</option>
+          <option value="all">ALL · 24/7 testing</option>
+          <option value="pregame">Pregame</option>
+          <option value="live">Live game</option>
+          <option value="final">Final</option>
+        </select>
+      </label>
+      <button id="game-day-reset" class="game-day-reset" type="button" aria-expanded="false" aria-controls="game-day-reset-confirm" hidden>Reset Quest</button>
+      <div id="game-day-reset-confirm" class="game-day-confirm" role="group" aria-label="Confirm Reset Quest" hidden>
+        <p>Clear Game Day visits and car unlock?</p>
+        <button id="game-day-reset-yes" type="button">Clear visits &amp; unlock</button>
+        <button id="game-day-reset-cancel" type="button">Cancel</button>
+      </div>
+    </section>
   </header>
 
   <!-- Top-Centre: the racetrack's lap clock (racetrack.js) -->

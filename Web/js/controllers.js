@@ -677,6 +677,8 @@ class ThirdPersonControllerManager {
       // nor while the full map is open over the city (main.js sets keysSuspended): the arrows and Space are the map's
       // then, and a key held from before mustn't drive on blind under it as it repeats
       if (!action || (isDown && (isTypingInField(e) || this.keysSuspended))) return;
+      // A nearby interaction can claim E before it becomes the person's jump / a vehicle's ascent.
+      if (isDown && e.code === 'KeyE' && this.interactOnE?.(e)) return;
       if (isDown) this._pressedCodes.add(e.code);
       else this._pressedCodes.delete(e.code);
       // Releasing one binding must not cancel another key held for the same action.
