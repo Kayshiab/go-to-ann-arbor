@@ -6,6 +6,7 @@ import { TIER } from './device-tier.js';
 import { cityUniforms } from './tsl-materials.js';
 import { polygonContains, polygonBoxOverlaps } from './building-collision.js';
 import { SHOP_TYPES, SHOP_CUISINES, SHOP, shopBays, shopOutlines, shopHour, shopOpenShares, bayDoorLeft, markBayRoom, shopLookOf } from './shop-types.js';
+import { BANK_LOBBY } from './shop-kits-b.js';
 import { shopKit, kitVariants, STYLES, FLOORS, WALLS, H0, D0, HT } from './shop-kits.js';
 import { festive, menorahNight } from './holidays.js';
 import { holidayKit, treeSpot } from './shop-holiday.js';
@@ -720,3 +721,173 @@ export function createShopInteriors(group) {
 }
 
 export { SHOP };
+
+// These lobbies are gameplay spaces. Neither their geometry nor their visitors
+// participates in decorative shop streaming or the outdoor simulation.
+export function createBankLobbies(branches, streetScene, groundAt) {
+  const { width, depth, height, entry, exit, safe, counter, guards } = BANK_LOBBY;
+  const room = new THREE.Scene();
+  room.background = new THREE.Color(0x24303a);
+  room.add(new THREE.HemisphereLight(0xffffff, 0x9a8d79, 2.05));
+  const lamp = new THREE.DirectionalLight(0xffecd6, 1.4);
+  lamp.position.set(2, 4, 1);
+  room.add(lamp);
+
+  const material = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
+  const tile = material(0x67747c), plaster = material(0xe4dbca), trim = material(0x1c5660);
+  const brass = material(0xd1a65e), steel = material(0x465565), door = material(0x233642);
+  const uniform = material(0x192537), face = material(0xb38b70);
+  function box(parent, surface, w, h, d, x, y, z) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), surface);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+  box(room, tile, width, 0.14, depth, 0, -0.07, 0);
+  box(room, plaster, width, 0.12, depth, 0, height, 0);
+  for (const side of [-1, 1]) {
+    box(room, plaster, 0.12, height, depth, side * width / 2, height / 2, 0);
+    box(room, plaster, width, height, 0.12, 0, height / 2, side * depth / 2);
+    box(room, trim, 0.14, 0.55, depth, side * (width / 2 - 0.05), 0.28, 0);
+    box(room, trim, width - 0.12, 0.55, 0.14, 0, 0.28, side * (depth / 2 - 0.05));
+  }
+  box(room, brass, 1.55, 2.48, 0.12, exit.x, 1.24, exit.z + 0.08);
+  box(room, door, 1.36, 2.32, 0.14, exit.x, 1.16, exit.z);
+  box(room, brass, 0.15, 0.08, 0.08, exit.x + 0.4, 1.05, exit.z - 0.1);
+  for (const y of [0.12, 1.41]) box(room, steel, safe.width, 0.18, safe.depth, safe.x, y, safe.z);
+  box(room, steel, safe.width, 1.2, 0.12, safe.x, 0.76, safe.z - 0.44);
+  for (const side of [-1, 1]) box(room, steel, 0.14, 1.2, safe.depth, safe.x + side * 0.7, 0.76, safe.z);
+  const safeDoor = new THREE.Group();
+  safeDoor.position.set(safe.x - 0.65, 0, safe.z + safe.depth / 2);
+  room.add(safeDoor);
+  box(safeDoor, door, 1.29, 1.18, 0.08, 0.65, 0.82, 0);
+  box(safeDoor, brass, 0.34, 0.075, 0.12, 0.65, 0.83, 0.07);
+  const cashMaterial = material(0x83bc92);
+  const cash = box(room, cashMaterial, 0.46, 0.14, 0.26, safe.x, 0.28, safe.z + 0.18);
+  const warningZone = { x: 0, z: -2.3, width: 3.6, depth: 1.8 };
+  const zoneMaterial = material(0x98845e);
+  box(room, zoneMaterial, warningZone.width, 0.008, warningZone.depth, warningZone.x, 0.006, warningZone.z);
+  box(room, trim, counter.width, 1.04, counter.depth, counter.x, 0.52, counter.z);
+  box(room, brass, counter.width + 0.11, 0.07, counter.depth + 0.11, counter.x, 1.05, counter.z);
+  const guardLamp = material(0x85af99);
+  for (const guard of guards) {
+    const { x, z } = guard;
+    box(room, uniform, 0.51, 0.72, 0.35, x, 1.08, z);
+    box(room, uniform, 0.18, 0.72, 0.21, x - 0.14, 0.36, z);
+    box(room, uniform, 0.18, 0.72, 0.21, x + 0.14, 0.36, z);
+    box(room, face, 0.28, 0.33, 0.28, x, 1.59, z);
+    box(room, uniform, 0.35, 0.11, 0.33, x, 1.79, z);
+    box(room, guardLamp, 0.085, 0.085, 0.025, x - 0.13, 1.25, z + 0.18);
+  }
+
+  const markers = new THREE.Group();
+  markers.name = 'BankEntrances';
+  const frame = new THREE.BoxGeometry(0.1, 2.36, 0.14);
+  const header = new THREE.BoxGeometry(1.22, 0.16, 0.19);
+  for (const { entrance } of branches) {
+    const marker = new THREE.Group();
+    marker.position.set(entrance.x, groundAt(entrance.x, entrance.z), entrance.z);
+    marker.rotation.y = THREE.MathUtils.degToRad(entrance.heading);
+    for (const side of [-1, 1]) {
+      const jamb = new THREE.Mesh(frame, trim);
+      jamb.position.set(side * 0.56, 1.18, 0);
+      marker.add(jamb);
+    }
+    const crossbar = new THREE.Mesh(header, brass);
+    crossbar.position.y = 2.28;
+    marker.add(crossbar);
+    markers.add(marker);
+  }
+  streetScene.add(markers);
+
+  const visitors = new Map();
+  const obstacles = [safe, counter, ...guards];
+  const radius = 0.28;
+  function clear(x, z) {
+    return Math.abs(x) < width / 2 - radius && Math.abs(z) < depth / 2 - radius &&
+      !obstacles.some(o => Math.abs(x - o.x) < o.width / 2 + radius && Math.abs(z - o.z) < o.depth / 2 + radius);
+  }
+  function updateCamera(visitor) {
+    const { camera, x, z, heading } = visitor;
+    camera.position.set(x, 1.57, z);
+    camera.lookAt(x + Math.sin(heading), 1.57, z + Math.cos(heading));
+  }
+  return {
+    nearby(position) {
+      let nearest = null, distance = 1.65;
+      for (const branch of branches) {
+        const { x, z } = branch.entrance;
+        const d = Math.hypot(position.x - x, position.z - z);
+        if (d < distance && Math.abs(position.y - groundAt(x, z)) < 1.2) {
+          nearest = branch;
+          distance = d;
+        }
+      }
+      return nearest;
+    },
+    get(player) { return visitors.get(player); },
+    safeReach(player) {
+      const visitor = visitors.get(player);
+      return !!visitor && visitor.z > safe.z + safe.depth / 2 &&
+        Math.hypot(visitor.x - safe.x, visitor.z - safe.z - safe.depth / 2) < 1.35;
+    },
+    warningZone(player) {
+      const visitor = visitors.get(player);
+      return !!visitor && Math.abs(visitor.x - warningZone.x) < warningZone.width / 2 &&
+        Math.abs(visitor.z - warningZone.z) < warningZone.depth / 2;
+    },
+    enter(player, branch) {
+      if (visitors.has(player)) return;
+      const visitor = { branch, ...entry, heading: Math.PI, camera: new THREE.PerspectiveCamera(67, 1, 0.05, 25) };
+      visitors.set(player, visitor);
+      updateCamera(visitor);
+    },
+    atExit(player) {
+      const visitor = visitors.get(player);
+      return visitor && Math.hypot(visitor.x - exit.x, visitor.z - exit.z) < 1.3;
+    },
+    leave(player) {
+      const branch = visitors.get(player)?.branch;
+      visitors.delete(player);
+      return branch;
+    },
+    move(player, dt, forward, turn) {
+      const visitor = visitors.get(player);
+      if (!visitor) return;
+      visitor.heading += turn * dt * 2.5;
+      const stride = forward * dt * 2.6;
+      const x = visitor.x + Math.sin(visitor.heading) * stride;
+      const z = visitor.z + Math.cos(visitor.heading) * stride;
+      if (clear(x, visitor.z)) visitor.x = x;
+      if (clear(visitor.x, z)) visitor.z = z;
+      updateCamera(visitor);
+    },
+    view(player, aspect, branchState) {
+      const visitor = visitors.get(player);
+      if (!visitor) return null;
+      if (visitor.camera.aspect !== aspect) {
+        visitor.camera.aspect = aspect;
+        visitor.camera.updateProjectionMatrix();
+      }
+      return { scene: room, camera: visitor.camera, before() {
+        const safeState = branchState?.safe ?? 'closed';
+        safeDoor.rotation.y = safeState === 'closed' ? 0 : -Math.PI * 0.58;
+        cash.visible = safeState === 'open';
+        guardLamp.color.set(branchState?.guardState === 'alert' ? 0xf35153 :
+          branchState?.guardState === 'warning' ? 0xffbd61 : 0x85af99);
+        zoneMaterial.color.set(branchState?.guardState === 'alert' ? 0x99514b :
+          branchState?.guardState === 'warning' ? 0xbb863e : 0x98845e);
+      } };
+    },
+    dispose() {
+      const geometries = new Set();
+      for (const group of [room, markers]) group.traverse(object => {
+        if (object.geometry) geometries.add(object.geometry);
+      });
+      for (const geometry of geometries) geometry.dispose();
+      for (const surface of [tile, plaster, trim, brass, steel, door, uniform, face, cashMaterial, zoneMaterial, guardLamp]) surface.dispose();
+      markers.removeFromParent();
+      visitors.clear();
+    }
+  };
+}

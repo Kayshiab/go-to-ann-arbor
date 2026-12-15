@@ -47,7 +47,7 @@ import { buildPedSignals } from './ped-signals.js';
 import { buildMidblockBeacons } from './midblock-crossings.js';
 import { buildShopSigns } from './shop-signs.js';
 import { setShopTypes, signPlace, signType, SHOP_TYPES, shopBays } from './shop-types.js';
-import { createShopInteriors } from './shop-interiors.js';
+import { createBankLobbies, createShopInteriors } from './shop-interiors.js';
 import { createMoney } from './money.js';
 import { createGun } from './gun.js';
 import { createRobPedestrian } from './rob-pedestrian.js';
@@ -56,6 +56,7 @@ import { createJobs } from './jobs.js';
 import { createResume } from './resume.js';
 import { createJobApplication } from './job-application.js';
 import { createWorkShift } from './work-shift.js';
+import { BANK_ROBBERY_RULES, createBankRobbery } from './bank-robbery.js';
 import { ThirdPersonControllerManager, TRAIN_STEP_DOWN } from './controllers.js';
 import { PERSON_STYLE } from './pedestrians.js';
 import { TUMBLE_DV as TUMBLE_DV_OF_CAR, OTHER_TUMBLE_DV, tumbleBody, tumbleHooks } from './car-tumble.js';
@@ -94,7 +95,7 @@ import { NightRun, RUN_CAR } from './night-run.js';
 import { NIGHT_RUN as NIGHT_RUN_COURSE } from './night-run-course.js';
 import { AcornPlay, DIAG_START } from './acorn-play.js';
 import { GamepadControls } from './gamepad-controls.js';
-import { createSecondPlayer, createSplitView } from './split-screen.js';
+import { createBankHud, createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
 import { createQuestManager } from './quest-board.js';
 import { LightingSystem, sunTimes } from './lighting.js';
@@ -955,6 +956,20 @@ async function initApp() {
     { inputs: [heights, crowLimit], from: ['js/crow-flocks.js', 'js/crow-flock-motion.js'] });
   // the rooms behind the shopfronts' glass, near the player: furniture and people (shop-interiors.js)
   const shopRoomsPart = live.keep('shopRooms', () => cityPart((g) => createShopInteriors(g)), { inputs: [blocks], from: ['js/shop-interiors.js', 'js/shop-holiday.js', 'js/shop-kits.js', 'js/shop-kits-b.js', 'js/shop-kits-c.js', 'js/shop-kit-core.js', 'js/shop-types.js'] });
+  const bankBytes = await asset('data/bank-locations.json');
+  const bankBranches = bankBytes ? JSON.parse(new TextDecoder().decode(bankBytes)).branches : [];
+  const bankLobbies = createBankLobbies(bankBranches, scene, groundHeight);
+  const bankById = new Map(bankBranches.map(branch => [branch.id, branch]));
+  const robbery = createBankRobbery();
+  const bankInput = [0, 1].map(() => ({ pressed: false, held: false, exitRequested: false }));
+  const bankFeedback = [null, null];
+  const escapeRadius = BANK_ROBBERY_RULES.escapeRadius;
+  const boundaryGeometry = new THREE.BufferGeometry();
+  const boundaryMaterial = new THREE.LineBasicMaterial({ color: 0xffcf76 });
+  const bankBoundary = new THREE.LineLoop(boundaryGeometry, boundaryMaterial);
+  bankBoundary.visible = false;
+  scene.add(bankBoundary);
+  let boundaryBranch = null;
   const parts = [rigsPart, specialsPart, shopRoomsPart, grid, bandShellPart, restroomsPart, draftedPart, cascadesPart, riverPeoplePart, animalsPart, crowsPart, outskirtsPart, landmarks, muralsPart, blocks, details, traffic, highway, arterial, farCityPart, roadPaint, controlsPart, pedSignalsPart, midblockPart, signsPart, railPart, parkedPart, launchesPart, liveryPart, roadWorkPart, potholesPart, humpsPart, cartsPart, planesPart, scootersPart, racksPart, poolsPart, seatingPart, diamondsPart, footballPart, bleachersPart, roundaboutsPart, barriersPart, docksPart, skatePart, mtbPart, b2bPart, bikeRoutesPart, parkingPart, airportPart, moonPart, starsPart, helipadsPart, brickPart, polesPart];
   for (const part of parts) {
     scene.add(part.group);
@@ -1856,6 +1871,7 @@ async function initApp() {
     cleanViewOnTouch();
   };
   touchControls.onGetInOut = () => getInOrOut();
+  touchControls.onBankAction = phase => handleBankAction(0, phase);
   // the touch horn (shown while driving a car), as B on the keyboard
   touchControls.onHorn = () => { if (!mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity()); };
   // and the siren's (shown in a cruiser or the ambulance), as L
@@ -1900,6 +1916,7 @@ async function initApp() {
     onInventory: () => paintball.toggleInventory(undefined, controllerManager),
     inventoryOpen: () => paintball.inventoryOpen,
     onBack: () => { if (!paintball.inventoryOpen) return false; paintball.toggleInventory(false); return true; },
+    onBankAction: phase => handleBankAction(0, phase),
     onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
     onCloseMap: () => mapSystem.toggleFullMap(false),
     onMapInput: (input, dt) => mapSystem.gamepad(input, dt),
@@ -2052,6 +2069,8 @@ async function initApp() {
   }
   function getInNow() {
     const cm = controllerManager, p = cm.entities.person;
+    const bank = bankPrompt(0, cm);
+    if (bank) return bank;
     if (cm.activeMode !== 'person' || p.fallen || p.chute) return '';
     if (npcInteraction.actionLabel) return npcInteraction.actionLabel;
     if (p.onBus) return 'Get off';
@@ -2369,6 +2388,7 @@ async function initApp() {
     showMode('person');
   }
   function travelBy(mode) {
+    if (bankLobbies.get(0)) return;
     const cm = controllerManager;
     if (mode === 'scooter') { rideScooter(); return; }
     if (mode === 'car' && onScooter()) { scooterToCar(); return; }
@@ -2411,6 +2431,7 @@ async function initApp() {
     selectMode(mode);
     if (jump) { left.leftEmpty = true; left.coasting = true; }
     if (!close) {
+      robbery.abandon(0);
       if (hunt?.active) {
         const at = launch || here;
         cm.teleportActiveTo(at.x, at.z, left.heading, here.y);
@@ -2580,6 +2601,12 @@ async function initApp() {
     delivery?.reset();
     racingZones?.forfeit('Resetting the game forfeited the race.');
     questManager?.invalidatePhoto();
+    robbery.reset();
+    trafficSystem.updateRobbery(0, null);
+    bankFeedback.fill(null);
+    for (const player of [0, 1]) clearBankAction(player);
+    leaveBank(0, controllerManager, cameraSystem);
+    if (split.second) leaveBank(1, split.second.cm, split.second.cs);
     const cm = controllerManager;
     const p = cm.entities.person;
     landmarkTour.reset();
@@ -2958,7 +2985,7 @@ async function initApp() {
 
   function getInOrOut() {
     if (mapSystem.isFullMapOpen || diagDialog.open) return;
-    if (npcInteraction.handleAction() || offer.open || phone.open) return;
+    if (npcInteraction.handleAction() || offer.open || phone.open || useBankDoor(0, controllerManager, cameraSystem)) return;
     const cm = controllerManager;
     const was = cm.activeMode;
     cm.traffic = trafficSystem;
@@ -3744,8 +3771,10 @@ async function initApp() {
   // the landmark last teleported to, and where the player landed for it (the teleport buttons, below)
   let arrival = null;
   function teleportTo(x, z, heading = Math.PI, lookUp, confirmed = false) {
+    if (bankLobbies.get(0)) return null;
     if (!confirmed && !foodDelivery.confirmTeleport()) return null;
     const failedDeliveryRound = foodDelivery.failForTeleport();
+    robbery.abandon(0);
     darts.close();
     delivery?.cancel('Delivery canceled: you teleported');
     racingZones?.forfeit('Teleporting forfeited the race.');
@@ -3782,6 +3811,7 @@ async function initApp() {
     onToggle: (open) => {
       if (!open && hunt?.picking) hunt.stop();
       document.body.classList.toggle('delivery-map-open', open);
+      if (open) for (const player of [0, 1]) clearBankAction(player);
       mapOpenedAt = open ? performance.now() : null;
       suspendTravel(open);
       if (open) {
@@ -3795,7 +3825,7 @@ async function initApp() {
       }
     },
     onTeleport: (x, z) => {
-      if (hunt?.active) return false;
+      if (hunt?.active || bankLobbies.get(0)) return false;
       const fishingDestination = toFishingSpot(x, z);
       return fishingDestination === undefined ? teleportTo(x, z) : fishingDestination;
     }
@@ -4142,6 +4172,7 @@ async function initApp() {
   teleportButtons.forEach((btn) => {
     btn.addEventListener('click', (event) => {
       if (hunt.active || hunt.picking) return;
+      if (bankLobbies.get(0)) return;
       const key = btn.getAttribute('data-teleport');
       // (the event's three: the race with rivals, the time attack against the ghost, the sprint)
       const nightEvent = { nightrun: ['full', 'race'], 'nightrun-attack': ['full', 'attack'], 'nightrun-sprint': ['sprint', 'attack'] }[key];
@@ -4301,6 +4332,9 @@ async function initApp() {
       case 'KeyI':
         openDiagDialog('inventory');
         break;
+      case 'KeyE':
+        if (handleBankAction(0, 'press')) e.preventDefault();
+        break;
       case 'KeyF':
         getInOrOut();
         break;
@@ -4372,7 +4406,13 @@ async function initApp() {
     }
   });
 
-  window.addEventListener('keyup', (e) => { if (e.code === 'KeyG') towHold.key = false; });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyG') towHold.key = false;
+    if (e.code === 'KeyE') handleBankAction(0, 'release');
+  });
+  const cancelBankActions = () => { for (const player of [0, 1]) clearBankAction(player); };
+  window.addEventListener('blur', cancelBankActions);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelBankActions(); });
   window.addEventListener('blur', () => { towHold.key = towHold.pad = towHold.touch = false; });
   window.addEventListener('resize', () => {
     placeModeIndicator();
@@ -4729,6 +4769,221 @@ async function initApp() {
     const key = label(BUTTON.VIEW, asController());
     if (key) showNotice(`${lead}: press ${key} for split screen`, 3.5);
   }
+  function bankAtFeet(cm, player) {
+    const attempt = robbery.getAttempt();
+    if (attempt?.owner === player && attempt.phase === 'getaway') return null;
+    const p = cm.entities.person;
+    if (cm.activeMode !== 'person' || p.onBus || p.riding || p.sitting || p.swing || p.fallen ||
+        p.chute || p.swimming || p.jumping || (player === 0 && (golf.active || fishing.active))) return null;
+    return bankLobbies.nearby(p.position);
+  }
+
+  function bankPrompt(player, cm) {
+    const visitor = bankLobbies.get(player);
+    if (!visitor) return bankAtFeet(cm, player) ? 'Enter bank' : '';
+    if (bankLobbies.atExit(player)) return 'Exit bank';
+    if (!bankLobbies.safeReach(player)) return '';
+    const attempt = robbery.getAttempt();
+    const state = robbery.getBranch(visitor.branch.id);
+    if (attempt && attempt.owner !== player) return '';
+    if (state.cooldownRemaining || state.safe === 'empty') return '';
+    return state.safe === 'open' ? 'Take cash' : 'Hold to open safe';
+  }
+
+  function clearBankAction(player) {
+    Object.assign(bankInput[player], { pressed: false, held: false, exitRequested: false });
+  }
+
+  function handleBankAction(player, phase) {
+    const action = bankInput[player];
+    if (phase !== 'press') {
+      action.held = false;
+      if (phase === 'cancel') clearBankAction(player);
+      return false;
+    }
+    const cm = player ? split.second?.cm : controllerManager;
+    const camera = player ? split.second?.cs : cameraSystem;
+    if (!cm || mapSystem.isFullMapOpen) return false;
+    if (bankLobbies.get(player)) {
+      if (bankLobbies.atExit(player)) action.exitRequested = true;
+      else if (bankLobbies.safeReach(player)) {
+        action.pressed = true;
+        action.held = true;
+      }
+      return true;
+    }
+    return useBankDoor(player, cm, camera);
+  }
+
+  function bankReturn(cm, branch) {
+    const { x, z } = branch.returnPoint;
+    cm.teleportActiveTo(x, z, THREE.MathUtils.degToRad(branch.entrance.heading));
+  }
+
+  function leaveBank(player, cm, camera) {
+    const branch = bankLobbies.leave(player);
+    if (!branch) return;
+    bankReturn(cm, branch);
+    camera.resetForTeleport();
+  }
+
+  function useBankDoor(player, cm, camera) {
+    if (bankLobbies.get(player)) {
+      if (bankLobbies.atExit(player)) bankInput[player].exitRequested = true;
+      return true;
+    }
+    const branch = bankAtFeet(cm, player);
+    if (!branch) return false;
+    // Keep the outdoor entity at a valid street position for saves and local joins.
+    // Only the room-local pose moves while the player is inside.
+    bankReturn(cm, branch);
+    const person = cm.entities.person;
+    person.mesh.visible = false;
+    person.earbuds.visible = false;
+    person.crowd.begin();
+    person.crowd.end();
+    bankLobbies.enter(player, branch);
+    return true;
+  }
+
+  const bankHud = [createBankHud(0), createBankHud(1)];
+  const bankOutcome = {
+    escaped: 'Escaped with the cash',
+    'escaped-empty': 'Got away without cash',
+    'left-empty': 'Left without cash',
+    captured: 'Captured',
+    abandoned: 'Robbery abandoned'
+  };
+
+  function bankView(player, aspect) {
+    const branch = bankLobbies.get(player)?.branch;
+    return branch ? bankLobbies.view(player, aspect, robbery.getBranch(branch.id)) : null;
+  }
+
+  function bankTravel(cm) {
+    const entity = cm.getActiveEntity();
+    if (cm.activeMode === 'car' && !entity.train && !entity.bike && !entity.machine && !entity.bus &&
+        !entity.special) return 'car';
+    if (cm.activeMode === 'person' && !entity.onBus && !entity.riding && !entity.swimming && !entity.chute) return 'foot';
+    return null;
+  }
+
+  function setBankBoundary(branch) {
+    bankBoundary.visible = !!branch;
+    if (!branch || branch === boundaryBranch) return;
+    boundaryBranch = branch;
+    boundaryGeometry.setFromPoints(Array.from({ length: 96 }, (_, index) => {
+      const angle = index * Math.PI / 48;
+      const x = branch.entrance.x + escapeRadius * Math.cos(angle);
+      const z = branch.entrance.z + escapeRadius * Math.sin(angle);
+      return new THREE.Vector3(x, groundHeight(x, z) + 0.32, z);
+    }));
+    boundaryGeometry.computeBoundingSphere();
+  }
+
+  function showBankHud(player, cm, attempt, response, outsideBoundary) {
+    const hud = bankHud[player];
+    if (!cm || mapSystem.isFullMapOpen) { hud.update({}); return; }
+    const visitor = bankLobbies.get(player);
+    const own = attempt?.owner === player ? attempt : null;
+    const action = bankPrompt(player, cm);
+    const device = player ? asController() : input();
+    const binding = device.kind === 'controller' ? label(BUTTON.X, device) || 'X' : device.kind === 'touch' ? '' : 'E';
+    const prompt = action && binding ? `${binding} · ${action}` : action;
+    const balance = robbery.balance(player);
+    let status = bankFeedback[player]?.text ?? '';
+    let progress, progressLabel, wanted;
+    if (own?.phase === 'getaway') {
+      status = outsideBoundary ? own.alerted ? 'Outside the boundary. Lose the police' : 'Outside the boundary' :
+        'Get beyond the marked boundary';
+      if (response?.captureProgress > 0) {
+        status = 'Police closing in. Move the car';
+        progress = response.captureProgress;
+        progressLabel = 'Police capture';
+      } else if (own.alerted && outsideBoundary) {
+        progress = own.escapeProgress;
+        progressLabel = 'Losing the police';
+      }
+    } else if (visitor) {
+      const state = robbery.getBranch(visitor.branch.id);
+      if (state.cooldownRemaining > 0) status = `Safe resets in ${Math.ceil(state.cooldownRemaining)}s`;
+      else if (attempt && !own && bankLobbies.safeReach(player)) status = 'Another player is robbing a bank';
+      else if (own?.phase === 'collected') status = bankFeedback[player]?.text || 'Leave the bank with the cash';
+      else if (state.guardState === 'warning') status = 'Guard warning';
+      if (own?.phase === 'opening' && own.openProgress > 0) {
+        progress = own.openProgress;
+        progressLabel = 'Opening safe';
+      } else if (own?.guardState === 'warning') {
+        progress = own.warningProgress;
+        progressLabel = 'Guard warning';
+      }
+    }
+    if (own?.alerted) wanted = visitor ? 'Police alerted. Exit the bank' : 'Police pursuit';
+    hud.update({ prompt, status, balance: visitor || own || balance ? balance : undefined, progress, progressLabel,
+      stars: player ? response?.stars : undefined, wanted });
+  }
+
+  function updateBankRobbery(dt) {
+    const paused = document.hidden || mapSystem.isFullMapOpen;
+    const managers = [controllerManager, split.drawn ? split.second.cm : null];
+    if (paused) {
+      for (const player of [0, 1]) {
+        clearBankAction(player);
+        bankHud[player].update({});
+      }
+      robbery.cancelOpening();
+      return;
+    }
+    const previous = robbery.getAttempt();
+    const branch = bankById.get(previous?.branchId);
+    const owner = managers[previous?.owner];
+    const entity = owner?.getActiveEntity();
+    const indoor = !!bankLobbies.get(previous?.owner);
+    const travel = owner && bankTravel(owner);
+    const incident = previous?.alerted && branch && entity && (indoor || travel) ? {
+      owner: previous.owner, branchId: branch.id, entrance: branch.entrance, position: entity.position,
+      alerted: true, indoor, inCar: travel === 'car', speed: entity.speed || 0
+    } : null;
+    const response = trafficSystem.updateRobbery(dt, incident);
+    const outsideBoundary = !indoor && !!branch && !!entity &&
+      Math.hypot(entity.position.x - branch.entrance.x, entity.position.z - branch.entrance.z) >= escapeRadius;
+    robbery.update(dt, managers.map((cm, player) => {
+      if (!cm) return null;
+      const visitor = bankLobbies.get(player);
+      const ownsPrevious = previous?.owner === player;
+      return { ...bankInput[player], branchId: visitor?.branch.id,
+        inReach: bankLobbies.safeReach(player), inWarningZone: bankLobbies.warningZone(player),
+        outsideBoundary: ownsPrevious && outsideBoundary,
+        responderInRange: ownsPrevious && response.responderNear,
+        captured: ownsPrevious && response.captured,
+        abandoned: ownsPrevious && !visitor && !travel };
+    }));
+    for (const player of [0, 1]) {
+      if (bankInput[player].exitRequested && managers[player]) {
+        leaveBank(player, managers[player], player ? split.second.cs : cameraSystem);
+        clearBankAction(player);
+      }
+      bankInput[player].pressed = false;
+      if (bankFeedback[player]) {
+        bankFeedback[player].remaining -= dt;
+        if (bankFeedback[player].remaining <= 0) bankFeedback[player] = null;
+      }
+    }
+    for (const event of robbery.takeEvents()) {
+      if (!managers[event.player]) continue;
+      if (event.type === 'cash') bankFeedback[event.player] = { text: `Cash collected +$${event.amount}`, remaining: 3 };
+      else if (event.type === 'outcome') bankFeedback[event.player] = {
+        text: bankOutcome[event.outcome] + (event.amount ? ` · Cash deducted $${event.amount}` : ''), remaining: 4
+      };
+    }
+    const attempt = robbery.getAttempt();
+    if (!attempt && incident) trafficSystem.updateRobbery(0, null);
+    setBankBoundary(attempt?.phase === 'getaway' ? bankById.get(attempt.branchId) : null);
+    for (const player of [0, 1]) {
+      showBankHud(player, managers[player], attempt, attempt?.owner === player ? response : null, outsideBoundary);
+    }
+  }
+
   function joinSecondPlayer() {
     if (split.second) return;
     const cm = controllerManager;
@@ -4738,6 +4993,11 @@ async function initApp() {
         inventoryOpen: () => paintball.inventoryOpen,
         onBack: () => { if (!paintball.inventoryOpen) return false; paintball.toggleInventory(false); return true; },
         canChangeMode: (other, next) => { if (!paintball.players.has(other) || next === 'person') return true; showNotice('Leave paintball before changing modes', 2); return false; } },
+      onBankAction: phase => handleBankAction(1, phase),
+      onBankTravel: ({ relocated }) => {
+        if (bankLobbies.get(1)) return false;
+        if (relocated) robbery.abandon(1);
+      },
       share: { knockdowns: cm.knockdowns, wireSparks: cm.wireSparks, parkedCars: cm.parkedCars, railways: cm.railways, potholes: cm.potholes, parking: cm.parking,
         playTop: cm.playTop, swings: cm.swings, skatePark: cm.skatePark, bleachers: cm.bleachers, mtbTrails: cm.mtbTrails, bikeRoutes: cm.bikeRoutes, pools: cm.pools, riverScale: cm.riverScale,
         // the humps' jolts and the road work's dirt pile to drive up (its machines are the first player's to take)
@@ -4748,6 +5008,10 @@ async function initApp() {
         wallDebris: cm.wallDebris, onWallSmash: cm.onWallSmash } });
     // the boxes that come and go as the city streams are patched into their cells too (addColliders)
     colliderManagers.push(split.second.cm);
+    if (!split.kept && bankLobbies.get(0)) {
+      bankReturn(split.second.cm, bankLobbies.get(0).branch);
+      split.second.cs.resetForTeleport();
+    }
     split.kept = null;
     dynamicRoots.push(...Object.values(split.second.cm.entities).flatMap((e) => [e.mesh, e.helmet]).filter(Boolean));
   }
@@ -4772,6 +5036,13 @@ async function initApp() {
       joinSecondPlayer();
       split.view ??= createSplitView(renderer, { samples: QUALITY.antialias ? 4 : 0 });
       split.view.grade.applyPreset(lightingSystem.lookId, lightingSystem.lookBlend);
+    }
+    if (!on && split.second) {
+      leaveBank(1, split.second.cm, split.second.cs);
+      split.second.pad.reset();
+      robbery.depart(1);
+      clearBankAction(1);
+      bankFeedback[1] = null;
     }
     fitCameras();
     // each half draws everything again: no sun shadows while there are two (soft shade on the ground instead)
@@ -4875,7 +5146,12 @@ async function initApp() {
       controllerManager.swings.update(dt, swingFoci, swingCreak);
     }
     foamBlaster.prepareMovement();
-    controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
+    if (bankLobbies.get(0)) {
+      const keys = controllerManager.keys;
+      if (!mapSystem.isFullMapOpen) bankLobbies.move(0, dt, keys.forward - keys.backward, keys.left - keys.right);
+    } else {
+      controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
+    }
     delivery.update();
     if (uberDelivery.active?.state === OrderState.DELIVERY) deliveryScene.carry(controllerManager);
     syncFiretruckControls();
@@ -4963,7 +5239,15 @@ async function initApp() {
         if (!split.on) splitNotice('One view');
       }
       showSplit(split.on && two);
-      if (split.drawn) split.second.update(dt, elapsed, f.pads[1], !mapSystem.isFullMapOpen);
+      if (split.drawn) {
+        const { cm } = split.second;
+        const enabled = !mapSystem.isFullMapOpen;
+        split.second.update(dt, elapsed, f.pads[1], enabled, () => Boolean(bankLobbies.get(1)));
+        if (enabled && bankLobbies.get(1)) {
+          const keys = cm.keys;
+          bankLobbies.move(1, dt, keys.forward - keys.backward, keys.left - keys.right);
+        }
+      }
     }
     paintball.update(dt, f.pads, controllerManager);
     tickRecording(rawDt);
@@ -4991,14 +5275,15 @@ async function initApp() {
       dt,
       elapsed,
       cameraSystem.currentPos,
-      controllerManager.getActiveEntity(),
+      bankLobbies.get(0) ? null : controllerManager.getActiveEntity(),
       controllerManager.activeMode,
       cameraSystem.camera,
       split.drawn ? split.second.camera : null,
-      split.drawn ? split.second.cm.getActiveEntity() : null,
+      split.drawn && !bankLobbies.get(1) ? split.second.cm.getActiveEntity() : null,
       split.drawn ? split.second.cm.activeMode : null
     );
     npcInteraction.update();
+    updateBankRobbery(dt);
     mark('player & traffic');
     highwayTraffic.update(dt, cameraSystem.camera, controllerManager.getActiveEntity(), controllerManager.activeMode);
     arterialTraffic.update(dt, cameraSystem.camera, controllerManager.getActiveEntity());
@@ -5201,9 +5486,10 @@ async function initApp() {
       // each half with what's near its own camera shown, the far chunks hidden from it (scene-culling.js), and its own
       // rain or snow, murk under the river, airport and livery; the first player's come back with the next frame
       const cam2 = split.second.camera;
+      const aspect = stage.w / 2 / stage.h;
       split.view.render([
-        { scene, camera: cameraSystem.camera },
-        { scene, camera: cam2, before: () => {
+        bankView(0, aspect) ?? { scene, camera: cameraSystem.camera },
+        bankView(1, aspect) ?? { scene, camera: cam2, before: () => {
           updateSceneCulling(cam2.position);
           moonPart.made.update(cam2);
           starsPart.made.update(cam2, starsAt(cam2));
@@ -5215,7 +5501,13 @@ async function initApp() {
       ]);
       moonPart.made.update(cameraSystem.camera);
       starsPart.made.update(cameraSystem.camera, starsAt(cameraSystem.camera));
-    } else renderPipeline.render();
+    } else {
+      const room = bankView(0, stage.w / stage.h);
+      if (room) {
+        room.before();
+        renderer.render(room.scene, room.camera);
+      } else renderPipeline.render();
+    }
     questManager?.captureRenderedFrame(renderer.domElement, cameraSystem.camera);
     gpuTime.end();
     if (postcard.pending && !mapCovers && !mapSystem.isFullMapOpen) {
@@ -5394,7 +5686,7 @@ async function initApp() {
     const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode, {
       x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, speed: entity.speed || 0
     }]));
-    return { version: 2, activeMode: controllerManager.activeMode, entities, camera: cameraSystem.activePresetId,
+    return { version: 2, robbery: robbery.snapshot(), activeMode: controllerManager.activeMode, entities, camera: cameraSystem.activePresetId,
              zoom: cameraSystem.zoomMultiplier, time: lightingSystem.activePresetId,
              map: mapSystem.isFullMapOpen, hudHidden: document.body.classList.contains('hud-minimized'),
              split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(), campusTour: campusTour.snapshot(), courier: courier.snapshot(),
@@ -5403,6 +5695,7 @@ async function initApp() {
   }
   function startFrom(state) {
     if (state?.version !== 2) return;
+    robbery.restore(state.robbery);
     if (state.train?.kind === 'train') controllerManager.resumeTrain(state.train);
     for (const mode of Object.keys(controllerManager.entities)) {
       const p = state.entities?.[mode];
@@ -5457,7 +5750,7 @@ async function initApp() {
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

@@ -1,0 +1,172 @@
+{
+  "branches": [
+    {
+      "id": "branch-01",
+      "sourceSigns": [{"index": 81, "x": 567.1, "z": 41.4, "heading": 178}],
+      "entrance": {"x": 565.13, "z": 40.48, "heading": 178},
+      "returnPoint": {"x": 565.16, "z": 39.68}
+    },
+    {
+      "id": "branch-02",
+      "sourceSigns": [{"index": 121, "x": 3482.1, "z": -2563, "heading": 2}],
+      "entrance": {"x": 3484.15, "z": -2561.72, "heading": 2},
+      "returnPoint": {"x": 3484.17, "z": -2560.92}
+    },
+    {
+      "id": "branch-03",
+      "sourceSigns": [{"index": 125, "x": -241.5, "z": 4335.1, "heading": 91}],
+      "entrance": {"x": -240.19, "z": 4333.08, "heading": 91},
+      "returnPoint": {"x": -239.39, "z": 4333.06}
+    },
+    {
+      "id": "branch-04",
+      "sourceSigns": [{"index": 207, "x": -36.8, "z": 150.7, "heading": 88}],
+      "entrance": {"x": -35.38, "z": 148.75, "heading": 88},
+      "returnPoint": {"x": -34.58, "z": 148.78}
+    },
+    {
+      "id": "branch-05",
+      "sourceSigns": [{"index": 223, "x": 6.4, "z": -183.1, "heading": 178}],
+      "entrance": {"x": 4.45, "z": -184.52, "heading": 178},
+      "returnPoint": {"x": 4.48, "z": -185.32}
+    },
+    {
+      "id": "branch-06",
+      "sourceSigns": [{"index": 224, "x": -23.8, "z": -179.1, "heading": 88}],
+      "entrance": {"x": -22.38, "z": -181.05, "heading": 88},
+      "returnPoint": {"x": -21.58, "z": -181.02}
+    },
+    {
+      "id": "branch-07",
+      "sourceSigns": [{"index": 225, "x": -1.7, "z": -109.8, "heading": -92}],
+      "entrance": {"x": -3.12, "z": -107.85, "heading": -92},
+      "returnPoint": {"x": -3.92, "z": -107.88}
+    },
+    {
+      "id": "branch-08",
+      "sourceSigns": [{"index": 226, "x": 1.5, "z": -82.3, "heading": 178}],
+      "entrance": {"x": -0.45, "z": -83.72, "heading": 178},
+      "returnPoint": {"x": -0.42, "z": -84.52}
+    },
+    {
+      "id": "branch-09",
+      "sourceSigns": [{"index": 264, "x": -29.7, "z": -209.4, "heading": -2}],
+      "entrance": {"x": -27.73, "z": -208.58, "heading": -2},
+      "returnPoint": {"x": -26.93, "z": -208.55}
+    },
+    {
+      "id": "branch-10",
+      "sourceSigns": [{"index": 561, "x": 4641, "z": -2804, "heading": -160}],
+      "entrance": {"x": 4638.66, "z": -2804.58, "heading": -160},
+      "returnPoint": {"x": 4638.39, "z": -2805.34}
+    },
+    {
+      "id": "branch-11",
+      "sourceSigns": [{"index": 565, "x": 3356.3, "z": -2681.9, "heading": 91}],
+      "entrance": {"x": 3357.61, "z": -2683.92, "heading": 91},
+      "returnPoint": {"x": 3358.41, "z": -2683.94}
+    },
+    {
+      "id": "branch-12",
+      "sourceSigns": [{"index": 567, "x": 3438.8, "z": -2575.5, "heading": 2}],
+      "entrance": {"x": 3440.85, "z": -2574.22, "heading": 2},
+      "returnPoint": {"x": 3440.87, "z": -2573.42}
+    },
+    {
+      "id": "branch-13",
+      "sourceSigns": [{"index": 568, "x": -1986.6, "z": 1277.9, "heading": 2}],
+      "entrance": {"x": -1984.55, "z": 1279.18, "heading": 2},
+      "returnPoint": {"x": -1984.53, "z": 1279.98}
+    },
+    {
+      "id": "branch-14",
+      "sourceSigns": [{"index": 569, "x": 1834.2, "z": 2719.6, "heading": 102}],
+      "entrance": {"x": 1835.1, "z": 2717.36, "heading": 102},
+      "returnPoint": {"x": 1835.89, "z": 2717.2}
+    },
+    {
+      "id": "branch-15",
+      "sourceSigns": [{"index": 580, "x": 1519.3, "z": 2056.3, "heading": -87}],
+      "entrance": {"x": 1518.06, "z": 2058.37, "heading": -87},
+      "returnPoint": {"x": 1517.26, "z": 2058.41}
+    },
+    {
+      "id": "branch-16",
+      "sourceSigns": [{"index": 583, "x": -46.7, "z": 4057.8, "heading": -86}],
+      "entrance": {"x": -47.77, "z": 4061.88, "heading": -86},
+      "returnPoint": {"x": -48.57, "z": 4061.94}
+    },
+    {
+      "id": "branch-17",
+      "sourceSigns": [{"index": 589, "x": 4375.9, "z": 2511.9, "heading": -105}],
+      "entrance": {"x": 4374.08, "z": 2513.48, "heading": -105},
+      "returnPoint": {"x": 4373.31, "z": 2513.28}
+    },
+    {
+      "id": "branch-18",
+      "sourceSigns": [{"index": 636, "x": -2232.2, "z": 755.1, "heading": -64}],
+      "entrance": {"x": -2232.54, "z": 757.49, "heading": -64},
+      "returnPoint": {"x": -2233.26, "z": 757.84}
+    },
+    {
+      "id": "branch-19",
+      "sourceSigns": [{"index": 641, "x": -2289.7, "z": 618.4, "heading": -163}],
+      "entrance": {"x": -2292.01, "z": 617.69, "heading": -163},
+      "returnPoint": {"x": -2292.24, "z": 616.93}
+    },
+    {
+      "id": "branch-20",
+      "sourceSigns": [{"index": 643, "x": -2399.8, "z": 602.8, "heading": 16}],
+      "entrance": {"x": -2397.51, "z": 603.55, "heading": 16},
+      "returnPoint": {"x": -2397.28, "z": 604.32}
+    },
+    {
+      "id": "branch-21",
+      "sourceSigns": [{"index": 660, "x": -2312, "z": 580.8, "heading": 15}],
+      "entrance": {"x": -2309.72, "z": 581.59, "heading": 15},
+      "returnPoint": {"x": -2309.51, "z": 582.36}
+    },
+    {
+      "id": "branch-22",
+      "sourceSigns": [{"index": 666, "x": -2019.7, "z": 1198.9, "heading": 92}],
+      "entrance": {"x": -2018.42, "z": 1196.85, "heading": 92},
+      "returnPoint": {"x": -2017.62, "z": 1196.83}
+    },
+    {
+      "id": "branch-23",
+      "sourceSigns": [{"index": 687, "x": 4619.8, "z": -3232.2, "heading": -89}],
+      "entrance": {"x": 4618.49, "z": -3230.18, "heading": -89},
+      "returnPoint": {"x": 4617.69, "z": -3230.16}
+    },
+    {
+      "id": "branch-24",
+      "sourceSigns": [{"index": 688, "x": -89.5, "z": 200.2, "heading": 178}],
+      "entrance": {"x": -91.45, "z": 198.78, "heading": 178},
+      "returnPoint": {"x": -91.42, "z": 197.98}
+    },
+    {
+      "id": "branch-25",
+      "sourceSigns": [{"index": 706, "x": 229.6, "z": -94.9, "heading": -2}],
+      "entrance": {"x": 231.55, "z": -93.48, "heading": -2},
+      "returnPoint": {"x": 231.52, "z": -92.68}
+    },
+    {
+      "id": "branch-26",
+      "sourceSigns": [{"index": 737, "x": -38.6, "z": 122.1, "heading": 87}],
+      "entrance": {"x": -37.15, "z": 120.17, "heading": 87},
+      "returnPoint": {"x": -36.35, "z": 120.22}
+    },
+    {
+      "id": "branch-27",
+      "sourceSigns": [{"index": 747, "x": 793.7, "z": 4305.5, "heading": -90}],
+      "entrance": {"x": 792.35, "z": 4307.5, "heading": -90},
+      "returnPoint": {"x": 791.55, "z": 4307.5}
+    },
+    {
+      "id": "branch-28",
+      "sourceSigns": [{"index": 759, "x": 4784.5, "z": -2864.7, "heading": -159}],
+      "entrance": {"x": 4782.15, "z": -2865.24, "heading": -159},
+      "returnPoint": {"x": 4781.86, "z": -2865.99}
+    }
+  ]
+}

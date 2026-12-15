@@ -24,6 +24,8 @@ class TouchControls {
     this.available = false;
     this.onAvailabilityChange = null;
     this.onGetInOut = null; // (main.js) the tap button: get in or out
+    this.onBankAction = null;
+    this.bankPointer = null;
     this.getInOut = this.root?.querySelector('[data-touch-tap="getinout"]') ?? null;
     this.onHorn = null; // (main.js) the horn, one honk a tap, shown only while driving a car
     this.horn = this.root?.querySelector('[data-touch-tap="horn"]') ?? null;
@@ -75,11 +77,26 @@ class TouchControls {
     }
 
     this.getInOut?.addEventListener('pointerdown', (event) => {
-      if (!this.canInteract() || event.button !== 0) return;
+      if (!this.canInteract() || event.button !== 0 || this.bankPointer !== null) return;
       event.preventDefault();
       event.stopPropagation();
+      if (this.onBankAction) {
+        this.bankPointer = event.pointerId;
+        if (this.onBankAction('press')) {
+          if (this.bankPointer === event.pointerId) {
+            this.getInOut.setPointerCapture(event.pointerId);
+            this.getInOut.classList.add('is-pressed');
+          }
+          return;
+        }
+        this.bankPointer = null;
+      }
       this.onGetInOut?.();
     });
+    this.getInOut?.addEventListener('pointerup', event => this.finishBankAction(event.pointerId, 'release'));
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      this.getInOut?.addEventListener(type, event => this.finishBankAction(event.pointerId, 'cancel'));
+    }
 
     if (this.horn) {
       this.horn.addEventListener('pointerdown', (event) => {
@@ -248,7 +265,16 @@ class TouchControls {
     this.updateButton(pointer.button, pointer.action);
   }
 
+  finishBankAction(pointerId, phase) {
+    if (this.bankPointer === null || pointerId !== this.bankPointer) return;
+    this.bankPointer = null;
+    this.releaseCapture(this.getInOut, pointerId);
+    this.getInOut.classList.remove('is-pressed');
+    this.onBankAction?.(phase);
+  }
+
   reset() {
+    this.finishBankAction(this.bankPointer, 'cancel');
     this.releaseStick(this.stickPointer);
     for (const pointerId of this.buttonPointers.keys()) this.releaseButton(pointerId);
     this.horn?.classList.remove('is-pressed');

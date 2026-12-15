@@ -65,11 +65,14 @@ function timeOf(days) {
 const STAR_HEAT = [0, 0.01, 4, 9, 16, 26];
 // what the police never saw is forgotten after this long, unless they're after the player
 const FORGET = 120;
+const ROBBERY_WANTED_STARS = 2;
 
 function createWanted() {
   // kind -> { n, detail, worst, at, seen }
   const record = new Map();
   let heat = 0, stars = 0, floor = 0, quietUntil = 0;
+  // Bank alerts contribute to the display only. Traffic can still clear its own record independently.
+  let robberyStars = 0;
   const last = new Map();
 
   // a star row over the minimap while the player is wanted: five, the ones earned lit, flashing a moment as
@@ -89,12 +92,13 @@ function createWanted() {
       if (corner) corner.prepend(el); else document.body.appendChild(el);
     }
     const flash = now < flashUntil && Math.floor(now * 6) % 2 === 0;
-    const key = stars * 2 + (flash ? 1 : 0);
+    const visibleStars = Math.max(stars, robberyStars);
+    const key = visibleStars * 2 + (flash ? 1 : 0);
     if (key === shown) return;
     shown = key;
-    el.classList.toggle('show', stars > 0);
+    el.classList.toggle('show', visibleStars > 0);
     el.classList.toggle('flash', flash);
-    [...el.children].forEach((s, i) => s.classList.toggle('on', i < stars));
+    [...el.children].forEach((s, i) => s.classList.toggle('on', i < visibleStars));
   }
 
   function starsOf(h) {
@@ -176,6 +180,11 @@ function createWanted() {
 
   return {
     offence, update, citation, clear,
+    showRobbery(stars, now) {
+      if (stars > robberyStars) flashUntil = now + 2;
+      robberyStars = stars;
+      hud(now);
+    },
     get stars() { return stars; },
     get heat() { return heat; },
     get size() { return record.size; },
@@ -183,4 +192,4 @@ function createWanted() {
   };
 }
 
-export { createWanted, KINDS };
+export { createWanted, KINDS, ROBBERY_WANTED_STARS };

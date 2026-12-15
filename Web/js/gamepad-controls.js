@@ -66,6 +66,7 @@ class GamepadControls {
     this.suppressedButtons = [];
     this.syncButtons = true;
     this.revision = 0;
+    this.bankActionHeld = false;
     this.focused = typeof document.hasFocus !== 'function' || document.hasFocus();
 
     window.addEventListener('blur', () => {
@@ -175,6 +176,7 @@ class GamepadControls {
 
   reset() {
     this.revision++;
+    this.finishBankAction('cancel');
     this.controller.clearGamepadInput();
     const pad = this.readPad();
     if (pad && pad.index === this.padIndex && pad.id === this.padId) {
@@ -193,20 +195,39 @@ class GamepadControls {
     this.reset();
   }
 
+  finishBankAction(phase) {
+    if (!this.bankActionHeld) return;
+    this.bankActionHeld = false;
+    this.callbacks.onBankAction?.(phase);
+  }
+
+  startBankAction() {
+    if (!this.callbacks.onBankAction) return false;
+    this.bankActionHeld = true;
+    if (this.callbacks.onBankAction('press')) return true;
+    this.bankActionHeld = false;
+    return false;
+  }
+
   update(dt) {
     const pad = this.readPad();
     const connected = Boolean(pad);
     const changedPad = pad ? pad.index !== this.padIndex || pad.id !== this.padId : this.connected;
     if (changedPad) {
+      this.finishBankAction('cancel');
       this.controller.clearGamepadInput();
       this.padIndex = pad ? pad.index : null;
       this.padId = pad ? pad.id : null;
       this.syncButtons = true;
     }
     this.connected = connected;
-    if (!pad) return;
+    if (!pad) {
+      this.finishBankAction('cancel');
+      return;
+    }
 
     const pressed = buttons(pad);
+    if (!pressed[2]) this.finishBankAction('release');
     if (this.syncButtons) {
       // Connecting, switching pads, or resetting must not turn a held button into a fresh action.
       this.previousButtons = pressed.slice();
@@ -235,6 +256,7 @@ class GamepadControls {
     // Lamp's pad is only what reached this page (its preview has no focus to lose).
     const away = this.supplied === undefined && (!this.focused || document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
     if (away || typing) {
+      this.finishBankAction('cancel');
       this.suppressedButtons = pressed.slice();
       this.controller.clearGamepadInput();
       // in the map's search field the pad still has B (back to the map's cursor) and Menu (close the map)
@@ -251,6 +273,7 @@ class GamepadControls {
     // in the toolbar or one of its lists (View): the pad works the toolbar until it's left. Only by the pad's own way
     // in: a toolbar button clicked with the mouse keeps the focus, and the pad still drives
     if (this.enabled && !toggleMap && ((this._padFocus && inMenu(target)) || menu)) {
+      this.finishBankAction('cancel');
       this.controller.clearGamepadInput();
       if (menu) this.toggleMenu();
       else this.menuInput(pad, (i) => menuEdges[i], pressed);
@@ -259,12 +282,14 @@ class GamepadControls {
       return;
     }
     if (toggleMap) {
+      this.finishBankAction('cancel');
       if (this._padFocus) this.leaveMenu();
       this.controller.clearGamepadInput();
       this.callbacks.onToggleMap?.();
       return;
     }
     if (!this.enabled) {
+      this.finishBankAction('cancel');
       this.controller.clearGamepadInput();
       // the map's cursor: the left stick moves it, the right pans, the triggers or the pad's up and down zoom, A goes there, X routes there, Y clears the route,
       // View types in the search field
@@ -282,7 +307,7 @@ class GamepadControls {
     const inventoryUsed = inventory && this.callbacks.onInventory?.() === true;
     if (closeMap && this.callbacks.onBack?.()) { this.controller.clearGamepadInput(); return; }
     if (revision !== this.revision) return;
-    if (getInOut) this.callbacks.onGetInOut?.();
+    if (getInOut && !this.startBankAction()) this.callbacks.onGetInOut?.();
     if (revision !== this.revision) return;
     if (cycleCamera) this.callbacks.onCycleCamera?.(1);
     if (revision !== this.revision) return;

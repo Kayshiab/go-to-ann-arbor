@@ -818,3 +818,19 @@ function service(K) {
 // how many layouts each has (shop-kits.js VARIANTS): its function is called with (K, v)
 export const VARIANTS_B = { apparel: 3, grocery: 3, salon: 3 };
 export const KITS_B = { apparel, jewelry_gift, grocery, salon, bank, medical, bike_sports, dispensary, gallery, theatre, service };
+
+// The playable lobby uses room-local metres and a separate camera from the city.
+// Rectangle bounds are shared by the meshes and the walking collision test.
+export const BANK_LOBBY = {
+  width: 8,
+  depth: 8,
+  height: 3.4,
+  entry: { x: 0, z: 3 },
+  exit: { x: 0, z: 3.8 },
+  safe: { x: 0, z: -3.2, width: 1.55, depth: 1 },
+  counter: { x: -2.65, z: -0.65, width: 2.25, depth: 0.85 },
+  guards: [
+    { x: -2.55, z: -2.6, width: 0.6, depth: 0.55 },
+    { x: 2.55, z: -1.7, width: 0.6, depth: 0.55 }
+  ]
+};

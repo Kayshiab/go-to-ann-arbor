@@ -3288,3 +3288,23 @@ body.hud-minimized .hud-top-left:has(#hud-tour-line:not([hidden])) > :not(#hud-t
   cursor: pointer;
 }
 #tour-card-continue:hover { background: #ffcb05; }
+
+/* Bank prompts and feedback follow the local player's viewport. */
+.bank-hud {
+  position: fixed; left: 50%; top: 59%; z-index: 6; transform: translateX(-50%);
+  display: grid; justify-items: center; gap: 5px; width: max-content; max-width: min(88vw, 390px);
+  padding: 8px 13px; border-radius: 9px; text-align: center; pointer-events: none;
+  background: rgba(13, 24, 34, 0.94); color: #fff; font: 500 clamp(13px, 2vw, 17px)/1.25 system-ui, sans-serif;
+}
+.bank-hud[hidden], .bank-hud [hidden] { display: none; }
+.bank-hud-prompt { font-weight: 700; }
+.bank-hud-balance { font-variant-numeric: tabular-nums; }
+.bank-hud progress { width: min(42vw, 170px); height: 7px; accent-color: #8be0c4; }
+.bank-hud-wanted { display: grid; justify-items: center; gap: 3px; }
+.bank-hud-stars { display: flex; justify-content: center; gap: 4px; font-size: 1.2em; }
+.bank-hud-stars span { color: #77818c; }
+.bank-hud-stars span.on { color: #fff; }
+body.split .bank-hud { left: 25%; max-width: min(44vw, 360px); }
+body.split .bank-hud[data-player="1"] { left: 75%; }
+body:not(.split) .bank-hud[data-player="1"] { display: none; }
+body.touch-enabled:not(.split) .bank-hud { max-width: 60vw; }

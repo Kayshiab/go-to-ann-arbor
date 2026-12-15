@@ -16,7 +16,7 @@ const P2_CAR = { kind: 'sports', hex: 0x00274c, style: 0, nos: true };
 
 // The second player, built when split screen first starts: each of their ways of getting around beside the first
 // player's, or where a kept split screen had them. `share` is what the city gives a player's controls to run into.
-function createSecondPlayer({ scene, colliders, share, beside, map = null, kept = null, activity = {} }) {
+function createSecondPlayer({ scene, colliders, share, beside, map = null, kept = null, activity = {}, onBankAction, onBankTravel }) {
   const cm = new ThirdPersonControllerManager(scene, colliders);
   Object.assign(cm, share);
   // the keyboard and the touch screen are the first player's: this one hears only its own controller
@@ -67,10 +67,11 @@ function createSecondPlayer({ scene, colliders, share, beside, map = null, kept 
     const was = cm.activeMode, here = cm.getActiveEntity(), there = cm.entities[next];
     // out of a car on the move or the helicopter in the air: on foot as the get-out button does it (thrown out, or a
     // jump); into something else, what was left goes on without them rather than stopping dead
+    const { x, y, z } = here.position, heading = here.heading;
     const jump = was !== 'person' ? cm.exitJump() : null;
     if (jump && next === 'person') { getInOrOut(); return; }
-    const { x, y, z } = here.position, heading = here.heading;
     const far = Math.hypot(there.position.x - x, there.position.z - z) > 40;
+    if (onBankTravel?.({ relocated: far }) === false) return;
     cm.setMode(next);
     // in it, as getting in does: the person rides along and what they were in stands empty
     if (next !== 'person') {
@@ -105,6 +106,7 @@ function createSecondPlayer({ scene, colliders, share, beside, map = null, kept 
     onInventory: () => activity.onInventory?.(cm),
     inventoryOpen: () => activity.inventoryOpen?.() ?? false,
     onBack: () => activity.onBack?.() ?? false,
+    onBankAction,
     onGetInOut: getInOrOut
   });
 
@@ -194,10 +196,11 @@ function createSecondPlayer({ scene, colliders, share, beside, map = null, kept 
   log(`[split] player 2 joined, in the ${mode}`);
   return {
     cm, cs, camera, pad,
-    update(dt, elapsed, input, enabled) {
+    update(dt, elapsed, input, enabled, inside = false) {
       pad.setEnabled(enabled);
       pad.supply(input);
       pad.update(dt);
+      if (typeof inside === 'function' ? inside() : inside) return;
       cm.update(dt, elapsed, cs.initialized ? cs.currentPos : null);
       cs.update(dt, elapsed);
     },
@@ -277,4 +280,65 @@ function createSplitView(renderer, { samples = 0 } = {}) {
   };
 }
 
-export { createSecondPlayer, createSplitView };
+function createBankHud(player) {
+  const root = document.createElement('section');
+  root.className = 'bank-hud';
+  root.dataset.player = String(player);
+  root.setAttribute('aria-label', `Player ${player + 1} bank activity`);
+  root.hidden = true;
+
+  const prompt = document.createElement('div');
+  prompt.className = 'bank-hud-prompt';
+  const status = document.createElement('div');
+  status.setAttribute('role', 'status');
+  const balance = document.createElement('div');
+  balance.className = 'bank-hud-balance';
+  const progress = document.createElement('progress');
+  progress.max = 1;
+  const wanted = document.createElement('div');
+  wanted.className = 'bank-hud-wanted';
+  const stars = document.createElement('span');
+  stars.className = 'bank-hud-stars';
+  stars.setAttribute('role', 'img');
+  const starIcons = Array.from({ length: 5 }, () => {
+    const star = document.createElement('span');
+    star.textContent = '★';
+    star.setAttribute('aria-hidden', 'true');
+    stars.append(star);
+    return star;
+  });
+  const wantedText = document.createElement('span');
+  wanted.append(stars, wantedText);
+  root.append(wanted, status, progress, prompt, balance);
+  document.body.append(root);
+
+  const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+  function showText(element, value = '') {
+    if (element.textContent !== value) element.textContent = value;
+    element.hidden = !value;
+  }
+  return {
+    update(view = {}) {
+      showText(prompt, view.prompt);
+      showText(status, view.status);
+      showText(balance, Number.isFinite(view.balance) ? `Cash ${currency.format(view.balance)}` : '');
+      const level = Math.max(0, Math.min(5, Math.floor(view.stars || 0)));
+      stars.hidden = !level;
+      const starLabel = `Wanted level ${level} of 5`;
+      if (stars.getAttribute('aria-label') !== starLabel) stars.setAttribute('aria-label', starLabel);
+      starIcons.forEach((star, index) => star.classList.toggle('on', index < level));
+      showText(wantedText, view.wanted);
+      wanted.hidden = !level && wantedText.hidden;
+      progress.hidden = !Number.isFinite(view.progress);
+      if (!progress.hidden) {
+        progress.value = Math.max(0, Math.min(1, view.progress));
+        const label = view.progressLabel || 'Bank interaction progress';
+        if (progress.getAttribute('aria-label') !== label) progress.setAttribute('aria-label', label);
+      }
+      root.hidden = [prompt, status, balance, progress, wanted].every(field => field.hidden);
+    },
+    dispose() { root.remove(); }
+  };
+}
+
+export { createBankHud, createSecondPlayer, createSplitView };
