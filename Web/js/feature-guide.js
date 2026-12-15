@@ -2,7 +2,6 @@ import { load, save } from '../lamp-game.js';
 
 const steps = [
   ['start-clue-hunt', 'Clue Hunt', 'Follow the route to unlock a clue. Find the object on foot, then choose Check clue beside it.'],
-  ['start-landmark-walk', 'Landmark Walk', 'Visit three Ann Arbor landmarks in a shuffled order. Arrive on foot and the route updates to your next stop.'],
   ['open-postcard', 'Postcard Challenge', 'Visit Graffiti Alley and line up your camera with the reference photo. Take a matching shot to keep the postcard.'],
   ['play-darts', 'Parachute Darts', 'Drop over Pioneer High’s track and steer for the bullseye. Open your parachute for a safe landing and try to beat your closest distance.']
 ];

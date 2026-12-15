@@ -3,9 +3,6 @@ import { CharacterStyle, loadLook } from './character-look.js';
 // Lamp's game runtime first: in Lamp's preview it sets the clock and random numbers before anything reads them.
 import { game, hot, save, load, log, asset, input, onInput, label, glyph, pendingRestore, rumble, BUTTON, STICK, TRIGGER } from '../lamp-game.js';
 import { createItemHunt } from './item-hunt.js';
-import { createLandmarkTour } from './landmark-tour.js';
-import { TOUR_STOPS } from './campus-tour.js';
-import { createCampusTour } from './campus-tour-ui.js';
 import { BIKE_OFF_DV, bikeOnCar } from './car-bikes.js';
 import { sunShadowPass } from './shadow-cadence.js';
 import * as THREE from 'three/webgpu';
@@ -16,9 +13,8 @@ import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { createPostProcessing, createTrialSmokeView } from './post-processing.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { CarRadio } from './radio.js';
-import { createDeliveryUI } from './delivery-ui.js';
 import { carRatios, newGearState, shiftGear, engineRPM } from './gearbox.js';
-import { getLocationLabel, isTypingInField, ROADS, LANDMARKS, THEATER_ENTRANCE_WAYPOINT, TELEPORT_LOCATIONS, TOWN_BOUNDS, inTown } from './city-config.js';
+import { getLocationLabel, isTypingInField, ROADS, LANDMARKS, TELEPORT_LOCATIONS, TOWN_BOUNDS, inTown } from './city-config.js';
 import { GEO } from './city-geodata.js';
 import { FoodDelivery, deliveryRestaurants, loadDeliveryAddresses, deliveryHud } from './food-delivery.js';
 import { FoodDeliveryHighlight } from './food-delivery-highlight.js';
@@ -75,10 +71,6 @@ import { FILLS, fillWindow, stageSize, RENDER_SCALE } from './stage.js';
 import { createDiagFeature, TALK, PICK_UP } from './diag-postcard.js';
 import { BackpackQuest } from './backpack-quest.js';
 import { buildBackpackScene } from './backpack-scene.js';
-import { DeliveryQuest, OrderState } from './delivery-quest.js';
-import { deliveryStores, customers } from './delivery-locations.js';
-import { buildDeliveryScene } from './delivery-scene.js';
-import { deliveryPhone } from './delivery-phone.js';
 import { GolfPlay } from './golf-play.js';
 import { QuestSystem as MissionQuests } from './quest-missions.js';
 import { CampusTour } from './walking-tour.js';
@@ -88,7 +80,6 @@ import { QuestSystem } from './quests.js';
 import { StreetTalk } from './street-talk.js';
 import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
 import { createUfo } from './ufo.js';
-import { CourierPlay } from './courier-play.js';
 import { FoamBlaster } from './paintball.js';
 import { SideQuests } from './side-quests.js';
 import { RacingZones } from './racing-zones.js';
@@ -219,7 +210,6 @@ const BUILDING_DATA = ['js/building-geodata.js', 'js/building-geodata.bin.gz'];
 const TREE_DATA = ['js/tree-geodata.js', 'js/tree-geodata.bin.gz', 'js/tree-placements.js'];
 
 async function initApp() {
-  let delivery = null;
   let racingZones = null;
   // where an uncaught error came from, for the log (Lamp's loop rethrows it, so the log's own line names only the loop)
   if (!window.__stackLogged) {
@@ -1413,17 +1403,6 @@ async function initApp() {
     } catch { /* Storage may be disabled or full. */ }
   }
 
-  const campusTour = createCampusTour({
-    host: document.querySelector('.hud-top-left'),
-    stops: TOUR_STOPS.map((stop) => ({ ...stop, ...TELEPORT_LOCATIONS[stop.id] })),
-    readPlayer: () => {
-      const p = controllerManager.getActiveEntity().position;
-      const person = controllerManager.entities.person;
-      return { x: p.x, y: p.y, z: p.z, groundY: groundHeight(p.x, p.z),
-        mode: controllerManager.activeMode, riding: !!(person.onBus || person.riding) };
-    }, save, load
-  });
-
   const gameDay = createMichiganGameDay({ scene, groundHeight,
     getPlayer: () => controllerManager.getActiveEntity(),
     getPerson: () => {
@@ -1458,8 +1437,6 @@ async function initApp() {
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager, keptCamera);
   const quest = new BackpackQuest();
   const questScene = buildBackpackScene(scene);
-  const uberDelivery = new DeliveryQuest(deliveryStores(signPlace), customers);
-  const deliveryScene = buildDeliveryScene(scene);
   const offer = document.getElementById('backpack-offer');
   const answerOffer = () => {
     quest.answer(offer.returnValue === 'yes');
@@ -1545,10 +1522,6 @@ async function initApp() {
     placeName: (x, z) => getLocationLabel(x, z).split(' · ')[0]
   });
   window.ufo = ufo;
-  // Campus Courier: on foot at the Teleport menu's Michigan Union spot, Start deliveries (courier-play.js); the round
-  // runs in any mode
-  const courier = new CourierPlay({ cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
-    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // pickup baseball at Ray Fisher Stadium: from home plate on foot, Play ball (baseball-play.js)
   const baseball = new BaseballPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
     onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
@@ -1810,7 +1783,6 @@ async function initApp() {
   // Initialize static world matrices once, including the chunks and shadow proxies created above.
   // Crowd, tree and building-detail animation changes instance/pose buffers, not Object3D transforms.
   const dynamicRoots = [
-    deliveryScene.group,
     basketball.group,
     trafficSystem.group,
     highwayTraffic.group,
@@ -2047,7 +2019,7 @@ async function initApp() {
   const carRadio = new CarRadio();
   // split screen's state (see showSplit), here before anything that reads it
   const split = { on: false, second: null, view: null, offered: false, kept: null, drawn: false };
-  // the campus walking tour (campus-tour.js), made once the map and teleporting are (below)
+  // the campus walking tour (walking-tour.js), made once the map and teleporting are (below)
   let tour = null;
   const swingFoci = [null, null];
   // a swing's chain creaking on its hook at the end of its arc (audio-events.js creak)
@@ -2360,7 +2332,6 @@ async function initApp() {
     }
     if (!p.sitting && teeToPlay(p) >= 0) return 'Play golf';
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
-    if (!p.sitting && uberDelivery.actionNear(p.position)) return uberDelivery.actionNear(p.position);
     if (!p.sitting && quest.actionNear(p.position)) return quest.actionNear(p.position);
     if (!p.sitting && homeToPlay(p)) return 'Play ball';
     if (!p.sitting && kickHere(p)) return 'Kick a field goal';
@@ -2378,8 +2349,7 @@ async function initApp() {
     const action = diag.actionAt(p);
     if (action) return action;
     const c = cm.enterOrExit(parkedCars, trafficSystem, true);
-    // (the courier's start and stop only where nothing else is in reach: everything above comes first)
-    if (!c) return p.sitting ? '' : courier.words(courier.actionAt(p.position.x, p.position.z));
+    if (!c) return '';
     if (c.sit) return 'Sit';
     if (c.swing) return 'Swing';
     if (c.rack || c.mode === 'cyclist') return 'Ride';
@@ -2966,7 +2936,6 @@ async function initApp() {
   function resetGame() {
     hunt?.stop();
     foamBlaster.reset();
-    delivery?.reset();
     racingZones?.forfeit('Resetting the game forfeited the race.');
     questManager?.invalidatePhoto();
     robbery.reset();
@@ -2983,11 +2952,7 @@ async function initApp() {
     combatDamage.classList.remove('flash');
     const cm = controllerManager;
     const p = cm.entities.person;
-    landmarkTour.reset();
     paintball.quitAll();
-    uberDelivery.reset();
-    deliveryScene.show(null);
-    phone.update();
     darts.close();
     resetSprint(p);
     // a round of golf or a line in the water ended now, not left to end on its own a frame later (and its saved round
@@ -2996,7 +2961,6 @@ async function initApp() {
     if (golf.active) golf.quit();
     if (fishing.active) fishing.quit();
     talk.stop();
-    courier.quit(null);
     muralQuest.reset();
     jobs?.quit();
     if (baseball.active) baseball.quit();
@@ -3116,7 +3080,6 @@ async function initApp() {
   function goToStart(mode, confirmed = false) {
     const s = SCENIC_STARTS[mode];
     if (!s) return;
-    delivery?.cancel('Delivery canceled: travel shortcut moved you across town');
     if (!confirmed && !foodDelivery.confirmTeleport()) return;
     foodDelivery.failForTeleport();
     endChampionFlyover();
@@ -3385,7 +3348,7 @@ async function initApp() {
   function getInOrOut(allowGolf = true) {
     if (combat?.knockedOut || controllerManager.entities.person.fallen?.combat) return;
     if (mapSystem.isFullMapOpen || diagDialog.open || golf.dialog.open) return;
-    if (npcInteraction.handleAction() || offer.open || phone.open || useBankDoor(0, controllerManager, cameraSystem)) return;
+    if (npcInteraction.handleAction() || offer.open || useBankDoor(0, controllerManager, cameraSystem)) return;
     expireBooberReboarding();
     const cm = controllerManager;
     const was = cm.activeMode;
@@ -3448,14 +3411,6 @@ async function initApp() {
       if (tee >= 0) { golf.teeMenu(tee); return; }
       const spot = spotToFish(p);
       if (spot >= 0) { fishing.start(spot); return; }
-      const order = uberDelivery.active;
-      const result = uberDelivery.interact(p.position);
-      if (result) {
-        deliveryScene.show(order);
-        phone.update();
-        showNotice(result === OrderState.DELIVERY ? 'Deliver to ' + order.customer.name : 'Delivered to ' + order.customer.name, 4);
-        return;
-      }
       if (quest.actionNear(p.position)) { interactWithStudentOrBag(p.position); return; }
       if (homeToPlay(p)) { baseball.start(); return; }
       if (kickHere(p)) { fieldGoal.start(); return; }
@@ -3534,13 +3489,6 @@ async function initApp() {
         showNotice('Postcard collected');
         return;
       }
-    }
-    // Campus Courier: on foot with nothing to get into, sit on or board in reach, F starts a round at the Union's
-    // dispatch point or stops the one running (a tee, a fishing spot, a bus and a vehicle all come first, above)
-    if (was === 'person' && !atWheel && !p.fallen && !p.chute && !p.sitting && !p.swing && !cm.enterOrExit(parkedCars, trafficSystem, true)) {
-      const act = courier.actionAt(p.position.x, p.position.z);
-      if (act === 'start') { courier.start(); return; }
-      if (act === 'stop') { courier.quit(); return; }
     }
     const onto = was === 'kayak' ? cm.trailerToLoad() : null;
     const choice = atWheel ? { mode: 'car', bus: true } : cm.enterOrExit(parkedCars, trafficSystem);
@@ -4296,7 +4244,6 @@ async function initApp() {
     const failedDeliveryRound = foodDelivery.failForTeleport();
     robbery.abandon(0);
     darts.close();
-    delivery?.cancel('Delivery canceled: you teleported');
     racingZones?.forfeit('Teleporting forfeited the race.');
     // (the game's teleport, from the map, the menu or the search: a Night Run ends; its own start on the grid doesn't)
     if (!runPlacing && nightRun.active) nightRun.quit('Night Run ended · teleported');
@@ -4474,24 +4421,23 @@ async function initApp() {
   });
   const walkProgress = document.getElementById('hud-landmark-walk');
   const walkButton = document.getElementById('map-landmark-walk');
-  const startWalkButton = document.getElementById('start-landmark-walk');
   const startHuntButton = document.getElementById('start-clue-hunt');
   const mapHuntButton = document.getElementById('map-clue-hunt');
   const clueActions = document.getElementById('clue-actions');
   function updateWalkHud() {
     const stop = landmarkWalk.target;
     walkProgress.hidden = !stop;
-    startWalkButton.hidden = !!stop;
     startHuntButton.hidden = mapHuntButton.hidden = !!stop;
     clueActions.hidden = !landmarkWalk.searching;
     const instruction = landmarkWalk.searching ? stop.clue : stop && `${stop.instruction} on foot`;
     walkProgress.textContent = stop
       ? `${landmarkWalk.completed}/${landmarkWalk.stops.length} · ${instruction}` : '';
+    // (the Clue Hunt is this walk's one mode now: the Walking tour is the game's tour)
+    walkButton.hidden = !stop;
+    mapHuntButton.hidden = !!stop;
     if (stop) walkButton.textContent = landmarkWalk.searching ? 'Show clue hint' : 'Route to next stop';
     else {
-      startWalkButton.textContent = landmarkWalk.completed && landmarkWalk.mode === 'walk' ? 'Replay landmark walk' : 'Start landmark walk';
-      startHuntButton.textContent = landmarkWalk.completed && landmarkWalk.mode === 'hunt' ? 'Replay clue hunt' : 'Start clue hunt';
-      walkButton.textContent = startWalkButton.textContent;
+      startHuntButton.textContent = landmarkWalk.completed ? 'Replay clue hunt' : 'Start clue hunt';
       mapHuntButton.textContent = startHuntButton.textContent;
     }
   }
@@ -4512,7 +4458,6 @@ async function initApp() {
       mapSystem.toggleFullMap(true);
     }
   }
-  startWalkButton.onclick = () => startLandmarkWalk('walk');
   startHuntButton.onclick = mapHuntButton.onclick = () => startLandmarkWalk('hunt');
   function showClueHint() {
     const { answer, name } = landmarkWalk.target;
@@ -4528,7 +4473,7 @@ async function initApp() {
   walkButton.onclick = () => {
     if (landmarkWalk.searching) showClueHint();
     else if (landmarkWalk.active) routeToWalkTarget();
-    else startLandmarkWalk('walk');
+    else startLandmarkWalk('hunt');
   };
   function showQuestProgress(notice) {
     updateWalkHud();
@@ -4778,31 +4723,7 @@ async function initApp() {
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.backpackQuest = quest;
-  mapSystem.delivery = uberDelivery;
-  const phone = deliveryPhone(uberDelivery, controllerManager, touchControls, gamepadControls, () => {
-    deliveryScene.show(uberDelivery.active);
-    phone.update();
-    showNotice('Pick up at ' + uberDelivery.destination.name, 4);
-  });
   mapSystem.workSites = (roadWork?.closures || []).map((e) => ({ x: e.sx + e.dx * e.len / 2, z: e.sz + e.dz * e.len / 2 }));
-  delivery = createDeliveryUI({ scene, cm: controllerManager, map: mapSystem, groundHeight });
-
-  let theaterQuestActive = false;
-  let theaterQuestCompleted = false;
-  let theaterQuestWaypoint = null;
-  document.getElementById('quest-theater-start')?.addEventListener('click', () => {
-    closePopovers();
-    if (theaterQuestCompleted) {
-      showNotice('Michigan Theater visit already complete', 2);
-      return;
-    }
-    const alreadyActive = theaterQuestActive;
-    theaterQuestActive = true;
-    theaterQuestWaypoint = { ...THEATER_ENTRANCE_WAYPOINT, name: 'Michigan Theater', arrivalRadius: 10 };
-    mapSystem.waypoint = theaterQuestWaypoint;
-    mapSystem.update();
-    if (!alreadyActive) showNotice('Visit the Michigan Theater · route set', 2.5);
-  });
 
   // Kerrytown Night Run from the Teleport menu: into the car (the player's own sports car: whatever plain car they had is
   // left as Reset leaves it), then the run puts it on the grid and counts down. Not with two players, on a bus, or in
@@ -4844,6 +4765,18 @@ async function initApp() {
     }
   });
   const foodDeliveryHud = deliveryHud(foodDelivery, document.getElementById('food-delivery'));
+  // The phone (P, or the A2 Eats chip at the bottom right) holds A2 Eats, the one delivery job: open while a shift
+  // runs (after a reload too), put away otherwise until asked for
+  const phoneCard = document.getElementById('food-delivery');
+  const phoneChip = document.getElementById('delivery-toggle');
+  let phoneOpen = false;
+  function togglePhone(open = !phoneOpen) {
+    phoneOpen = open;
+    phoneCard.hidden = !open;
+    phoneChip?.setAttribute('aria-expanded', String(open));
+  }
+  phoneChip?.addEventListener('click', () => togglePhone());
+  togglePhone(foodDelivery.state !== 'idle');
 
   const questButton = document.getElementById('btn-quest');
   const questPanel = document.getElementById('quest-panel');
@@ -4873,7 +4806,7 @@ async function initApp() {
     return teleportTo(s.x, s.z, Math.atan2(Math.cos(s.faceA), Math.sin(s.faceA)), 0, true);
   }
 
-  // The campus walking tour (campus-tour.js, its stops in tour-stops.js): the Tour button starts it, the player walks
+  // The campus walking tour (walking-tour.js, its stops in tour-stops.js): the Tour button starts it, the player walks
   // the stops in order on foot, and a card at each tells its story. While a card's open the player's held still the way
   // the full map holds them (and the map's toolbar popovers close)
   {
@@ -5000,17 +4933,6 @@ async function initApp() {
     cleanViewOnTouch();
   }
 
-  const landmarkTour = createLandmarkTour({
-    saved: load('landmarkTour'),
-    save: (state) => save('landmarkTour', state),
-    destinations: TELEPORT_LOCATIONS,
-    groundHeight,
-    map: mapSystem,
-    notify: showNotice,
-    panel: document.getElementById('tour-popover'),
-    tracker: document.getElementById('tour-progress'),
-  });
-
   const diagDialog = document.getElementById('diag-dialog');
   const diagTitle = document.getElementById('diag-dialog-title');
   const diagCopy = document.getElementById('diag-dialog-copy');
@@ -5070,7 +4992,7 @@ async function initApp() {
       return;
     }
       // (nor while a card is up over the city that has the keys: the job application, job-application.js)
-      if (characterEditor.dialog.open || golf.dialog.open || isTypingInField(e) || phone.open || controllerManager.keysSuspended || e.repeat || e.metaKey || e.ctrlKey || e.altKey || combat.knockedOut) return;
+      if (characterEditor.dialog.open || golf.dialog.open || isTypingInField(e) || controllerManager.keysSuspended || e.repeat || e.metaKey || e.ctrlKey || e.altKey || combat.knockedOut) return;
     if (!shrineRestartDialog.hidden) {
       if (e.code === 'Escape' || e.code === 'KeyO') closeShrineRestart();
       else if (e.code === 'Tab') {
@@ -5110,7 +5032,7 @@ async function initApp() {
     const onFoot = controllerManager.activeMode === 'person';
     switch (e.code) {
       case 'KeyP':
-        if (!offer.open) phone.show();
+        if (!offer.open) togglePhone();
         break;
       case 'Digit1':
         travelBy('person');
@@ -5981,20 +5903,18 @@ async function initApp() {
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
       const editingCharacter = characterEditor.dialog.open;
-      if (!phone.open) {
-        gamepadControls.supply(f.pads[0]);
-        if (editingCharacter) characterEditor.handlePad(f.pads[0]);
-        else {
-          if (!mapSystem.isFullMapOpen && !diagDialog.open && !tour?.cardOpen) championPad(f.pads[0]);
-          gamepadControls.update(dt);
-          if (!mapSystem.isFullMapOpen && !document.hidden) {
-            const pad = f.pads[0];
-            if (golf.dialog.open) golf.dialogPad(pad, dt);
-            else if (golf.active && pad?.pressed) {
-              if (pad.pressed & BUTTON.DOWN) golf.tapIn();
-              else if (pad.pressed & BUTTON.Y) golf.controllerY();
-              else if (pad.pressed & BUTTON.A) golf.activateSwing();
-            }
+      gamepadControls.supply(f.pads[0]);
+      if (editingCharacter) characterEditor.handlePad(f.pads[0]);
+      else {
+        if (!mapSystem.isFullMapOpen && !diagDialog.open && !tour?.cardOpen) championPad(f.pads[0]);
+        gamepadControls.update(dt);
+        if (!mapSystem.isFullMapOpen && !document.hidden) {
+          const pad = f.pads[0];
+          if (golf.dialog.open) golf.dialogPad(pad, dt);
+          else if (golf.active && pad?.pressed) {
+            if (pad.pressed & BUTTON.DOWN) golf.tapIn();
+            else if (pad.pressed & BUTTON.Y) golf.controllerY();
+            else if (pad.pressed & BUTTON.A) golf.activateSwing();
           }
         }
       }
@@ -6012,9 +5932,7 @@ async function initApp() {
     fishing.update(dt);
     quests.update(controllerManager.getActiveEntity().position);
     talk.update(dt);
-    campusTour.update();
     ufo.update(dt);
-    courier.update(dt);
     sideQuests.update(dt, now);
     baseball.update(dt);
     fieldGoal.update(dt);
@@ -6064,8 +5982,6 @@ async function initApp() {
     else if (chargePose?.charging && chargePose.kind === 'punch' && combatRig.placed) {
       wireSparks.charge(combatRig.handAt(1, chargeHand), chargePose.charge);
     }
-    delivery.update();
-    if (uberDelivery.active?.state === OrderState.DELIVERY) deliveryScene.carry(controllerManager);
     syncFiretruckControls();
     {
       const car = controllerManager.entities.car, mount = firetruckCan() ? car.nozzleMount : null;
@@ -6292,19 +6208,7 @@ async function initApp() {
     if (trafficSystem.policeHeli && trafficSystem.policeHeli.roofAt !== heliRoofAt) trafficSystem.policeHeli.roofAt = heliRoofAt;
     policeHeliHome();
     mapSystem.setPoliceHeli?.(trafficSystem.policeHeli?.active && !trafficSystem.policeHeli.leaving ? trafficSystem.policeHeli.position : null);
-    if (theaterQuestActive && theaterQuestWaypoint) {
-      const p = controllerManager.getActiveEntity().position;
-      const distance = Math.hypot(p.x - theaterQuestWaypoint.x, p.z - theaterQuestWaypoint.z);
-      if (Number.isFinite(distance) && distance <= theaterQuestWaypoint.arrivalRadius) {
-        theaterQuestActive = false;
-        theaterQuestCompleted = true;
-        if (mapSystem.waypoint === theaterQuestWaypoint) mapSystem.waypoint = null;
-        theaterQuestWaypoint = null;
-        showNotice('Quest complete · Michigan Theater!', 3.5);
-      }
-    }
     hunt.update();
-    landmarkTour.update(controllerManager.getActiveEntity().position);
     if (!XBOX || radarTick || mapSystem.isFullMapOpen) mapSystem.update();
     muralQuest.update();
     placeChampionSign();
@@ -6622,7 +6526,6 @@ async function initApp() {
       const getIn = getInNow();
       updateMdenGearToggle();
       updateDiagPrompt(getIn);
-      if (uberDelivery.active) phone.update();
       const passenger = controllerManager.entities.person.booberRide;
       const trip = passenger ? trafficSystem.booberTripStatus(passenger) : null;
       const skipWords = passenger && trip?.phase === 'en-route' ? 'Skip to destination' : '';
@@ -6674,7 +6577,7 @@ async function initApp() {
     return { version: 2, robbery: robbery.snapshot(), activeMode: controllerManager.activeMode, entities, eagle: eagleSnapshot(), wardrobe: controllerManager.wardrobe, camera: cameraSystem.activePresetId,
              zoom: cameraSystem.zoomMultiplier, time: lightingSystem.activePresetId,
              map: mapSystem.isFullMapOpen, hudHidden: document.body.classList.contains('hud-minimized'),
-             split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(), campusTour: campusTour.snapshot(), courier: courier.snapshot(), basketball: basketball.snapshot(),
+             split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(), basketball: basketball.snapshot(),
              // (a train the player has: where on its line, and how fast it's going)
              train: controllerManager.entities.car.train ? { ...controllerManager.carLook, v: controllerManager.entities.car.train.v } : null };
   }
@@ -6703,9 +6606,7 @@ async function initApp() {
     // split screen as it was: the second player where they were, drawn again once the frame sees both controllers
     if (state.golf && controllerManager.activeMode === 'person') golf.restore(state.golf);
     if (state.fishing && controllerManager.activeMode === 'person') fishing.restore(state.fishing);
-    if (state.campusTour) campusTour.restore(state.campusTour);
     // (a delivery round runs in any mode, so it's taken up whatever the player is in)
-    if (state.courier) courier.restore(state.courier);
     if (state.basketball && !state.split?.on) basketball.restore(state.basketball);
     if (state.split) { split.on = state.split.on === true; split.offered = state.split.offered === true; split.kept = state.split.second; }
   }
@@ -6751,10 +6652,8 @@ async function initApp() {
       combatCombo.textContent = ''; combatCombo.classList.remove('pop');
       combat.reset(); combatKnockout.hidden = true; combatHud.hidden = true; combatRating.classList.remove('flash');
       tour?.dispose(); basketball.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
-      phone.dispose();
-      deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       controllerManager.disposeWardrobeHat(); controllerManager.eagle?.dispose(); cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); reflectionView?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

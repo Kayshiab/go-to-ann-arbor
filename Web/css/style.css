@@ -2896,28 +2896,6 @@ body.touch-enabled .golf-line { bottom: 150px; font-size: 15px; }
 html.mac-window .golf-line.baseball-line { top: calc(58px + var(--bar-h) + 14px); }
 body.touch-enabled .golf-line.baseball-line { bottom: auto; font-size: 15px; }
 
-/* Campus Courier (courier-play.js): golf's line for the parcel, where to, how far and the round's time; over it, for a
-   few seconds after each delivery, a card with the leg's time and a fact about the building; and a maize tag over the
-   stop the parcel is for */
-.courier-line { font-size: 19px; }
-.courier-card {
-  display: none; flex-direction: column; align-items: center; gap: 4px; max-width: 520px;
-  padding: 12px 20px; border-radius: 14px; background: rgba(12, 16, 22, 0.78); text-shadow: none;
-}
-.courier-card.show { display: flex; }
-.courier-card b { color: #ffcb05; font-size: 19px; }
-.courier-card span { font: 500 16px/1.35 system-ui, sans-serif; }
-.courier-tag {
-  position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; transform: translate(-50%, -100%);
-  display: none; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap;
-  color: #fff; font: 700 15px system-ui, -apple-system, sans-serif;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8), 0 0 8px rgba(0, 0, 0, 0.5);
-}
-.courier-tag svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
-body.touch-enabled .courier-card { max-width: 340px; }
-body.touch-enabled .courier-card b, body.touch-enabled .courier-line { font-size: 15px; }
-body.touch-enabled .courier-card span { font-size: 13px; }
-
 /* Kerrytown Night Run (night-run.js): the clock top centre, under the toolbar's row, with what it is over it and the
    gate to go for under it; the next gate's tag over the view, amber as its posts */
 .nightrun-hud {
@@ -3213,10 +3191,6 @@ body.hud-minimized .hud-bottom-left:has(#wanted-stars.show) > :not(#wanted-stars
 #hunt-panel .tool-btn { margin: 6px auto 0; }
 #hunt-map-info:not([hidden]) + #fullmap-hover-info { display: none; }
 
-#tour-popover { width: min(340px, 88vw); }
-#tour-popover p { padding: 0 14px; line-height: 1.5; }
-#tour-popover [hidden], #tour-progress[hidden] { display: none; }
-#tour-progress { margin-top: 10px; max-width: min(360px, 88vw); white-space: normal; text-align: left; }
 
 /* Optional West Park paintball match */
 .paintball-hud {
@@ -3263,29 +3237,6 @@ body.hud-minimized .hud-bottom-left:has(#wanted-stars.show) > :not(#wanted-stars
 }
 body.touch-enabled .paintball-hud button { display: inline-block; }
 body.touch-enabled .paintball-stage-gear:not([hidden]) { display: block; }
-/* Delivery missions sit below the location label and leave the driving view clear. */
-#delivery-panel {
-  position: fixed; top: 96px; left: var(--edge, 20px); z-index: 12;
-  width: min(306px, calc(100vw - 40px)); padding: 16px;
-  border: 1px solid rgba(255, 200, 87, .35); border-radius: 14px;
-  background: rgba(18, 24, 30, .94); color: #f5f2e9;
-  font: 13px/1.45 system-ui, sans-serif; box-shadow: 0 8px 24px #0003;
-}
-#delivery-panel[hidden], #delivery-panel button[hidden] { display: none; }
-#delivery-panel h2 { margin: 5px 0 10px; font-size: 19px; line-height: 1.2; }
-#delivery-panel p { margin: 7px 0; }
-#delivery-panel small { display: block; margin-top: 10px; color: #aeb8c3; font-size: 11px; }
-.delivery-eyebrow { color: #ffc857; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
-.delivery-progress { font-variant-numeric: tabular-nums; color: #ffc857; }
-.delivery-hint { color: #bdc7d0; }
-.delivery-hint:empty, .delivery-result:empty { display: none; }
-.delivery-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
-#delivery-panel button { border: 1px solid #ffffff30; border-radius: 7px; padding: 7px 10px; background: #26313b; color: #fff; cursor: pointer; font: inherit; }
-#delivery-panel button[data-delivery="action"] { background: #ffc857; border-color: #ffc857; color: #171e25; font-weight: 650; }
-#delivery-panel button:disabled { opacity: .45; cursor: default; }
-#delivery-panel button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
-body.hud-minimized #delivery-panel { display: none; }
-@media (max-height: 600px) { #delivery-panel { top: 76px; padding: 10px; } #delivery-panel small { display: none; } }
 
 /* Side quests and the bag (js/side-quests.js): the tracker under the toolbar, and the journal (J) and bag (I) in one
    panel in the middle, both the HUD's dark glass; maize for what's new or being tracked */
@@ -3392,40 +3343,7 @@ body.touch-enabled .sq-hud kbd, body.touch-enabled .sq-panel kbd { display: none
   text-align: left;
 }
 #delivery-toggle kbd { background: var(--taxi); color: var(--taxi-ink); padding: 3px 6px; border-radius: 5px; }
-#delivery-distance { color: var(--taxi); white-space: nowrap; }
-#delivery-distance:empty { display: none; }
-#delivery-phone {
-  position: fixed;
-  inset: auto calc(var(--edge) + 292px) max(6vh, var(--edge)) auto;
-  width: min(294px, 94vw);
-  height: min(536px, 84vh);
-  overflow: hidden;
-  border: 8px solid #141616;
-  border-radius: 40px;
-  box-shadow: 0 0 0 2px #676966, 0 18px 44px #0006;
-  background: #fbfbf9;
-  color: #151917;
-}
-#delivery-phone[open] { display: flex; flex-direction: column; }
-#delivery-phone::backdrop { background: #0c10141a; }
-#delivery-phone::before { content: ''; margin: 8px auto 3px; width: 76px; height: 18px; border-radius: 14px; background: #141616; flex: none; }
-#delivery-phone header, #delivery-phone h2 { margin: 10px 17px 4px; font-size: 21px; font-weight: 750; letter-spacing: -.7px; }
-#delivery-phone header strong { color: #008449; }
-#delivery-phone header button { float: right; background: #e7eae8; width: 28px; height: 28px; border-radius: 50%; line-height: 1; }
-#delivery-phone :focus-visible { outline-color: #008449; }
-#delivery-summary { margin: 0 17px 14px; color: #506158; font-size: 13px; line-height: 1.4; }
-#delivery-list { overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid #dadddb; padding: 0 17px 10px; scrollbar-width: thin; }
-#delivery-list article { padding: 15px 0; border-bottom: 1px solid #dadddb; }
-#delivery-list b, #delivery-list span { position: relative; display: block; padding: 0 0 11px 20px; line-height: 1.35; }
-#delivery-list span { color: #42514b; }
-#delivery-list b::before, #delivery-list span::before { content: ''; position: absolute; left: 1px; top: 5px; width: 9px; height: 9px; background: #171d1b; }
-#delivery-list b::before { background: #07864c; border-radius: 50%; }
-#delivery-list b::after { content: ''; position: absolute; width: 1px; background: #99a49d; left: 5px; top: 14px; bottom: -5px; }
-#delivery-list button { width: 100%; padding: 10px; border-radius: 10px; background: #131916; color: white; font-weight: 650; }
-#delivery-list button:hover { background: #006d41; }
-@media (max-width: 1050px) {
-  #delivery-phone { right: var(--edge); }
-}
+#food-delivery[hidden] { display: none; }
 
 /* The racetrack's lap clock (racetrack.js), top centre while driving it */
 .hud-top-center {
@@ -3779,7 +3697,7 @@ html.mac-window .hud-top-center { top: 58px; }
 .race-hud-medal[data-medal='silver'] { color: #d9dde3; }
 .race-hud-medal[data-medal='bronze'] { color: #d58b4c; }
 
-/* The campus tour (campus-tour.js): the next stop under the place's name, the Tour button's badge once it's been
+/* The campus walking tour (walking-tour.js): the next stop under the place's name, the Tour button's badge once it's been
    walked, and the card at each stop over a backdrop that keeps clicks and taps off the game */
 .tour-line {
   max-width: 480px;
@@ -4016,7 +3934,6 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
   scrollbar-width: thin;
 }
 .hud-top-left > * { flex: none; margin-top: 0; }
-#delivery-panel { position: static; top: auto; left: auto; }
 .hud-top-right { max-width: calc(100vw - 2 * var(--edge, 20px) - 460px); }
 .hud-top-right .toolbar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: var(--bar-h); row-gap: 2px; padding-block: 3px; }
 .hud-top-right > .sq-hud { position: static; top: auto; right: auto; margin: 8px auto 0 0; }

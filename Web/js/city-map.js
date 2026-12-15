@@ -1215,10 +1215,9 @@ class CityMapSystem {
         if (mx >= 0 && mx <= rect.width && my >= 0 && my <= rect.height) {
           const wPos = this.screenToWorld(mx, my, rect.width, rect.height);
           if (this.elHoverInfo) {
-          const hint = this.deliveryObjective?.order ? 'Click to teleport and cancel delivery' : 'Click to teleport here';
           this.elHoverInfo.textContent = this.booberDestinationMode
             ? `${getLocationLabel(wPos.x, wPos.z)} · Click to choose Boober destination`
-            : `${getLocationLabel(wPos.x, wPos.z)} · ${hint} · Right-click to set a route`;
+            : `${getLocationLabel(wPos.x, wPos.z)} · Click to teleport here · Right-click to set a route`;
             delete this.elHoverInfo.dataset.place;
           }
         }
@@ -1604,9 +1603,7 @@ class CityMapSystem {
         this.cursorPlace = getLocationLabel(this.viewCenterX, this.viewCenterZ);
         this.drawCursorHint(true);
       } else if (this.elHoverInfo) {
-        this.elHoverInfo.textContent = this.deliveryRoute
-          ? 'Follow the dashed delivery route · Drag to pan · Scroll to zoom'
-          : this.booberDestinationMode
+        this.elHoverInfo.textContent = this.booberDestinationMode
           ? 'Choose a destination inside Downtown · Drag to pan · Scroll to zoom'
           : this.hoverDefault;
         delete this.elHoverInfo.dataset.place;
@@ -1918,73 +1915,6 @@ class CityMapSystem {
     ctx.textBaseline = 'alphabetic';
   }
 
-  // A suggested path stays on both maps until the objective changes. Requesting
-  // directions again starts it at the player's new position, keeping personal GPS intact.
-  setDeliveryRoute(stops) {
-    const { x, z } = this.controllerManager.getActiveEntity().position;
-    const points = [{ x, z }];
-    for (const stop of stops) {
-      const from = points[points.length - 1];
-      const leg = findRoute(from.x, from.z, stop.x, stop.z);
-      // The nearest junction can be behind the player or beyond the meeting point.
-      // Skip a reversal where the endpoint already lies along that street.
-      for (const end of [0, -1]) {
-        if (leg.length < 4) break;
-        const [a, b, c] = end === 0 ? leg.slice(0, 3) : leg.slice(-3).reverse();
-        const dx = c.x - b.x, dz = c.z - b.z;
-        const along = (a.x - b.x) * dx + (a.z - b.z) * dz;
-        const across = Math.abs((a.x - b.x) * dz - (a.z - b.z) * dx);
-        if (along > 0 && along < dx * dx + dz * dz && across < 10 * Math.hypot(dx, dz)) {
-          leg.splice(end === 0 ? 1 : -2, 1);
-        }
-      }
-      // Follow the clear path between the street graph and a curbside or parking lot stop.
-      if (stop.departure) points.push(...stop.departure);
-      if (stop.approach && leg.length > 2 && Math.hypot(from.x - stop.x, from.z - stop.z) > 125) {
-        leg.splice(-1, 0, ...stop.approach);
-      }
-      points.push(...leg.slice(1));
-    }
-    this.deliveryRoute = points;
-  }
-
-  showDeliveryRoute() {
-    this.toggleFullMap(true);
-    const { w, h } = this.fullSize();
-    const { minX, maxX, minZ, maxZ } = boundsOf(this.deliveryRoute);
-    this.viewCenterX = (minX + maxX) / 2;
-    this.viewCenterZ = (minZ + maxZ) / 2;
-    const fitWidth = w * 0.72 / Math.max(1, maxX - minX);
-    const fitHeight = h * 0.62 / Math.max(1, maxZ - minZ);
-    this.viewZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, fitWidth, fitHeight));
-    this.queueFullMap();
-  }
-
-  // Mission objectives are independent of the player's optional GPS waypoint.
-  drawDeliveryObjective(ctx, toX, toY, width, height, mini) {
-    const at = this.deliveryObjective;
-    if (!at) return;
-    if (this.deliveryRoute) {
-      ctx.save();
-      ctx.setLineDash(mini ? [6, 4] : [10, 6]);
-      drawRoute(ctx, this.deliveryRoute, toX, toY, mini ? 2.5 : 4, '#71e7d1');
-      ctx.restore();
-    }
-    const rawX = toX(at.x), rawY = toY(at.z);
-    const reach = Math.max(1, Math.abs(rawX) / (width * 0.5 - 18), Math.abs(rawY) / (height * 0.5 - 18));
-    if (!mini && reach > 1) return;
-    const x = rawX / reach, y = rawY / reach;
-    ctx.save(); ctx.fillStyle = '#ffc857'; ctx.strokeStyle = '#17202b'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y, mini ? 7 : 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#17202b'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(at.id === 'joes-pizza' ? 'P' : 'D', x, y);
-    if (!mini) {
-      ctx.font = 'bold 13px system-ui'; ctx.lineWidth = 4; ctx.strokeText(at.name, x, y - 20);
-      ctx.fillStyle = '#ffc857'; ctx.fillText(at.name, x, y - 20);
-    }
-    ctx.restore();
-  }
-
   // the police helicopter over the player, or null (main.js, each frame): its mark on both maps
   setPoliceHeli(at) { this.policeHeli = at || null; }
 
@@ -2020,10 +1950,6 @@ class CityMapSystem {
     if (r.controllerManager.activeMode === 'eagle') return [{ x, z }, waypoint];
     // Lamp: a waypoint with its own way there (night-run.js: the race's line to its next gate), drawn as it's given
     if (waypoint?.path) return waypoint.path;
-    // Keep the final approach visible all the way to the handoff, even between junctions.
-    if (waypoint === this.delivery?.destination && Math.hypot(x - waypoint.x, z - waypoint.z) < 35) {
-      return [{ x, z }, waypoint];
-    }
     const c = r.route;
     if (c && c.waypoint === waypoint && Math.hypot(x - c.x, z - c.z) < 15) {
       c.pts[0].x = x;
@@ -2167,7 +2093,7 @@ class CityMapSystem {
 
     // GPS route to the active waypoint (and a race's whole course under it)
     if (this.course) drawCourse(ctx, this.course, toX, toY, 2);
-    const waypoint = (r === this && this.delivery?.destination) || this.waypoint;
+    const waypoint = this.waypoint;
     if (waypoint) {
       const wx = toX(waypoint.x);
       const wy = toY(waypoint.z);
@@ -2183,7 +2109,6 @@ class CityMapSystem {
       drawQuestMark(ctx, qx / k, qy / k, 5, this.questMark.color);
     }
 
-    if (r === this) this.drawDeliveryObjective(ctx, toX, toY, w, h, true);
 
     // The active time trial's route, drawn above the street layer while the map remains open.
     if (r.raceRoute?.length > 1) {
@@ -2393,7 +2318,7 @@ class CityMapSystem {
 
     // GPS route on the full map (and a race's whole course under it)
     if (this.course) drawCourse(ctx, this.course, toX, toY, 3);
-    const waypoint = this.delivery?.destination || this.waypoint;
+    const waypoint = this.waypoint;
     if (waypoint) {
       const wx = toX(waypoint.x);
       const wy = toY(waypoint.z);
@@ -2409,7 +2334,6 @@ class CityMapSystem {
       drawWaypoint(ctx, wx, wy, 8);
     }
 
-    this.drawDeliveryObjective(ctx, toX, toY, v.w, v.h, false);
 
     drawBackpackQuest(ctx, this.backpackQuest, ent.position, toX, toY);
     if (!cleanPhoto) {

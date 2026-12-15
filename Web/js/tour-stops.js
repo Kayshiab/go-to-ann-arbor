@@ -1,4 +1,4 @@
-// The campus walking tour's stops, as plain data: campus-tour.js walks the player through them in this order, and a
+// The campus walking tour's stops, as plain data: walking-tour.js walks the player through them in this order, and a
 // card at each tells the story behind it (docs/designs/campus-tour.md).
 //
 // Points are in the game's frame (metres; x east, z south). `x`, `z`: where the player stands to arrive (within 12 m).

@@ -87,7 +87,6 @@
   </script>
   <script type="module" src="./js/main.js"></script>
   <link rel="stylesheet" href="./css/style.css?v=20261031-titlebar" />
-  <link rel="stylesheet" href="./css/campus-tour.css" />
   <link rel="stylesheet" href="./css/paintball.css" />
 </head>
 <body>
@@ -209,7 +208,6 @@
   <!-- Top-Left: where the player is (the neighbourhood or place, and the street-name signs) -->
   <header class="hud hud-top-left">
     <div id="hud-location" class="location" aria-live="off"></div>
-    <button id="tour-progress" class="panel tool-btn" type="button" popovertarget="tour-popover" hidden></button>
     <div id="quest-card" class="quest-card panel hidden">
       <div class="quest-text">
         <div class="quest-title"></div>
@@ -273,7 +271,6 @@
         </div>
       </div>
     </section>
-    <button id="start-landmark-walk" class="panel tool-btn" type="button">Start landmark walk</button>
     <button id="start-clue-hunt" class="panel tool-btn" type="button">Start clue hunt</button>
     <button id="open-postcard" class="panel tool-btn" type="button" aria-expanded="false" aria-controls="postcard-panel">Postcard challenge</button>
     <div class="darts-and-guide">
@@ -308,7 +305,7 @@
     <div id="hud-quest" class="panel quest-card" aria-live="polite" hidden></div>
     <!-- the quest's messages, a short log typed in under the card (quests.js say) -->
     <div id="hud-quest-log" class="quest-log" aria-live="polite"></div>
-    <!-- the campus tour: the next stop and how far it is (campus-tour.js) -->
+    <!-- the campus tour: the next stop and how far it is (walking-tour.js) -->
     <div id="hud-tour-line" class="tour-line" aria-live="off" hidden></div>
   </header>
 
@@ -356,7 +353,6 @@
         </button>
       </div>
       <span class="toolbar-divider" aria-hidden="true"></span>
-      <button id="btn-tour" class="tool-btn" type="button" popovertarget="tour-popover">Landmark tour</button>
       <button id="btn-season" class="tool-btn" type="button" popovertarget="season-popover" title="Season" aria-label="Season">
         <svg class="icon" aria-hidden="true"><use href="#i-leaf"/></svg><span class="tool-label">Season</span>
       </button>
@@ -513,13 +509,6 @@
     <div id="hunt-status"></div>
     <button class="tool-btn" id="hunt-stop" type="button">Stop hunt</button>
   </aside>
-  <div id="tour-popover" class="popover" popover data-side="below" data-anchor="btn-tour" data-align="btn-tour" aria-label="Ann Arbor landmark tour">
-    <div class="pop-title">Ann Arbor landmark tour</div>
-    <p data-tour-status></p>
-    <button class="pop-item" type="button" data-tour-start>Start tour</button>
-    <button class="pop-item" type="button" data-tour-route hidden>Show route to next stop</button>
-    <button class="pop-item" type="button" data-tour-cancel hidden>Cancel tour</button>
-  </div>
   <div id="reset-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Reset game">
     <div class="pop-title">Start over?</div>
     <button id="reset-confirm" class="pop-item" type="button"><span class="pop-name">Reset game</span><span class="pop-sub">Your car, bike, kayak and helicopter go back to the start</span></button>
@@ -561,7 +550,6 @@
     <button id="tp-nightrun-attack" class="pop-item tp-btn" data-teleport="nightrun-attack" type="button"><span class="pop-name">Kerrytown Night Run · Time Attack</span><span class="pop-sub">You and your ghost · 2.1 km · 8 gates</span></button>
     <button id="tp-nightrun-sprint" class="pop-item tp-btn" data-teleport="nightrun-sprint" type="button"><span class="pop-name">Kerrytown Sprint · Time Attack</span><span class="pop-sub">The market block · 565 m · 4 gates</span></button>
     <div class="pop-title">Downtown</div>
-    <button id="quest-theater-start" class="pop-item" type="button" aria-label="Start the Visit the Michigan Theater quest"><span class="pop-name">Start</span><span class="pop-sub">Visit the Michigan Theater</span></button>
     <button id="tp-mainst" class="pop-item tp-btn" data-teleport="mainst" type="button"><span class="pop-name">Main Street</span><span class="pop-sub">Downtown · Liberty St</span></button>
     <button id="tp-graffiti" class="pop-item tp-btn" data-teleport="graffiti" type="button"><span class="pop-name">Graffiti Alley</span><span class="pop-sub">E Liberty St · Downtown</span></button>
     <button id="tp-nickels" class="pop-item tp-btn" data-teleport="nickels" type="button"><span class="pop-name">Nickels Arcade</span><span class="pop-sub">State St · Downtown</span></button>
@@ -695,8 +683,8 @@
 
   <!-- Bottom-Right: Speed Cluster & Camera Switcher -->
   <div class="hud hud-bottom-right">
-    <button type="button" id="delivery-toggle" class="panel" aria-haspopup="dialog">
-      <kbd>P</kbd><span id="delivery-label">Phone</span><span id="delivery-distance"></span>
+    <button type="button" id="delivery-toggle" class="panel" aria-controls="food-delivery" aria-expanded="false" title="A2 Eats deliveries [P]">
+      <kbd>P</kbd><span id="delivery-label">A2 Eats</span>
     </button>
     <!-- the keyboard guide: a column on the right, over the gauge, so it has room as hints come and go -->
     <div id="hud-controls-hint" class="controls-hint"></div>
@@ -832,7 +820,7 @@
         <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span class="tool-label">Close</span><kbd data-key="Escape" data-pad="B">Esc</kbd>
       </button>
       <div class="map-quest-actions">
-        <button id="map-landmark-walk" class="panel tool-btn" type="button">Start landmark walk</button>
+        <button id="map-landmark-walk" class="panel tool-btn" type="button" hidden>Route to next stop</button>
         <button id="map-clue-hunt" class="panel tool-btn" type="button">Start clue hunt</button>
       </div>
     </div>
@@ -913,12 +901,6 @@
     <small><span class="foam-keyboard">WASD to move · </span>Drag to aim · Click or tap to fire <kbd>/</kbd></small>
     <span class="foam-status" role="status"></span>
   </section>
-  <dialog id="delivery-phone" aria-labelledby="delivery-heading">
-    <header>Uber <strong>Eats</strong><button type="button" aria-label="Close phone" autofocus>×</button></header>
-    <h2 id="delivery-heading">Deliveries</h2>
-    <p id="delivery-summary"></p>
-    <div id="delivery-list"></div>
-  </dialog>
 
   <dialog id="backpack-offer" aria-labelledby="backpack-question">
     <form method="dialog">
@@ -927,7 +909,7 @@
       <button value="no" aria-keyshortcuts="2"><kbd>2</kbd> No</button>
     </form>
   </dialog>
-  <!-- The campus tour's card at each stop (campus-tour.js): the backdrop keeps clicks and taps off the game while it's open -->
+  <!-- The campus tour's card at each stop (walking-tour.js): the backdrop keeps clicks and taps off the game while it's open -->
   <div id="tour-backdrop" class="tour-backdrop" hidden>
     <div id="tour-card" class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-card-title">
       <div class="tour-card-step"></div>
