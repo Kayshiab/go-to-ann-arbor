@@ -32,9 +32,11 @@ export const PIECES = [
   { id: 'ramp', name: 'Ramp', cost: 10 },
   { id: 'roof', name: 'Roof', cost: 10, shape: roofGeometry }
 ];
+// (`hits`: the pickaxe's swings to break a piece of it, step 12)
 export const MATERIALS = [
-  { id: 'wood', name: 'Wood', color: 0xB07A45, roughness: 0.85, metalness: 0 },
-  { id: 'metal', name: 'Metal', color: 0x9AA5B1, roughness: 0.4, metalness: 0.8 }
+  { id: 'wood', name: 'Wood', color: 0xB07A45, roughness: 0.85, metalness: 0, hits: 3 },
+  { id: 'brick', name: 'Brick', color: 0xA4553B, roughness: 0.9, metalness: 0, hits: 5 },
+  { id: 'metal', name: 'Metal', color: 0x9AA5B1, roughness: 0.4, metalness: 0.8, hits: 8 }
 ];
 
 const CORNERS = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
@@ -209,12 +211,14 @@ export class BuildGrid {
     this.cells = new Map(); // a ramp cell's number to the ramps in it (rampTop)
     this.rampsOff = false; // set while a caller reads the ground without the ramps (build-place.js)
     this.onAdd = null;
+    this.onRemove = null;
     this.geometry = new THREE.BoxGeometry(1, 1, 1);
     this.meshes = new Map(); // `${kind}:${mat}` to its InstancedMesh
     for (const p of PIECES) {
       for (const m of MATERIALS) {
         const mesh = new THREE.InstancedMesh(p.shape?.() ?? this.geometry, new THREE.MeshStandardNodeMaterial({ color: m.color, roughness: m.roughness, metalness: m.metalness }), CAPACITY);
         mesh.count = 0;
+        mesh.userData.pieces = []; // (the piece at each instance, so the one moved by a removal is found)
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.name = `build-${p.id}-${m.id}`;
         scene.add(mesh);
@@ -331,6 +335,7 @@ export class BuildGrid {
     mesh.setMatrixAt(mesh.count, pieceMatrix(piece, _m));
     piece.mesh = mesh;
     piece.index = mesh.count++;
+    mesh.userData.pieces.push(piece);
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere(); // (else pieces at the screen's edge can vanish)
     this.pieces.set(piece.key, piece);
@@ -340,6 +345,31 @@ export class BuildGrid {
     }
     piece.collider = colliderOf(piece);
     this.onAdd?.(piece);
+    return true;
+  }
+
+  // take a piece away (step 12): the last instance of its mesh moves into its place, and it leaves `pieces` and the ramp
+  // cells; `onRemove` drops its collider. false if there's none by that key.
+  remove(key) {
+    const piece = this.pieces.get(key);
+    if (!piece) return false;
+    const mesh = piece.mesh, list = mesh.userData.pieces, last = list.pop();
+    if (last !== piece) {
+      mesh.getMatrixAt(last.index, _m);
+      mesh.setMatrixAt(piece.index, _m);
+      list[piece.index] = last;
+      last.index = piece.index;
+    }
+    mesh.count--;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    this.pieces.delete(key);
+    if (piece.kind === 'ramp') {
+      const k = cellKey(piece.ix, piece.iz), cell = this.cells.get(k);
+      if (cell) { const i = cell.indexOf(piece); if (i >= 0) cell.splice(i, 1); if (!cell.length) this.cells.delete(k); }
+    }
+    piece.mesh = null; piece.index = -1;
+    this.onRemove?.(piece);
     return true;
   }
 

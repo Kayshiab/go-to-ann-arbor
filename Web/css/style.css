@@ -1954,6 +1954,7 @@ body.hud-minimized .hud-bottom-left:has(#wanted-stars.show) > :not(#wanted-stars
 .build-hitmark.hit { animation: build-hit 0.15s ease-out; }
 .build-hitmark.hit.big { animation-name: build-hit-big; }
 .build-hitmark.wood { --hit: #d9a05b; }
+.build-hitmark.brick { --hit: #c8624a; }
 .build-hitmark.metal { --hit: #b9c7d6; }
 @keyframes build-hit { from { opacity: 1; transform: scale(0.7); } to { opacity: 0; transform: scale(1); } }
 @keyframes build-hit-big { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.8); } }

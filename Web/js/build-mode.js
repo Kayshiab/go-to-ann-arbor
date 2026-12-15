@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { log } from '../lamp-game.js';
 import { isTypingInField } from './city-config.js';
 import { castWorldRay, castWorldRays, spreadDirections, SplatPool, MAX_RANGE, GUNS } from './paintball.js';
-import { pickTarget, treeProps, PROPS } from './harvest.js';
+import { pickTarget, treeProps, PROPS, REACH as PICK_REACH } from './harvest.js';
 import { HeldItems } from './held-items.js';
 import { BuildGrid, PIECES, MATERIALS } from './build-grid.js';
 import { BuildPlacer } from './build-place.js';
@@ -25,10 +25,12 @@ const PICK_GAP = 600; // ms between swings of the pickaxe
 // step 11: how loud each gun's shot is (the Scatter's is a rowdy pop), the farthest a paint splash is made for (m), the
 // least ms between splashes and between refusal clicks, how long a hint shows and the bar of hits left stays up after a hit
 const SHOT = { marker: [0.5, false], rapid: [0.35, false], scatter: [0.9, true] };
+// step 12: the brick a swing at a building's wall gives
+const BRICK_PER_HIT = 5;
 const SPLASH_RANGE = 25, SPLASH_GAP = 150, REFUSE_GAP = 300, HINT_MS = 5000, BAR_MS = 1500;
 // the hints, in the order they come; each only once per page load (`skip`: what it teaches is already done)
 const HINTS = {
-  start: 'Pickaxe trees and cars for wood and metal. Mouse wheel changes tool.',
+  start: 'Pickaxe trees, walls and cars for wood, brick and metal. Mouse wheel changes tool.',
   gather: 'Scroll to Build and click to place a wall.',
   place: 'Z changes the piece, right-click turns it, [ ] changes the material.',
   chest: 'Press F to open a chest for new guns.'
@@ -43,7 +45,7 @@ const NAMES = {
 const treeName = (hits) => hits <= 4 ? 'Sapling' : hits <= 8 ? 'Tree' : 'Old tree';
 
 export class BuildMode {
-  constructor({ scene, cm, cameraSystem, onChange, canScroll, cue, notice, addColliders, benches = [] }) {
+  constructor({ scene, cm, cameraSystem, onChange, canScroll, cue, notice, addColliders, removeColliders, benches = [] }) {
     this.cue = cue;
     this.notice = notice;
     this.cm = cm;
@@ -59,6 +61,7 @@ export class BuildMode {
     this.gunName = this.hud?.querySelector('[data-gun-name]');
     this.gunSwatch = this.hud?.querySelector('[data-gun-swatch]');
     this.woodEl = this.hud?.querySelector('[data-count="wood"]');
+    this.brickEl = this.hud?.querySelector('[data-count="brick"]');
     this.metalEl = this.hud?.querySelector('[data-count="metal"]');
     this.splats = new SplatPool(scene);
     this.held = new HeldItems(scene);
@@ -69,11 +72,12 @@ export class BuildMode {
     this.chestAim = null; // (the unopened chest under the crosshair, in reach: chests.js)
     this.promptEl = this.hud?.querySelector('.build-prompt');
     this.pipEls = this.hud ? [...this.hud.querySelectorAll('[data-gun-pip]')] : [];
-    this.inventory = { wood: 0, metal: 0 };
+    this.inventory = { wood: 0, brick: 0, metal: 0 };
     // (build placement, build-grid.js and build-place.js: the piece, its material and its turn)
     this.grid = new BuildGrid(scene, cm);
     cm.buildRamps = this.grid; // (placed ramps are ground to walkers and cars: controllers.js rampTop, step 8)
     this.grid.onAdd = (p) => addColliders?.([p.collider]); // (pieces are solid: main.js addColliders, step 7)
+    this.grid.onRemove = (p) => removeColliders?.([p.collider]); // (a broken piece is gone from the colliders, step 12)
     this.placer = new BuildPlacer(scene, cm, this.grid);
     this.piece = 0; this.mat = 0; this.rot = 0;
     this.pieceBox = this.hud?.querySelector('.build-piece');
@@ -293,6 +297,7 @@ export class BuildMode {
     const world = castWorldRay(this.cm, ray.origin, ray.direction, MAX_RANGE, behind);
     const hit = pickTarget(this.cm, ray.origin, ray.direction, behind, player.position, world ? world.dist : Infinity);
     if (!hit) {
+      if (this.chopWorld(world, player, t0)) return;
       this.cue?.('whup', player.position, 0.3);
       log(`[build] swing at nothing, ${(performance.now() - t0).toFixed(2)} ms`);
       return;
@@ -334,7 +339,53 @@ export class BuildMode {
     log(`[build] chop ${hit.kind} hit ${taken}/${need}, +${amount} ${def.mat} (${this.inventory[def.mat]}), ${last ? 'broken, ' : ''}${(performance.now() - t0).toFixed(2)} ms`);
   }
 
-  // a number rising from the crosshair, and a counter pulsing: the material's ('wood' or 'metal') or the element given
+  // (step 12) a swing that found no tree or prop, at what the world's ray met within reach: a built piece (the hits its
+  // material takes, half its cost back on the last) or a building's wall (brick for each hit, it never breaks: it's
+  // a wall of the merged city, not a fence, a trunk or a car). false if it was neither.
+  chopWorld(world, player, t0) {
+    const c = world?.collider, p = world?.point;
+    if (!c || !p || Math.hypot(p.x - player.position.x, p.z - player.position.z) > PICK_REACH) return false;
+    const piece = c.build;
+    if (!piece) {
+      if (world.kind !== 'wall' || c.knock || c.thin || c.parked) return false;
+      this.inventory.brick += BRICK_PER_HIT;
+      this.gatherHint();
+      this.hitMark(null, false);
+      this.targetBar('Wall', 1, 1, false); // (no bar to drain: it never breaks)
+      this.cm.wallDebris?.smash(p.x, p.y, p.z, world.normal.x, world.normal.z, 0, { look: 'bricks', count: 3 + Math.floor(Math.random() * 3), tight: true });
+      this.cue?.('thud', p, 0.5);
+      this.pop(`+${BRICK_PER_HIT} brick`, 'brick');
+      this.draw();
+      log(`[build] chop wall, +${BRICK_PER_HIT} brick (${this.inventory.brick}), ${(performance.now() - t0).toFixed(2)} ms`);
+      return true;
+    }
+    if (this.grid.pieces.get(piece.key) !== piece) return false;
+    const mat = MATERIALS.find((m) => m.id === piece.mat), def = PIECES.find((d) => d.id === piece.kind);
+    const need = mat.hits, taken = (this.chopped.get(c) || 0) + 1, last = taken >= need;
+    this.chopped.set(c, taken);
+    this.hitMark(last ? mat.id : null, last);
+    this.targetBar(`${mat.name} ${def.name.toLowerCase()}`, need - taken, need, last);
+    const b = piece.box, cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, cz = (b.minZ + b.maxZ) / 2;
+    const fx = cx - player.position.x, fz = cz - player.position.z, fl = Math.hypot(fx, fz) || 1;
+    const look = mat.id === 'brick' ? 'bricks' : mat.id, debris = this.cm.wallDebris;
+    if (!last) {
+      debris?.smash(p.x, p.y, p.z, -fx / fl, -fz / fl, 0, { look, count: 3 + Math.floor(Math.random() * 3), tight: true });
+      this.cue?.(mat.id === 'metal' ? 'crash' : 'thud', p, mat.id === 'metal' ? 0.25 : 0.5);
+      log(`[build] chop ${piece.kind} ${mat.id} hit ${taken}/${need}, ${(performance.now() - t0).toFixed(2)} ms`);
+      return true;
+    }
+    this.grid.remove(piece.key);
+    const back = Math.floor(def.cost / 2);
+    this.inventory[mat.id] += back;
+    debris?.smash(cx, cy, cz, -fx / fl, -fz / fl, 0.5, { look, count: 20 });
+    this.cue?.(mat.id === 'metal' ? 'crash' : 'thud', { x: cx, y: cy, z: cz }, 0.8);
+    this.pop(`+${back} ${mat.id}`, mat.id);
+    this.draw();
+    log(`[build] broke ${piece.kind} ${mat.id} ${piece.key}, +${back} ${mat.id} (${this.grid.pieces.size} pieces), ${(performance.now() - t0).toFixed(2)} ms`);
+    return true;
+  }
+
+  // a number rising from the crosshair, and a counter pulsing: the material's ('wood', 'brick' or 'metal') or the element given
   pop(text, mat = 'wood') {
     if (!this.hud) return;
     const el = document.createElement('div');
@@ -342,7 +393,7 @@ export class BuildMode {
     el.textContent = text;
     this.hud.appendChild(el);
     setTimeout(() => el.remove(), 900);
-    const counter = typeof mat === 'string' ? (mat === 'metal' ? this.metalEl : this.woodEl) : mat;
+    const counter = typeof mat === 'string' ? (mat === 'metal' ? this.metalEl : mat === 'brick' ? this.brickEl : this.woodEl) : mat;
     if (counter) { counter.classList.remove('pulse'); void counter.offsetWidth; counter.classList.add('pulse'); }
   }
 
@@ -363,11 +414,11 @@ export class BuildMode {
     el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
   }
 
-  // the crosshair's four ticks for 150 ms; a breaking hit's are larger, in the material's colour ('wood' or 'metal')
+  // the crosshair's four ticks for 150 ms; a breaking hit's are larger, in the material's colour ('wood', 'brick' or 'metal')
   hitMark(mat, big) {
     const el = this.hitEl;
     if (!el) return;
-    el.classList.remove('hit', 'big', 'wood', 'metal');
+    el.classList.remove('hit', 'big', 'wood', 'brick', 'metal');
     void el.offsetWidth;
     if (mat) el.classList.add(mat);
     if (big) el.classList.add('big');
@@ -469,6 +520,7 @@ export class BuildMode {
       el.style.background = open ? GUNS[i].css : '';
     });
     if (this.woodEl) this.woodEl.textContent = this.inventory.wood;
+    if (this.brickEl) this.brickEl.textContent = this.inventory.brick;
     if (this.metalEl) this.metalEl.textContent = this.inventory.metal;
   }
 

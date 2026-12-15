@@ -58,3 +58,12 @@ Test on desktop Chrome in Build Mode, on foot, with the Pickaxe unless it says o
 
 ## Not in this step
 Collapse of unsupported pieces, editing pieces (Fortnite's window and door cut-outs), repairing, piece health shown on the piece itself, breaking city buildings, a fourth material.
+
+## Implementation notes (found while building)
+- `castWorldRay` now returns `collider` on every path that meets a box (the built-piece slab test, the march's roof and wall hits); ground and water give none.
+- `chop()` tries `pickTarget` first (trees, props and cars keep their step 5 priority), then `chopWorld` on the world ray's collider: a `build` collider breaks by material, a `wall` hit with no `knock`, `thin` or `parked` gives brick. Reach is the horizontal distance from the player to the hit point (3 m).
+- The building wall's bar reads "Wall" and stays full (it never breaks); the last hit on a piece clears the bar as for props. Non-last hits on a piece throw 3 to 5 chips and play a thud (crash for metal); the last throws 20.
+- `wall-debris.js` already had a `brick` look (a house's brick, with glass and the house's paint), so the new look is `bricks`: red brick and mortar only.
+- `BuildGrid.remove` keeps a per-mesh `userData.pieces` array so the piece moved by the swap is found at once. Roofs aren't in `cells` (only ramps are).
+- controllers.js caches no collider for the player (the roof is looked up each frame), so a broken floor just drops them through the normal fall.
+- Gunshots only call `castWorldRays`, never `chop`, so they can't break pieces.

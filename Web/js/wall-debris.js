@@ -76,7 +76,7 @@ function createWallDebris(scene, { ground = null } = {}) {
 
   // the wall hit at (x, z) (ground there `g`), its face turned toward (nx, nz), `strength` 0..1 how hard; `wall` what
   // it's made of (houses.js and buildings.js tag their colliders): { look: 'siding' | 'shake' | 'brick' | 'stone' |
-  // 'stucco' | 'block' | 'metal' | 'wood' (a broken prop: harvest.js; `hex`: its paint), hex: the house's own wall
+  // 'stucco' | 'block' | 'metal' | 'wood' (a broken prop: harvest.js) | 'bricks' (chips off a wall or a built brick piece: no glass); `hex`: its paint), hex: the house's own wall
   // colour, `count`: how many pieces instead of the usual (a few chips off a prop), `tight`: thrown from close about the
   // point, not across a wall's width }
   function smash(x, g, z, nx, nz, strength, wall) {
@@ -85,7 +85,7 @@ function createWallDebris(scene, { ground = null } = {}) {
     const n = wall?.count ?? Math.round((look === 'block' || look === 'brick' || look === 'stone' ? 12 : 9) + strength * 22);
     const tx = -nz, tz = nx;
     // (a prop with no paint of its own: plain steel or boards, not a house's siding colour)
-    const paint = wall?.hex ?? (look === 'metal' || look === 'wood' ? null : pick(SIDING));
+    const paint = wall?.hex ?? (look === 'metal' || look === 'wood' || look === 'bricks' ? null : pick(SIDING));
     for (let k = 0; k < n; k++) {
       const r = random();
       // siding and shakes: mostly the wall's own boards, some white trim and a little glass; masonry: pieces and dust
@@ -95,6 +95,7 @@ function createWallDebris(scene, { ground = null } = {}) {
         : look === 'stucco' ? (r < 0.7 ? 'stucco' : r < 0.9 ? 'mortar' : 'glass')
         : look === 'stone' ? (r < 0.6 ? 'stone' : r < 0.9 ? 'mortar' : 'glass')
         : look === 'metal' ? 'metal' : look === 'wood' ? 'wood'
+        : look === 'bricks' ? (r < 0.8 ? 'brick' : 'mortar')
         : look === 'brick' ? (r < 0.6 ? 'brick' : r < 0.9 ? 'mortar' : 'glass')
         : (r < 0.4 ? 'concrete' : r < 0.65 ? 'brick' : r < 0.82 ? 'mortar' : 'glass');
       bits[cursor].paint = paint;

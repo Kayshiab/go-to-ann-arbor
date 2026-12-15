@@ -45,7 +45,7 @@ export function spreadDirections(dir, degrees, count) {
 }
 
 // Where a ray from `origin` along `dir` (unit) first meets the world, from `minDist` out to `maxDist` metres, as
-// { point, normal, kind: 'ground' | 'wall' | 'roof', dist }, or null if it meets nothing.
+// { point, normal, kind: 'ground' | 'wall' | 'roof' | 'water', dist, collider (the box it met, none for ground and water) }, or null if it meets nothing.
 export function castWorldRay(cm, origin, dir, maxDist = MAX_RANGE, minDist = 0) {
   return castWorldRays(cm, origin, [dir], maxDist, minDist)[0];
 }
@@ -120,10 +120,10 @@ function traceRay(cm, near, origin, dir, maxDist, minDist) {
   if (!found) {
     if (!bc) return null;
     const point = new THREE.Vector3(origin.x + dir.x * bt, origin.y + dir.y * bt, origin.z + dir.z * bt);
-    if (bSlope) return { point, normal: new THREE.Vector3(bnx, bny, bnz), kind: bny > 0.5 ? 'roof' : 'wall', dist: bt };
+    if (bSlope) return { point, normal: new THREE.Vector3(bnx, bny, bnz), kind: bny > 0.5 ? 'roof' : 'wall', dist: bt, collider: bc };
     const v = bAxis === 0 ? dir.x : bAxis === 1 ? dir.y : dir.z;
     const normal = new THREE.Vector3(bAxis === 0 ? -Math.sign(v) : 0, bAxis === 1 ? -Math.sign(v) : 0, bAxis === 2 ? -Math.sign(v) : 0);
-    return { point, normal, kind: bAxis === 1 && v < 0 ? 'roof' : 'wall', dist: bt };
+    return { point, normal, kind: bAxis === 1 && v < 0 ? 'roof' : 'wall', dist: bt, collider: bc };
   }
   // the crossing lies between t0 (clear) and t1 (stopped)
   let t1 = Math.min(limit, t0 + STEP);
@@ -152,7 +152,7 @@ function traceRay(cm, near, origin, dir, maxDist, minDist) {
     const gx = h(point.x - 0.5, point.z), gx2 = h(point.x + 0.5, point.z), gz = h(point.x, point.z - 0.5), gz2 = h(point.x, point.z + 0.5);
     const ok = [gx, gx2, gz, gz2].every(Number.isFinite);
     const normal = ok ? new THREE.Vector3(gx - gx2, 1, gz - gz2).normalize() : new THREE.Vector3(0, 1, 0);
-    return { point, normal, kind: 'roof', dist: t1 };
+    return { point, normal, kind: 'roof', dist: t1, collider: c };
   }
   // a wall: its outward side is away from the solid round the point, tried at eight places about it
   const n = _a.set(0, 0, 0);
@@ -165,7 +165,7 @@ function traceRay(cm, near, origin, dir, maxDist, minDist) {
   if (normal.lengthSq() < 1e-6 || normal.dot(dir) > 0) normal.set(-dir.x, 0, -dir.z);
   if (normal.lengthSq() < 1e-6) normal.set(0, 1, 0);
   normal.normalize();
-  return { point, normal, kind: 'wall', dist: t1 };
+  return { point, normal, kind: 'wall', dist: t1, collider: c };
 }
 
 // The newest MAX_SPLATS splats of paint, as one mesh of quads in world space (one draw, whatever the count). It isn't
