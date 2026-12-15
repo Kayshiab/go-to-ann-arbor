@@ -75,6 +75,7 @@ import { LIFT } from './ground-lifts.js';
 import { buildCascades, CASCADE_START } from './cascades.js';
 import { buildRiverPeople } from './river-people.js';
 import { buildAnimals } from './animals.js';
+import { createCrowFlocks, crowPopulation } from './crow-flocks.js';
 import { buildBandShell } from './band-shell.js';
 import { buildRestrooms } from './restrooms.js';
 import { buildDraftedHouses } from './drafted-houses.js';
@@ -850,9 +851,12 @@ async function initApp() {
   // Lamp: Ann Arbor's animals, near the player only; never anyone's obstacle (animals.js)
   // (none on the Xbox, where they're never shown: an empty part, so their models and shaders aren't made there at all)
   const animalsPart = live.keep('animals', () => cityPart((g) => (XBOX ? { update() {} } : buildAnimals(g))), { inputs: [heights, details], from: ['js/animals.js', 'js/animal-models.js', 'js/animal-birds.js', 'js/river-birds.js', 'js/city-birds.js', 'js/deer.js'] });
+  const crowLimit = crowPopulation(new URLSearchParams(location.search).get('crows'), TIER.crows);
+  const crowsPart = live.keep('crowFlocks', () => cityPart((g) => createCrowFlocks(g, crowLimit, groundHeight)),
+    { inputs: [heights, crowLimit], from: ['js/crow-flocks.js', 'js/crow-flock-motion.js'] });
   // the rooms behind the shopfronts' glass, near the player: furniture and people (shop-interiors.js)
   const shopRoomsPart = live.keep('shopRooms', () => cityPart((g) => createShopInteriors(g)), { inputs: [blocks], from: ['js/shop-interiors.js', 'js/shop-holiday.js', 'js/shop-kits.js', 'js/shop-kits-b.js', 'js/shop-kits-c.js', 'js/shop-kit-core.js', 'js/shop-types.js'] });
-  const parts = [rigsPart, specialsPart, shopRoomsPart, grid, bandShellPart, restroomsPart, draftedPart, cascadesPart, riverPeoplePart, animalsPart, outskirtsPart, landmarks, blocks, details, traffic, highway, arterial, farCityPart, roadPaint, controlsPart, pedSignalsPart, midblockPart, signsPart, railPart, parkedPart, launchesPart, liveryPart, roadWorkPart, potholesPart, humpsPart, cartsPart, planesPart, scootersPart, racksPart, poolsPart, seatingPart, diamondsPart, footballPart, bleachersPart, roundaboutsPart, barriersPart, docksPart, skatePart, mtbPart, b2bPart, bikeRoutesPart, parkingPart, airportPart, moonPart, starsPart, helipadsPart, brickPart, polesPart];
+  const parts = [rigsPart, specialsPart, shopRoomsPart, grid, bandShellPart, restroomsPart, draftedPart, cascadesPart, riverPeoplePart, animalsPart, crowsPart, outskirtsPart, landmarks, blocks, details, traffic, highway, arterial, farCityPart, roadPaint, controlsPart, pedSignalsPart, midblockPart, signsPart, railPart, parkedPart, launchesPart, liveryPart, roadWorkPart, potholesPart, humpsPart, cartsPart, planesPart, scootersPart, racksPart, poolsPart, seatingPart, diamondsPart, footballPart, bleachersPart, roundaboutsPart, barriersPart, docksPart, skatePart, mtbPart, b2bPart, bikeRoutesPart, parkingPart, airportPart, moonPart, starsPart, helipadsPart, brickPart, polesPart];
   for (const part of parts) {
     scene.add(part.group);
     cullAlso(part.culled);
@@ -2793,21 +2797,27 @@ async function initApp() {
     timeButtons.forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-time') === timeId);
     });
-    if (timeId === 'now') describeNow();
+    if (timeId === 'now') {
+      const now = Date.now();
+      const daylight = sunTimes(now);
+      crowsPart.made.setTime(timeId, now, daylight);
+      describeNow(now, daylight);
+    } else {
+      crowsPart.made.setTime(timeId);
+    }
   }
   // "Now": Ann Arbor's real sky, its sunrise and sunset worked out here, put on again every minute
   let nowCheckedAt = Date.now();
   let releaseFrame = 0, freedSinceReport = 0, reportedAt = 0;
-  function describeNow() {
+  function describeNow(now, { rise, set }) {
     const btn = document.getElementById('time-now');
     if (!btn) return;
-    const { rise, set } = sunTimes(Date.now());
     const at = (t) => (t ? new Date(t).toLocaleTimeString('en-US', { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' }) : '-');
     btn.title = `Now in Ann Arbor · sunrise ${at(rise)}, sunset ${at(set)}`;
     const label = btn.querySelector('.seg-label');
     const w = lightingSystem.weather;
     const temp = w && w.tempF != null ? ` · ${w.tempF}°` : '';
-    if (label) label.textContent = `Now · ${at(Date.now())}${temp}`;
+    if (label) label.textContent = `Now · ${at(now)}${temp}`;
     if (w && w.live) btn.title += ` · ${w.text}${w.tempF != null ? `, ${w.tempF}°F` : ''}`;
   }
 
@@ -4016,6 +4026,11 @@ async function initApp() {
     // Lamp: no animals on the Xbox (their tree lookups stalled frames there by 100-170 ms; the person chose to do without)
     if (!XBOX) animalsPart.made.update(dt, elapsed, animalCtx);
     mark('animals');
+    if (crowLimit) {
+      crowsPart.made.update(dt, cameraSystem.camera.position, split.drawn ? split.second.camera.position : null,
+        lightingSystem.shown?.nightFactor ?? 0);
+      mark('crows');
+    }
     // the dial's name follows whatever the player is in, however they got into it
     const dialLabel = controllerManager.getActiveEntity()?.label;
     if (elMode && dialLabel && dialLabel !== elMode.dataset.label) setDialName(dialLabel);

@@ -245,6 +245,9 @@ the city's inventory, traffic and people; Michigan Stadium ("the Big House") mod
     THE RULE: animals are never struck, hurt or knocked down by anything (car, bike, helicopter, kayak, a falling
     player). They are never colliders, never in the knock-down or ragdoll code and never make a thud; they leave well
     before anything arrives, and one still reached quietly vanishes.
+  - Overhead American crows gather above Central Campus, Forest Hill and Kerrytown. Choose Golden Hour for the
+    largest flock, or watch for smaller flights during the day. [Design](crow-flocks-design.md) and
+    [viewpoint and performance results](crow-flocks.md).
   - The West Park Band Shell (`band-shell.js`): on OpenStreetMap's outline (way 193803223), facing north to the park's grandstand. Five concrete arches telescoping back from the open front (each a band with a face reaching out to the one before), a half-round back wall and a backstage block, a raised stage on the outline with steps up the apron. The map says it's closed since 2021 and fenced in, so temporary chain-link panels (an alpha-tested diamond pattern on each panel's uv) ring it; their four sides and the shell are the colliders, the last carrying `replaces` for the survey's block. Its footprint keeps traffic and walkers out.
   - The place: `city-geodata.js` (the real geography, generated data: don't edit by hand), `city-config.js` (streets,
     parks, water, the town's edge `TOWN_EDGE` and bounds `TOWN_BOUNDS`, `LANDMARKS`, in meters), `city-grid.js`, `landmarks.js`, `outskirts.js`, `road-network.js`,
