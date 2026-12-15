@@ -124,7 +124,7 @@ class CameraSystem {
         }
       } else {
         this.orbitYawOffset -= dx * 0.0065;
-        this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + dy * 0.005));
+        this.pitchOrbit(dy * 0.005);
       }
       this.userOrbitTimer = 4.0;
     });
@@ -169,9 +169,14 @@ class CameraSystem {
     if (this.activePresetId !== 'chase') zoom = 0;
     if (!lookX && !lookY && !zoom) return;
     this.orbitYawOffset -= lookX * 2.0 * dt;
-    this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + lookY * 1.25 * dt));
+    this.pitchOrbit(lookY * 1.25 * dt);
     this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + zoom * 0.9 * dt));
     this.userOrbitTimer = 4.0;
+  }
+
+  pitchOrbit(delta) {
+    const aimed = this.steadyOrbit && this.activePresetId === 'pov';
+    this.orbitPitchOffset = THREE.MathUtils.clamp(this.orbitPitchOffset + delta, aimed ? -1.24 : -0.32, aimed ? 1.34 : 0.68);
   }
 
   resetOrbit() {
@@ -657,7 +662,7 @@ class CameraSystem {
       this.userOrbitTimer = Math.max(0, this.userOrbitTimer - dt);
     }
 
-    if (!this.isDragging && this.userOrbitTimer <= 0 && Math.abs(entity.speed) > 0.5) {
+    if (!this.steadyOrbit && !this.isDragging && this.userOrbitTimer <= 0 && Math.abs(entity.speed) > 0.5) {
       this.orbitYawOffset -= Math.round(this.orbitYawOffset / (Math.PI * 2)) * (Math.PI * 2);
       this.orbitYawOffset += (0.0 - this.orbitYawOffset) * (1 - Math.exp(-dt * 2.2));
     }
@@ -752,11 +757,21 @@ class CameraSystem {
           entity.position.y + eyeY,
           entity.position.z + Math.cos(entity.heading) * fwdOffset
         );
-        desiredLook.set(
-          entity.position.x + Math.sin(totalYaw) * 40.0,
-          entity.position.y + eyeY + Math.sin(-this.orbitPitchOffset) * 18.0 + 1.5,
-          entity.position.z + Math.cos(totalYaw) * 40.0
-        );
+        if (this.steadyOrbit && entity.type === 'person') {
+          const pitch = this.orbitPitchOffset;
+          const reach = 40 * Math.cos(pitch);
+          desiredLook.set(
+            desiredPos.x + Math.sin(totalYaw) * reach,
+            desiredPos.y - 40 * Math.sin(pitch),
+            desiredPos.z + Math.cos(totalYaw) * reach
+          );
+        } else {
+          desiredLook.set(
+            entity.position.x + Math.sin(totalYaw) * 40.0,
+            entity.position.y + eyeY + Math.sin(-this.orbitPitchOffset) * 18.0 + 1.5,
+            entity.position.z + Math.cos(totalYaw) * 40.0
+          );
+        }
         break;
       }
 

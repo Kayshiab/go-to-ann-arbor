@@ -15,7 +15,7 @@ import { createPostProcessing } from './post-processing.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { CarRadio } from './radio.js';
 import { carRatios, newGearState, shiftGear, engineRPM } from './gearbox.js';
-import { getLocationLabel, isTypingInField, ROADS, LANDMARKS, THEATER_ENTRANCE_WAYPOINT, TELEPORT_LOCATIONS } from './city-config.js';
+import { getLocationLabel, isTypingInField, ROADS, LANDMARKS, THEATER_ENTRANCE_WAYPOINT, TELEPORT_LOCATIONS, TOWN_BOUNDS } from './city-config.js';
 import { buildKayakLaunches } from './kayak-launches.js';
 import { buildLivery } from './gallup-livery.js';
 import { buildCityGrid, restoreCityGrid } from './city-grid.js';
@@ -56,6 +56,7 @@ import { StreetTalk } from './street-talk.js';
 import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
 import { createUfo } from './ufo.js';
 import { CourierPlay } from './courier-play.js';
+import { FoamBlaster } from './paintball.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -902,6 +903,8 @@ async function initApp() {
   // Lamp: and only where the map has a tree lawn, grass between the curb and the sidewalk (the yards' lawns, yards.js):
   // where the sidewalk runs to the curb, or the map doesn't say, there's none. Each yard square's lawns read once.
   const lawnSquares = new Map();
+  const loadedLawnSquares = new Map();
+  const lawnSquareKey = (x, z) => Math.floor(x / 500) * 100000 + Math.floor(z / 500);
   const lawnsOf = (key) => {
     if (!lawnSquares.has(key)) lawnSquares.set(key, squareYards(key).then(({ lawns, driveways }) => {
       const box = (rings) => {
@@ -910,7 +913,9 @@ async function initApp() {
         for (let i = 0; i < o.length; i += 2) { x0 = Math.min(x0, o[i]); x1 = Math.max(x1, o[i]); z0 = Math.min(z0, o[i + 1]); z1 = Math.max(z1, o[i + 1]); }
         return { rings, x0, x1, z0, z1 };
       };
-      return { lawns: lawns.map(box), paved: driveways.map(box) };
+      const square = { lawns: lawns.map(box), paved: driveways.map(box) };
+      loadedLawnSquares.set(key, square);
+      return square;
     }).catch(() => ({ lawns: [], paved: [] })));
     return lawnSquares.get(key);
   };
@@ -926,7 +931,7 @@ async function initApp() {
   // edge, if that's within a metre and a half (any further is a front yard's, behind the sidewalk), and a little in
   // from it, with a hand's breadth of grass all round its foot; or null, where there's no tree lawn
   const onTreeLawn = async (p) => {
-    const { lawns, paved } = await lawnsOf(Math.floor(p.x / 500) * 100000 + Math.floor(p.z / 500));
+    const { lawns, paved } = await lawnsOf(lawnSquareKey(p.x, p.z));
     const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw);
     const grass = (x, z) => inAny(lawns, x, z) && !inAny(paved, x, z);
     for (let d = -0.4; d <= 1.5; d += 0.1) {
@@ -1753,6 +1758,8 @@ async function initApp() {
     hints.push({ pad: [BUTTON.VIEW], does: 'Toolbar' });
   }
   // Lined up over a golf ball (golf-play.js): the stick or the turn keys aim, forward and back change the club, and
+  controlHints.aimWalk = [{ keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], pad: [STICK.LEFT], does: 'Move' },
+    { keys: ['Drag'], pad: [STICK.RIGHT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }];
   // swing is held to fill the meter and let go to hit
   controlHints.golf = [{ keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Swing' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop golfing' }];
   // Fishing (fishing-play.js): aim, hold to load the cast and let go; hold to reel, a fresh press sets the hook;
@@ -1916,6 +1923,7 @@ async function initApp() {
     if (mode === 'person' && fishing.active) mode = 'fishing';
     if (mode === 'person' && paintball.players.has(controllerManager)) mode = 'paintball';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
+    if (mode === 'person' && controllerManager.aimWalkVelocity) mode = 'aimWalk';
     const pad = on.kind === 'controller';
     const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys) && !(hint.getIn && !getInWords) && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords)).map((hint) => {
       const item = document.createElement('span');
@@ -2064,6 +2072,7 @@ async function initApp() {
   // back to now and what earlier plays left behind (parked cars swapped) forgotten
   function resetGame() {
     hunt?.stop();
+    foamBlaster.reset();
     const cm = controllerManager;
     const p = cm.entities.person;
     landmarkTour.reset();
@@ -3215,6 +3224,28 @@ async function initApp() {
   hunt = createItemHunt({ scene, roads: ROADS, groundHeight, map: mapSystem, cm: controllerManager,
     spawn(x, z) { selectMode('person'); teleportTo(x, z); } });
   mapSystem.hunt = hunt;
+  const foamBlaster = new FoamBlaster({
+    scene, controller: controllerManager, cameraSystem, canvas: renderer.domElement,
+    selectCamera, notice: showNotice, blocked: () => mapSystem.isFullMapOpen || split.drawn,
+    playingActivity: () => golf.active || fishing.active,
+    onWalkChange: () => renderControlHints(controllerManager.activeMode),
+    loadSurfaces: (x, z, reach) => {
+      for (const dx of [-reach, reach]) for (const dz of [-reach, reach]) lawnsOf(lawnSquareKey(x + dx, z + dz));
+    },
+    ground: (x, z, y) => {
+      const walk = controllerManager.getGroundHeight(x, z, 'person', y);
+      const base = groundHeight(x, z);
+      const square = loadedLawnSquares.get(lawnSquareKey(x, z));
+      // Movement uses a slightly taller curb and treats some park lawns as bare ground.
+      // Keep higher surfaces such as steps and ramps, and decks the ray is already below.
+      if (walk < base - 0.01 || walk > base + TOWN_BOUNDS.sidewalkHeight + 0.01) return walk;
+      if (square && inAny(square.paved, x, z)) return base + LIFT.yardPaving;
+      if (square && inAny(square.lawns, x, z)) return base + LIFT.lawn;
+      if (Math.abs(walk - base - TOWN_BOUNDS.sidewalkHeight) < 0.01) return base + LIFT.slab;
+      return walk;
+    },
+  });
+
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.workSites = (roadWork?.closures || []).map((e) => ({ x: e.sx + e.dx * e.len / 2, z: e.sz + e.dz * e.len / 2 }));
@@ -3410,9 +3441,16 @@ async function initApp() {
       case 'KeyN':
         audioSystem.setEnabled(!audioSystem.enabled);
         break;
+      case 'KeyP':
+        foamBlaster.toggle();
+        break;
+      case 'KeyJ':
+        foamBlaster.fire();
+        break;
       case 'KeyR':
         if (paintball.phase === 'result' && paintball.players.has(controllerManager)) paintball.rematch();
-        else carRadio.tune(e.shiftKey ? -1 : 1);
+        else if (foamBlaster.reload()) break;
+        carRadio.tune(e.shiftKey ? -1 : 1);
         break;
       case 'KeyB':
         audioSystem.honk(controllerManager.getActiveEntity());
@@ -3905,6 +3943,7 @@ async function initApp() {
       swingFoci[1] = split.drawn ? split.second?.cm.entities.person.position : null;
       controllerManager.swings.update(dt, swingFoci, swingCreak);
     }
+    foamBlaster.prepareMovement();
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     {
       const cm = controllerManager, look = cm.carLook;
@@ -3953,6 +3992,7 @@ async function initApp() {
       waterSplash.update(dt, cameraSystem.camera);
     }
     cameraSystem.update(dt, elapsed);
+    foamBlaster.update(dt);
     {
       // a second controller: offered split screen once, and View on either controller turns it on and off
       const two = Boolean(f.pads[1]?.connected);
@@ -4442,7 +4482,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

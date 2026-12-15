@@ -8,4 +8,4 @@
 // soft shadows under cars and along walls over everything, darkening what they lie on
 export const ROAD_LAYER_PULL = { paving: 0.01, patch: 0.015, paint: 0.02, marks: 0.025, shade: 0.03 };
 
-export const LIFT = { paint: 0.005, curb: 0.15, slab: 0.16, lawn: 0.18, bank: 0.165, over: 0.02 };
+export const LIFT = { paint: 0.005, curb: 0.15, slab: 0.16, lawn: 0.18, yardPaving: 0.188, bank: 0.165, over: 0.02 };

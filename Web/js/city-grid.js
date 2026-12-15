@@ -2019,7 +2019,7 @@ function buildCityGrid(scene, yards = null) {
       // (a solid paved yard over 800 m² is a parking lot, blacktop as Ann Arbor's lots nearly all are)
       const asphalt = big ? (wide || lot || Math.abs(area) / 2 > 800) && !web || (!web && hashDrive(r[0][0].x, r[0][0].z) < 0.25)
         : !apron && hashDrive(r[0][0].x, r[0][0].z) < 0.25;
-      const dg = flatGeo(r, LAWN_Y + 0.008);
+      const dg = flatGeo(r, LIFT.yardPaving);
       // Lamp: a vast web of walks (the plazas around Michigan Stadium, its gates and concourses) in one flat pale gray
       // read as a blank slab: it's laid in granite pavers, jointed and weathered, like the city's plazas
       // Lamp: but the paving round a high school's football field and track is its asphalt apron, not granite pavers

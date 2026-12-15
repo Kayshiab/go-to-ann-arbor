@@ -4017,6 +4017,41 @@ class ThirdPersonControllerManager {
     return o;
   }
 
+  setAimWalking(enabled) {
+    const person = this.entities.person;
+    const sin = Math.sin(person.heading), cos = Math.cos(person.heading);
+    if (enabled) {
+      this.aimWalkVelocity ??= new THREE.Vector2(sin * person.speed, cos * person.speed);
+    } else if (this.aimWalkVelocity) {
+      const { x, y } = this.aimWalkVelocity;
+      if (this.activeMode === 'person' && !person.fallen && !person.onBus && !person.chute
+          && !person.sitting && !person.swing && !person.golf && !person.fishing) {
+        person.speed = x * sin + y * cos;
+      }
+      this.aimWalkVelocity = null;
+    }
+  }
+
+  stepAimWalk(person, dt, maxSpeed, sin, cos) {
+    const velocity = this.aimWalkVelocity;
+    if (person.launched) return;
+    const keys = this.keys;
+    const forward = (keys.forward || 0) - (keys.backward || 0);
+    const right = (keys.right || 0) - (keys.left || 0);
+    const speed = maxSpeed / Math.max(1, Math.hypot(forward, right));
+    const forwardSpeed = forward * speed * (forward < 0 ? 0.65 : 1);
+    const sideSpeed = right * speed * 0.85;
+    // Keep momentum in world space. Moving the camera alone does not rotate a step already under way.
+    const dx = sin * forwardSpeed - cos * sideSpeed - velocity.x;
+    const dz = cos * forwardSpeed + sin * sideSpeed - velocity.y;
+    const difference = Math.hypot(dx, dz);
+    if (difference === 0) return;
+    const accelerating = (forwardSpeed || sideSpeed) && velocity.x * dx + velocity.y * dz >= 0;
+    const weight = Math.min(1, (accelerating ? 21 : 28) * dt / difference);
+    velocity.x += dx * weight;
+    velocity.y += dz * weight;
+  }
+
   updatePerson(dt) {
     if (dt <= 0) return;
     const p = this.entities.person;
@@ -4072,38 +4107,48 @@ class ThirdPersonControllerManager {
     const maxSpeed = swimming ? 2.6 : p.flying ? FLIGHT.speed : this.character.current.run || 8.2;
     const turnRate = swimming ? 1.7 : 2.6;
 
-    let targetSpeed = 0;
-    if (this.keys.forward) targetSpeed = maxSpeed * this.keys.forward;
-    else if (this.keys.backward) targetSpeed = -maxSpeed * 0.65 * this.keys.backward;
-
-    if (this.keys.left) p.heading += turnRate * dt * this.keys.left;
-    if (this.keys.right) p.heading -= turnRate * dt * this.keys.right;
-
-    const accelerating = Math.abs(targetSpeed) > Math.abs(p.speed) && p.speed * targetSpeed >= 0;
-    const acceleration = accelerating ? 5.5 * Math.abs(targetSpeed) / maxSpeed : 12;
-    // flying off a swing (leaveSwing), they carry its speed until they land
+    // Flying off a swing (leaveSwing), they carry its speed until they land.
     if (p.launched && !p.jumping) p.launched = false;
-    if (!p.launched) p.speed += Math.max(-acceleration * dt, Math.min(acceleration * dt, targetSpeed - p.speed));
+    const aimVelocity = this.aimWalkVelocity;
+    if (!aimVelocity) {
+      let targetSpeed = 0;
+      if (this.keys.forward) targetSpeed = maxSpeed * this.keys.forward;
+      else if (this.keys.backward) targetSpeed = -maxSpeed * 0.65 * this.keys.backward;
+      if (this.keys.left) p.heading += turnRate * dt * this.keys.left;
+      if (this.keys.right) p.heading -= turnRate * dt * this.keys.right;
+      const accelerating = Math.abs(targetSpeed) > Math.abs(p.speed) && p.speed * targetSpeed >= 0;
+      const acceleration = accelerating ? 5.5 * Math.abs(targetSpeed) / maxSpeed : 12;
+      if (!p.launched) p.speed += Math.max(-acceleration * dt, Math.min(acceleration * dt, targetSpeed - p.speed));
+    }
 
-    const prevX = p.position.x;
-    const prevZ = p.position.z;
-    p.prevX = prevX;
-    p.prevZ = prevZ;
-    const sinH = Math.sin(p.heading);
-    const cosH = Math.cos(p.heading);
-    const nextX = prevX + sinH * p.speed * dt;
-    const nextZ = prevZ + cosH * p.speed * dt;
+    const heading = p.heading + (aimVelocity && this.keys.lookBack ? Math.PI : 0);
+    const sinH = Math.sin(heading), cosH = Math.cos(heading);
+    if (aimVelocity) {
+      this.stepAimWalk(p, dt, maxSpeed, sinH, cosH);
+      p.speed = aimVelocity.length();
+    }
+    const prevX = p.prevX = p.position.x;
+    const prevZ = p.prevZ = p.position.z;
+    const nextX = prevX + (aimVelocity ? aimVelocity.x : sinH * p.speed) * dt;
+    const nextZ = prevZ + (aimVelocity ? aimVelocity.y : cosH * p.speed) * dt;
     p.position.x = nextX;
     p.position.z = nextZ;
     this.resolveHorizontalCollision(p.position, 0.48, null, p);
-    // walking into a parked car, leaning on it: it's pushed (pushParked)
+    // Walking into a parked car, leaning on it: it's pushed (pushParked).
     if (this.parkedCars && !p.jumping && (this.keys.forward || 0) > 0.3) this.pushParked(p, sinH, cosH, dt);
 
-    // Prevent phantom speed buildup when blocked head-on by a building or shoreline boundary
     if (Math.abs(p.position.x - nextX) > 1e-6 || Math.abs(p.position.z - nextZ) > 1e-6) {
-      const actualFwd = ((p.position.x - prevX) * sinH + (p.position.z - prevZ) * cosH) / dt;
-      if (p.speed > 0 && actualFwd < p.speed) p.speed = Math.max(0, actualFwd);
-      else if (p.speed < 0 && actualFwd > p.speed) p.speed = Math.min(0, actualFwd);
+      const actualX = (p.position.x - prevX) / dt, actualZ = (p.position.z - prevZ) / dt;
+      if (aimVelocity) {
+        // Keep the part of the step the collision solver allowed, without adding speed from depenetration.
+        if (actualX * aimVelocity.x + actualZ * aimVelocity.y <= 0) aimVelocity.set(0, 0);
+        else aimVelocity.set(actualX, actualZ).clampLength(0, p.speed);
+        p.speed = aimVelocity.length();
+      } else {
+        const actualFwd = actualX * sinH + actualZ * cosH;
+        if (p.speed > 0 && actualFwd < p.speed) p.speed = Math.max(0, actualFwd);
+        else if (p.speed < 0 && actualFwd > p.speed) p.speed = Math.min(0, actualFwd);
+      }
     }
 
     // (up on a roof they came down on, that roof: personRoof)
