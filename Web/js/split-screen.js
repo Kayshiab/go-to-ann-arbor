@@ -16,7 +16,7 @@ const P2_CAR = { kind: 'sports', hex: 0x00274c, style: 0, nos: true };
 
 // The second player, built when split screen first starts: each of their ways of getting around beside the first
 // player's, or where a kept split screen had them. `share` is what the city gives a player's controls to run into.
-function createSecondPlayer({ scene, colliders, share, beside, map = null, kept = null }) {
+function createSecondPlayer({ scene, colliders, share, beside, map = null, kept = null, activity = {} }) {
   const cm = new ThirdPersonControllerManager(scene, colliders);
   Object.assign(cm, share);
   // the keyboard and the touch screen are the first player's: this one hears only its own controller
@@ -63,6 +63,7 @@ function createSecondPlayer({ scene, colliders, share, beside, map = null, kept 
   let pad = null;
   function travelBy(next) {
     if (!cm.entities[next] || next === cm.activeMode) return;
+    if (activity.canChangeMode && !activity.canChangeMode(cm, next)) return;
     const was = cm.activeMode, here = cm.getActiveEntity(), there = cm.entities[next];
     // out of a car on the move or the helicopter in the air: on foot as the get-out button does it (thrown out, or a
     // jump); into something else, what was left goes on without them rather than stopping dead
@@ -84,6 +85,7 @@ function createSecondPlayer({ scene, colliders, share, beside, map = null, kept 
     cs.resetForTeleport();
   }
   function getInOrOut() {
+    if (activity.onInteract?.(cm, cs)) return;
     const p = cm.entities.person;
     if (cm.activeMode === 'person' && p.sitting) { cm.standUp(); return; }
     if (cm.activeMode === 'person' && p.swing) { cm.leaveSwing(); return; }
@@ -100,6 +102,9 @@ function createSecondPlayer({ scene, colliders, share, beside, map = null, kept 
   pad = new GamepadControls(cm, cs, {
     onCycleMode: (step) => travelBy(MODES[(MODES.indexOf(cm.activeMode) + step + MODES.length) % MODES.length]),
     onCycleCamera: () => stepCamera(1),
+    onInventory: () => activity.onInventory?.(cm),
+    inventoryOpen: () => activity.inventoryOpen?.() ?? false,
+    onBack: () => activity.onBack?.() ?? false,
     onGetInOut: getInOrOut
   });
 

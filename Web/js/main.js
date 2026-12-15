@@ -53,6 +53,7 @@ import { GolfPlay } from './golf-play.js';
 import { FishingPlay } from './fishing-play.js';
 import { QuestSystem } from './quests.js';
 import { StreetTalk } from './street-talk.js';
+import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -1275,6 +1276,27 @@ async function initApp() {
   // the people on the street talk to the player on foot who comes near (street-talk.js)
   const talk = new StreetTalk({ cm: controllerManager, traffic: trafficSystem, camera: () => cameraSystem.camera,
     canvas: renderer.domElement, split: () => split.drawn, busy: () => golf.active || fishing.active || mapSystem.isFullMapOpen });
+  const paintball = new PaintballPlay({ scene, notice: (t, secs) => showNotice(t, secs),
+    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
+  if (!LANDMARKS.some((l) => l.id === 'west-park-paintball')) LANDMARKS.push({ id: 'west-park-paintball', name: 'West Park Paintball', short: 'Paintball', x: PAINTBALL_FIELD.x, z: PAINTBALL_FIELD.z + PAINTBALL_FIELD.halfZ + 5 });
+  let paintballPointer = { x: 0, y: 0 };
+  function pointPaintballAim(e) {
+    if (!paintball.players.has(controllerManager)) return false;
+    const r = renderer.domElement.getBoundingClientRect();
+    const splitHalf = Boolean(split?.drawn);
+    if (splitHalf && e.clientX >= r.left + r.width / 2) return false;
+    const width = splitHalf ? r.width / 2 : r.width, left = splitHalf ? r.left : r.left + (split?.drawn ? r.width / 2 : 0);
+    paintballPointer.x = Math.max(-1, Math.min(1, ((e.clientX - left) / width) * 2 - 1));
+    paintballPointer.y = Math.max(-1, Math.min(1, 1 - ((e.clientY - r.top) / r.height) * 2));
+    const p = paintball.players.get(controllerManager); p.aim.set(paintballPointer.x, paintballPointer.y);
+    return true;
+  }
+  renderer.domElement.addEventListener('pointermove', pointPaintballAim);
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !pointPaintballAim(e)) return;
+    const p = paintball.players.get(controllerManager);
+    paintball.fire(p, paintballPointer.x, paintballPointer.y);
+  });
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -1626,6 +1648,9 @@ async function initApp() {
     },
     onCycleCamera: cycleCamera,
     onGetInOut: getInOrOut,
+    onInventory: () => paintball.toggleInventory(undefined, controllerManager),
+    inventoryOpen: () => paintball.inventoryOpen,
+    onBack: () => { if (!paintball.inventoryOpen) return false; paintball.toggleInventory(false); return true; },
     onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
     onCloseMap: () => mapSystem.toggleFullMap(false),
     onMapInput: (input, dt) => mapSystem.gamepad(input, dt),
@@ -1667,7 +1692,8 @@ async function initApp() {
   const orbit = { keys: ['Drag'], pad: [STICK.RIGHT], does: 'Orbit' };
   const controlHints = {
     person: [{ keys: ['KeyW', 'KeyS'], does: 'Walk' }, { keys: ['KeyA', 'KeyD'], does: 'Turn' },
-      { pad: [STICK.LEFT], does: 'Walk' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }, { keys: ['KeyP'], does: 'Character' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }],
+      { pad: [STICK.LEFT], does: 'Walk' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }, { keys: ['KeyP'], does: 'Character' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' },
+      { keys: ['KeyI'], pad: [BUTTON.DOWN], does: 'Inventory' }],
     car: [{ keys: ['KeyW', 'KeyS'], pad: [TRIGGER.RT, TRIGGER.LT], does: 'Drive' },
       { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Steer' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Handbrake' },
       { keys: ['KeyG'], pad: [BUTTON.UP], does: 'Launch boat', boat: true },
@@ -1705,6 +1731,10 @@ async function initApp() {
   // Fishing (fishing-play.js): aim, hold to load the cast and let go; hold to reel, a fresh press sets the hook;
   // forward and back change the bait
   controlHints.fishing = [{ keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Cast · Reel' }, { keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Bait' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop fishing' }];
+  controlHints.paintball = [{ keys: ['Mouse'], pad: [TRIGGER.RT], does: 'Aim · Fire' }, { keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Move' },
+    { keys: ['KeyA', 'KeyD'], does: 'Turn' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' },
+    { keys: ['Drag'], pad: [STICK.RIGHT], does: 'Aim · Camera' }, { keys: ['KeyI'], pad: [BUTTON.DOWN], does: 'Inventory' },
+    { keys: ['KeyF'], pad: [BUTTON.X], does: 'Leave paintball' }, { pad: [BUTTON.VIEW], does: 'Toolbar' }];
   // On a playground swing: forward and back pump it, F jumps off
   controlHints.swing = [{ keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Pump' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Jump off' }];
   // Getting out of a car on the move or the helicopter in the air is a jump, and its hint says so
@@ -1732,6 +1762,8 @@ async function initApp() {
     const cm = controllerManager, p = cm.entities.person;
     if (cm.activeMode !== 'person' || p.fallen || p.chute) return '';
     if (p.onBus) return 'Get off';
+    if (paintball.players.has(cm)) return paintball.phase === 'result' ? 'Return to free roam' : 'Leave paintball';
+    if (paintball.isAtStage(cm)) return 'Join paintball';
     if (golf.active) return 'Stop golfing';
     if (fishing.active) return 'Stop fishing';
     if (p.swing) return 'Jump off';
@@ -1854,6 +1886,7 @@ async function initApp() {
     if (mode === 'car' && controllerManager.entities.car.train) mode = 'train';
     if (mode === 'person' && golf.active) mode = 'golf';
     if (mode === 'person' && fishing.active) mode = 'fishing';
+    if (mode === 'person' && paintball.players.has(controllerManager)) mode = 'paintball';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     const pad = on.kind === 'controller';
     const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys) && !(hint.getIn && !getInWords) && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords)).map((hint) => {
@@ -1912,6 +1945,7 @@ async function initApp() {
   }
 
   function selectMode(mode) {
+    if (paintball.players.has(controllerManager) && mode !== 'person') { showNotice('Leave paintball before changing modes', 2); return; }
     // (a landmark's flyover doesn't follow the player into another vehicle)
     endChampionFlyover();
     selectingMode = true;
@@ -1955,6 +1989,7 @@ async function initApp() {
     const cm = controllerManager;
     if (mode === 'scooter') { rideScooter(); return; }
     if (mode === 'car' && onScooter()) { scooterToCar(); return; }
+    if (paintball.players.has(cm) && mode !== 'person') { showNotice('Leave paintball before changing modes', 2); return; }
     if (mode === 'car' && GROUND_KINDS.has(cm.entities.car.machine) && !airportPart.made.groundHeld) retakeGround();
     if (mode === cm.activeMode || !cm.entities[mode]) { selectMode(mode); return; }
     // out of a car on the move or the helicopter in the air: on foot as F does it (thrown out, or a jump); into
@@ -2001,6 +2036,7 @@ async function initApp() {
     const cm = controllerManager;
     const p = cm.entities.person;
     landmarkTour.reset();
+    paintball.quitAll();
     // a round of golf or a line in the water ended now, not left to end on its own a frame later (and its saved round
     // with it)
     if (golf.active) golf.quit();
@@ -2353,6 +2389,7 @@ async function initApp() {
     // a bus: on at a stop, where its driver waits for the player, and off at the next one
     const p = cm.entities.person;
     // golf: from a tee, a round; while playing, stopped
+    if (paintball.interact(cm, cameraSystem)) return;
     if (was === 'person' && golf.active) { golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
@@ -3319,11 +3356,15 @@ async function initApp() {
       case 'KeyH':
         if (hudToggleBtn) hudToggleBtn.click();
         break;
+      case 'KeyI':
+        paintball.toggleInventory(undefined, controllerManager);
+        break;
       case 'KeyN':
         audioSystem.setEnabled(!audioSystem.enabled);
         break;
       case 'KeyR':
-        carRadio.tune(e.shiftKey ? -1 : 1);
+        if (paintball.phase === 'result' && paintball.players.has(controllerManager)) paintball.rematch();
+        else carRadio.tune(e.shiftKey ? -1 : 1);
         break;
       case 'KeyB':
         audioSystem.honk(controllerManager.getActiveEntity());
@@ -3698,6 +3739,11 @@ async function initApp() {
     if (split.second) return;
     const cm = controllerManager;
     split.second = createSecondPlayer({ scene, colliders: allColliders, beside: cm, map: mapSystem, kept: split.kept,
+      activity: { onInteract: (other, cs) => paintball.interact(other, cs),
+        onInventory: (other) => paintball.toggleInventory(undefined, other),
+        inventoryOpen: () => paintball.inventoryOpen,
+        onBack: () => { if (!paintball.inventoryOpen) return false; paintball.toggleInventory(false); return true; },
+        canChangeMode: (other, next) => { if (!paintball.players.has(other) || next === 'person') return true; showNotice('Leave paintball before changing modes', 2); return false; } },
       share: { knockdowns: cm.knockdowns, wireSparks: cm.wireSparks, parkedCars: cm.parkedCars, railways: cm.railways, potholes: cm.potholes, parking: cm.parking,
         playTop: cm.playTop, swings: cm.swings, skatePark: cm.skatePark, bleachers: cm.bleachers, mtbTrails: cm.mtbTrails, bikeRoutes: cm.bikeRoutes, pools: cm.pools, riverScale: cm.riverScale,
         // the humps' jolts and the road work's dirt pile to drive up (its machines are the first player's to take)
@@ -3722,6 +3768,7 @@ async function initApp() {
   // Each half's camera as wide as its half; one view again, the first camera as wide as the screen
   function showSplit(on) {
     if (on === split.drawn) return;
+    if (!on && split.second && paintball.players.has(split.second.cm)) paintball.quit(split.second.cm);
     split.drawn = on;
     if (on) {
       joinSecondPlayer();
@@ -3870,6 +3917,7 @@ async function initApp() {
       showSplit(split.on && two);
       if (split.drawn) split.second.update(dt, elapsed, f.pads[1], !mapSystem.isFullMapOpen);
     }
+    paintball.update(dt, f.pads, controllerManager);
     tickRecording(rawDt);
 // the camera under the river's surface: murky green fog and a tint over the view
     {
@@ -4337,7 +4385,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

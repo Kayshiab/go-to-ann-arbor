@@ -217,7 +217,7 @@ class GamepadControls {
     const edge = (i) => pressed[i] && !this.previousButtons[i] && !this.suppressedButtons[i];
     const held = (i) => pressed[i] && !this.suppressedButtons[i];
     // Capture edges before callbacks: changing mode or opening the map may synchronously call reset().
-    const toggleMap = edge(9), closeMap = edge(1), go = edge(0), mark = edge(2);
+    const toggleMap = edge(9), closeMap = edge(1), go = edge(0), mark = edge(2), inventory = edge(13);
     const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
     const cycleCamera = edge(3), recenter = edge(11), getInOut = edge(2);
     const radio = Number(Boolean(edge(15))) - Number(Boolean(edge(14)));
@@ -277,6 +277,9 @@ class GamepadControls {
     }
     if (cycleMode) this.callbacks.onCycleMode?.(cycleMode);
     if (revision !== this.revision) return;
+    const inventoryUsed = inventory && this.callbacks.onInventory?.() === true;
+    if (closeMap && this.callbacks.onBack?.()) { this.controller.clearGamepadInput(); return; }
+    if (revision !== this.revision) return;
     if (getInOut) this.callbacks.onGetInOut?.();
     if (revision !== this.revision) return;
     if (cycleCamera) this.callbacks.onCycleCamera?.(1);
@@ -316,7 +319,7 @@ class GamepadControls {
     // (towing, the pad's up held is the trailer let go at speed (main.js tickTowHold), not the zoom)
     const towing = mode === 'car' && !!(this.controller.entities?.car?.trailer || this.controller.entities?.car?.lifted);
     this.callbacks.onTowHold?.(mode === 'car' && Boolean(held(12)));
-    const zoom = Number(Boolean(held(13))) - Number(Boolean(held(12)) && !towing);
+    const zoom = Number(Boolean(held(13)) && !inventoryUsed && !this.callbacks.inventoryOpen?.()) - Number(Boolean(held(12)) && !towing);
     this.camera.applyGamepadInput(look.x, look.y, zoom, Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0);
   }
 }
