@@ -14,6 +14,8 @@
 
 It's a web page with no build step: serve `Web/` with any static web server and open it in a browser. The AI inside it, and anything it does with other apps or your Mac, goes through Lamp, so a browser shows it without them.
 
+Pick up pizza at Joe’s on South University and deliver to five destinations around Ann Arbor. Stop at the gold pickup or drop-off marker and press **P** to hand off an order. See the [delivery demo](docs/delivery-demo.md) for meeting points, controls, and playtest instructions.
+
 ## Credits
 
 - Based on [Slop New York](https://github.com/mrdoob/slop-newyork) by Mr.doob, MIT, at commit `13dd142b480b` (license: `LICENSE-slop-newyork`)
