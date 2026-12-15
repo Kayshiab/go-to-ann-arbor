@@ -46,6 +46,7 @@ import { gpuOnly, releaseUploaded, useRenderer } from './gpu-only.js';
 import { multiRange, setMultiRangeRenderer } from './multi-range.js';
 import { TIER, XBOX, QUALITY_CHOOSABLE, qualityChoice, setQualityChoice } from './device-tier.js';
 import { FILLS, fillWindow, stageSize, RENDER_SCALE } from './stage.js';
+import { createDiagFeature, TALK, PICK_UP } from './diag-postcard.js';
 import { GolfPlay } from './golf-play.js';
 import { FishingPlay } from './fishing-play.js';
 import { GamepadControls } from './gamepad-controls.js';
@@ -1116,6 +1117,8 @@ async function initApp() {
     kayak: { ...CASCADE_START }
   };
 
+  const diag = createDiagFeature(scene, controllerManager, SCENIC_STARTS.person);
+
   // Fly's start: the player's flying machine is that parked helicopter (its spot stands empty while it's theirs, and a
   // plane taken before goes back to its own spot), at rest on the apron
   // (at rest on the apron's pavement, laid over the lawn there: airport.js PAVE, as controllers.js helicopterFloor has it)
@@ -1713,6 +1716,8 @@ async function initApp() {
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
     if (trafficSystem.driveBus(p.position.x, p.position.z, 2.5, true)) return 'Drive the bus';
     if (trafficSystem.boardBus(p.position.x, p.position.z, 5, true)) return 'Board the bus';
+    const action = diag.actionAt(p);
+    if (action) return action;
     const c = cm.enterOrExit(parkedCars, trafficSystem, true);
     if (!c) return '';
     if (c.sit) return 'Sit';
@@ -2218,7 +2223,7 @@ async function initApp() {
   }
 
   function getInOrOut() {
-    if (mapSystem.isFullMapOpen) return;
+    if (mapSystem.isFullMapOpen || diagDialog.open) return;
     const cm = controllerManager;
     const was = cm.activeMode;
     cm.traffic = trafficSystem;
@@ -2263,6 +2268,15 @@ async function initApp() {
     if (was === 'car' && cm.entities.car.train && Math.abs(cm.entities.car.train.v) > TRAIN_STEP_DOWN) {
       showNotice('Stop the train to climb down');
       return;
+    }
+    if (!atWheel) {
+      const action = diag.interact(p);
+      if (action === TALK) { openDiagDialog('guide'); return; }
+      if (action === PICK_UP) {
+        updateDiagPrompt('');
+        showNotice('Postcard collected');
+        return;
+      }
     }
     const onto = was === 'kayak' ? cm.trailerToLoad() : null;
     const choice = atWheel ? { mode: 'car', bus: true } : cm.enterOrExit(parkedCars, trafficSystem);
@@ -2984,6 +2998,13 @@ async function initApp() {
     return destination;
   }
 
+  function suspendTravel(suspended) {
+    controllerManager.resetInput();
+    controllerManager.keysSuspended = suspended;
+    touchControls.setEnabled(!suspended);
+    gamepadControls.setEnabled(!suspended);
+  }
+
   let mapOpenedAt = null; // when the full map last opened (the frame stops drawing the city under it)
   const mapSystem = new CityMapSystem({
     controllerManager,
@@ -2993,11 +3014,8 @@ async function initApp() {
     onToggle: (open) => {
       if (!open && hunt?.picking) hunt.stop();
       mapOpenedAt = open ? performance.now() : null;
-      controllerManager.resetInput();
-      // the arrows and Space are the map's while it's open (controllers.js onKey)
-      controllerManager.keysSuspended = open;
-      touchControls.setEnabled(!open);
-      gamepadControls.setEnabled(!open);
+      suspendTravel(open);
+      if (open) updateDiagPrompt('');
       const mapHint = document.getElementById('fullmap-hover-info');
       if (open && touchControls.available && mapHint) {
         mapHint.textContent = 'Tap to teleport · Drag to pan · Use + / − to zoom';
@@ -3041,7 +3059,7 @@ async function initApp() {
     btn.addEventListener('click', () => {
       if (hunt.active || hunt.picking) return;
       const key = btn.getAttribute('data-teleport');
-      const loc = TELEPORT_LOCATIONS[key];
+      const loc = key === 'diag-guide' ? { ...SCENIC_STARTS.person, foot: true } : TELEPORT_LOCATIONS[key];
       if (loc) {
         // a place to arrive at on foot (the Cube, to push it)
         if (loc.foot && controllerManager.activeMode !== 'person') selectMode('person');
@@ -3084,6 +3102,56 @@ async function initApp() {
     tracker: document.getElementById('tour-progress'),
   });
 
+  const diagDialog = document.getElementById('diag-dialog');
+  const diagTitle = document.getElementById('diag-dialog-title');
+  const diagCopy = document.getElementById('diag-dialog-copy');
+  const diagEmpty = document.getElementById('diag-inventory-empty');
+  const diagCard = document.getElementById('diag-inventory-card');
+  const diagPrompt = document.getElementById('diag-prompt');
+  const diagPromptKey = document.getElementById('diag-prompt-key');
+  const diagPromptLabel = document.getElementById('diag-prompt-label');
+  document.getElementById('diag-card-art').src = diag.art;
+  let diagPanel = '';
+
+  function openDiagDialog(panel) {
+    if (diagDialog.open || mapSystem.isFullMapOpen) return;
+    diagPanel = panel;
+    const inventory = panel === 'inventory';
+    diagTitle.textContent = inventory ? 'Inventory' : 'Diag guide';
+    diagCopy.hidden = inventory;
+    diagCopy.textContent = inventory ? '' : 'Follow Ingalls Mall north from the Diag to see Burton Memorial Tower and Hill Auditorium.';
+    diagEmpty.hidden = !inventory || diag.hasPostcard();
+    diagCard.hidden = !inventory || !diag.hasPostcard();
+    closePopovers();
+    updateDiagPrompt('');
+    suspendTravel(true);
+    diagDialog.showModal();
+  }
+
+  function updateDiagPrompt(action) {
+    const show = (action === TALK || action === PICK_UP) && !diagDialog.open && !mapSystem.isFullMapOpen;
+    diagPrompt.hidden = !show;
+    if (!show) return;
+    const keyboard = input().kind !== 'controller';
+    const key = keyboard ? 'F' : label(BUTTON.X, input());
+    if (diagPromptKey.textContent !== key) diagPromptKey.textContent = key;
+    if (diagPromptLabel.textContent !== action) diagPromptLabel.textContent = action;
+  }
+
+  document.getElementById('btn-diag-inventory').addEventListener('click', () => openDiagDialog('inventory'));
+  diagPrompt.addEventListener('click', () => {
+    if (diag.actionAt(controllerManager.entities.person)) getInOrOut();
+  });
+  diagDialog.addEventListener('close', () => suspendTravel(mapSystem.isFullMapOpen));
+  window.addEventListener('keydown', (e) => {
+    if (!diagDialog.open) return;
+    e.stopImmediatePropagation();
+    if (diagPanel === 'inventory' && e.code === 'KeyI' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      diagDialog.close();
+    }
+  }, true);
+
   // Global keyboard shortcuts for modes (1-5), getting in and out (F), cameras (V / 6-0), and HUD (H)
   window.addEventListener('keydown', (e) => {
     // (with the full map over the city its keys are the map's; a held key's repeats and Cmd, Ctrl or Option with a key
@@ -3119,6 +3187,9 @@ async function initApp() {
         break;
       case 'Digit0':
         selectCamera('stateLiberty', true);
+        break;
+      case 'KeyI':
+        openDiagDialog('inventory');
         break;
       case 'KeyF':
         getInOrOut();
@@ -3604,7 +3675,7 @@ async function initApp() {
     skidEffects.update(dt, controllerManager.entities.car, controllerManager.activeMode === 'car', cameraSystem.camera);
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
-    if (!mapSystem.isFullMapOpen) championPad(f.pads[0]);
+    if (!mapSystem.isFullMapOpen && !diagDialog.open) championPad(f.pads[0]);
     gamepadControls.supply(f.pads[0]);
     gamepadControls.update(dt);
     golf.update(dt);
@@ -4056,6 +4127,7 @@ async function initApp() {
       const jumping = !!controllerManager.exitJump();
       const getIn = getInNow();
       updateMdenGearToggle();
+      updateDiagPrompt(getIn);
       watchBoat();
       if (jumping !== jumpOut || getIn !== getInWords) {
         jumpOut = jumping;

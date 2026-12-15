@@ -175,6 +175,9 @@
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
       <button id="btn-hunt" class="tool-btn" type="button" popovertarget="hunt-setup">Item Hunt</button>
+      <button id="btn-diag-inventory" class="tool-btn" type="button" aria-haspopup="dialog" title="Inventory [I]">
+        <span>Inventory</span><kbd aria-hidden="true">I</kbd>
+      </button>
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
       </button>
@@ -231,6 +234,7 @@
 
   <!-- Teleport Destinations (native popover: light-dismiss & Esc) -->
   <div id="teleport-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Teleport the active player">
+    <button id="tp-diag-guide" class="pop-item tp-btn" data-teleport="diag-guide" type="button"><span class="pop-name">Diag Guide &amp; Postcard</span><span class="pop-sub">On foot · Central Campus</span></button>
     <div class="pop-title">Downtown</div>
     <button id="quest-theater-start" class="pop-item" type="button" aria-label="Start the Visit the Michigan Theater quest"><span class="pop-name">Start</span><span class="pop-sub">Visit the Michigan Theater</span></button>
     <button id="tp-mainst" class="pop-item tp-btn" data-teleport="mainst" type="button"><span class="pop-name">Main Street</span><span class="pop-sub">Downtown · Liberty St</span></button>
@@ -486,6 +490,23 @@
       <span id="fullmap-counts" class="legend-counts"></span>
     </div>
   </section>
+
+  <button id="diag-prompt" class="tool-btn diag-prompt" type="button" hidden>
+    <kbd id="diag-prompt-key">F</kbd><span id="diag-prompt-label"></span>
+  </button>
+  <dialog id="diag-dialog" class="diag-dialog" aria-labelledby="diag-dialog-title">
+    <h2 id="diag-dialog-title">Inventory</h2>
+    <p id="diag-dialog-copy" hidden></p>
+    <p id="diag-inventory-empty" hidden>Your inventory is empty.</p>
+    <article id="diag-inventory-card" class="diag-inventory-card" hidden>
+      <img id="diag-card-art" alt="Illustration of Burton Tower and a path across the Diag">
+      <h3>The Diag, Ann Arbor</h3>
+      <p>Burton Tower watches over the Diag and Ingalls Mall, a favorite meeting place on campus.</p>
+    </article>
+    <form method="dialog">
+      <button class="tool-btn diag-dialog-close" type="submit">Close</button>
+    </form>
+  </dialog>
 
 </body>
 </html>
