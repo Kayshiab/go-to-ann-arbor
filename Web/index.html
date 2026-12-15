@@ -236,6 +236,7 @@
 
   <!-- Top-Right Toolbar: Time of Day, Teleport, Map & Clean View -->
   <div class="hud hud-top-right">
+    <div class="toolbar-stack">
     <div id="hud-toolbar" class="panel toolbar">
       <div class="time-switch" role="group" aria-label="Atmosphere &amp; time of day">
         <button id="time-now" class="time-btn active" data-time="now" type="button" title="Now in Ann Arbor">
@@ -278,6 +279,9 @@
       <button id="btn-mural-quest" class="tool-btn" type="button" popovertarget="mural-quest" aria-label="Mural Detective" title="Mural Detective">
         <svg class="icon" aria-hidden="true"><use href="#i-notebook"/></svg><span class="tool-label">Mural Detective</span>
       </button>
+      <button id="btn-quest" class="tool-btn" type="button" title="Open quests" aria-controls="quest-panel" aria-expanded="false">
+        <span class="quest-tool-icon" aria-hidden="true">✦</span><span class="tool-label">Quest</span>
+      </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <button id="btn-record" class="tool-btn icon-only" type="button" title="Record a video" aria-label="Record a video" aria-pressed="false">
         <svg class="icon" aria-hidden="true"><use href="#i-record"/></svg><span class="rec-time" hidden></span>
@@ -294,6 +298,23 @@
       <button id="btn-toggle-hud" class="tool-btn icon-only" type="button" title="Clean view: hide the HUD [H]" aria-label="Hide HUD" aria-pressed="false">
         <svg class="icon icon-hide" aria-hidden="true"><use href="#i-eye"/></svg><svg class="icon icon-show" aria-hidden="true"><use href="#i-eye-off"/></svg>
       </button>
+    </div>
+    <section id="quest-panel" class="panel quest-panel" aria-labelledby="quest-heading" hidden inert>
+      <div class="quest-panel-head">
+        <h2 id="quest-heading" tabindex="-1">Quests</h2>
+        <button class="quest-close" type="button" data-quest-action="close" aria-label="Close quests">×</button>
+      </div>
+      <p class="quest-score" data-quest-score>Quest Score: 0</p>
+      <p class="quest-prompt" data-quest-prompt></p>
+      <div class="quest-actions">
+        <button class="quest-action" type="button" data-quest-action="get">Get quest</button>
+        <button class="quest-action" type="button" data-quest-action="photo">Take photo</button>
+        <button class="quest-action" type="button" data-quest-action="done">Mark done</button>
+        <button class="quest-action quest-action-secondary" type="button" data-quest-action="skip">Skip quest</button>
+        <button class="quest-action" type="button" data-quest-action="next">Another quest</button>
+      </div>
+      <p class="quest-status" data-quest-status role="status" aria-live="polite" aria-atomic="true"></p>
+    </section>
     </div>
   </div>
 

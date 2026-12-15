@@ -89,6 +89,7 @@ import { AcornPlay, DIAG_START } from './acorn-play.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
+import { createQuestManager } from './quest-board.js';
 import { LightingSystem, sunTimes } from './lighting.js';
 import { createKnockdowns } from './knockdowns.js';
 import { createHydrantSpray } from './hydrant-spray.js';
@@ -328,6 +329,7 @@ async function initApp() {
   // Start-up phase timings (logged once as "[init] ...") to keep load-time regressions traceable
   // with ?memory in the address, each stage of the start logs what the city holds then (memory-report.js), to find the start's peak
   let scene = null;
+  let questManager = null;
   let initTimings = [];
   let initMark = performance.now();
   const markInit = (label) => {
@@ -2557,6 +2559,7 @@ async function initApp() {
     foamBlaster.reset();
     delivery?.reset();
     racingZones?.forfeit('Resetting the game forfeited the race.');
+    questManager?.invalidatePhoto();
     const cm = controllerManager;
     const p = cm.entities.person;
     landmarkTour.reset();
@@ -3754,7 +3757,11 @@ async function initApp() {
       document.body.classList.toggle('delivery-map-open', open);
       mapOpenedAt = open ? performance.now() : null;
       suspendTravel(open);
-      if (open) updateDiagPrompt('');
+      if (open) {
+        updateDiagPrompt('');
+        questManager?.close(false);
+        document.getElementById('fullmap-search')?.focus();
+      }
       const mapHint = document.getElementById('fullmap-hover-info');
       if (open && touchControls.available && mapHint) {
         mapHint.textContent = 'Tap to teleport · Drag to pan · Use + / − to zoom';
@@ -3886,6 +3893,18 @@ async function initApp() {
   });
   const foodDeliveryHud = deliveryHud(foodDelivery, document.getElementById('food-delivery'));
 
+  const questButton = document.getElementById('btn-quest');
+  const questPanel = document.getElementById('quest-panel');
+  renderer.domElement.tabIndex = 0;
+  renderer.domElement.setAttribute('aria-label', '3D Interactive Go To Ann Arbor Viewport');
+  questManager = createQuestManager({
+    button: questButton,
+    panel: questPanel,
+    landmarks: LANDMARKS,
+    groundHeight,
+    announce: (message) => showNotice(message, 2.5)
+  });
+
   // a fishing spot gone to from the map (its sign, or found by name): on foot, on the spot, facing its water
   function toFishingSpot(x, z) {
     const s = fishing.spotsHere().find((o) => Math.hypot(o.x - x, o.z - z) < 1);
@@ -3928,7 +3947,11 @@ async function initApp() {
       hudToggleBtn.setAttribute('aria-pressed', String(isMin));
       hudToggleBtn.setAttribute('aria-label', isMin ? 'Show HUD' : 'Hide HUD');
       hudToggleBtn.title = isMin ? 'Show the HUD [H]' : 'Clean view: hide the HUD [H]';
-      if (isMin) closePopovers();
+      if (isMin) {
+        closePopovers();
+        questManager?.close(false);
+        renderer.domElement.focus();
+      }
       // closed or opened, by the player or for a touch screen: it stays as it is now
       hudChosen = true;
     });
@@ -4686,6 +4709,7 @@ async function initApp() {
     }
     cameraSystem.update(dt, elapsed);
     foamBlaster.update(dt);
+    questManager?.update(controllerManager.getActiveEntity().position, cameraSystem.camera);
     {
       // a second controller: offered split screen once, and View on either controller turns it on and off
       const two = Boolean(f.pads[1]?.connected);
@@ -4951,6 +4975,7 @@ async function initApp() {
       moonPart.made.update(cameraSystem.camera);
       starsPart.made.update(cameraSystem.camera, starsAt(cameraSystem.camera));
     } else renderPipeline.render();
+    questManager?.captureRenderedFrame(renderer.domElement, cameraSystem.camera);
     gpuTime.end();
     mark('render');
     prof.n++;
@@ -5181,7 +5206,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
+    dispose() { questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();

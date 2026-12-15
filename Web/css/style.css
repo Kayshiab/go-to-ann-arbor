@@ -2394,6 +2394,60 @@ body.touch-enabled .nightrun-clock { font-size: 34px; }
 body.touch-enabled .nightrun-card { left: 50%; transform: translateX(-50%); width: 260px; }
 body.touch-enabled .nightrun-banner b { font-size: 34px; }
 
+/* Optional landmark quests: the small-goal panel beneath the toolbar */
+.toolbar-stack { position: relative; }
+.quest-tool-icon { width: 18px; flex: none; color: var(--taxi); font-size: 21px; line-height: 1; text-align: center; }
+.quest-panel {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(360px, calc(100vw - 24px));
+  max-height: 70vh;
+  overflow: auto;
+  padding: 18px;
+  color: var(--text);
+}
+.quest-panel[hidden] { display: none; }
+body.hud-minimized .quest-panel { display: none; }
+.quest-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.quest-panel-head h2 { color: var(--text); font-size: 17px; font-weight: 700; line-height: 1.2; }
+.quest-score { color: var(--taxi); font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.quest-close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 24px;
+  line-height: 1;
+}
+.quest-close:hover { color: var(--text); background: var(--hover); }
+.quest-prompt { color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.45; }
+.quest-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.quest-action {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 203, 5, 0.42);
+  border-radius: 10px;
+  background: rgba(255, 203, 5, 0.12);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.quest-action:hover:not(:disabled) { background: rgba(255, 203, 5, 0.22); }
+.quest-action-secondary { border-color: var(--glass-border); background: rgba(255, 255, 255, 0.06); }
+.quest-action-secondary:hover:not(:disabled) { background: var(--hover); }
+.quest-action:disabled { cursor: default; opacity: 0.5; }
+.quest-action[hidden] { display: none; }
+.quest-status { min-height: 1.25em; color: var(--text-2); font-size: 12px; line-height: 1.4; }
+@media (max-height: 500px) { .quest-panel { max-height: 60vh; } }
+
 /* Lamp: chased by a cruiser (city-map.js setPursuer): the radar's edge flashes red and blue */
 #minimap-card.chased { animation: chase-flash 0.5s steps(1, end) infinite; }
 @keyframes chase-flash {

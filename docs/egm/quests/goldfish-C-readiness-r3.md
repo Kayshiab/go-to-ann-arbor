@@ -1,0 +1,9 @@
+NOT-READY
+
+1. Which named landmarks count as “missing” and should be omitted: an ID absent from `LANDMARKS`, a landmark without finite coordinates, or another condition? The target validation and unavailable-quests behavior in §2 and `Web/js/quests.js` do not define this.
+2. When only some landmarks are missing, should quests for those landmarks be omitted from the selection cycle and from storage validation, and what should happen if the saved current quest is then unavailable? §2 says to omit quests with missing targets but does not specify how that interacts with persisted state.
+3. What counts as malformed or inconsistent stored state—for example, a verified quest absent from `usedQuestIds`, a current active quest also present in that set, or an unknown status? §2 gives broad reset rules but not the validation rules needed to implement these cases.
+4. What should the panel announce for each outcome, and where should announcements appear? §2 says to announce status and failure results, but gives no message text or announcement mechanism; the referenced files do not establish one.
+5. What should happen if `canvas.toBlob` throws or the canvas is tainted, rather than returning `null`? §2 defines null-capture behavior but not these capture failures.
+6. How should the implementation identify the primary player’s position and camera in split-screen and across player modes? §2 says the first player owns quests and names the primary camera, but does not define those values; `Web/js/main.js` uses `controllerManager.getActiveEntity()` and `cameraSystem.camera` in multiple contexts, so the intended source is unclear.
+7. What panel behavior is intended on narrow or touch screens when the panel would overlap or cover existing controls? §2 requires desktop and touch styling in `Web/css/style.css`, but gives no placement or sizing behavior, and the referenced CSS only establishes existing toolbar layouts.
