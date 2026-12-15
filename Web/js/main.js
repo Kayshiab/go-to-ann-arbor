@@ -13,7 +13,7 @@ import { CarRadio } from './radio.js';
 import { carRatios, newGearState, shiftGear, engineRPM } from './gearbox.js';
 import { getLocationLabel, isTypingInField, ROADS, LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
 import { setupFeatureGuide } from './feature-guide.js';
-import { LandmarkWalk } from './quests.js';
+import { LandmarkWalk } from './landmark-walk.js';
 import { ParachuteDarts } from './parachute-darts.js';
 import { PostcardChallenge } from './postcard.js';
 import { buildKayakLaunches } from './kayak-launches.js';
