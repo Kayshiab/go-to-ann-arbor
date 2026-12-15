@@ -146,6 +146,7 @@
   <!-- Top-Left: where the player is (the neighbourhood or place, and the street-name signs) -->
   <header class="hud hud-top-left">
     <div id="hud-location" class="location" aria-live="off"></div>
+    <button id="tour-progress" class="panel tool-btn" type="button" popovertarget="tour-popover" hidden></button>
   </header>
 
   <!-- Top-Right Toolbar: Time of Day, Teleport, Map & Clean View -->
@@ -169,6 +170,7 @@
         </button>
       </div>
       <span class="toolbar-divider" aria-hidden="true"></span>
+      <button id="btn-tour" class="tool-btn" type="button" popovertarget="tour-popover">Tour</button>
       <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" title="Teleport the active player">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
@@ -207,6 +209,13 @@
     <div id="hunt-status"></div>
     <button class="tool-btn" id="hunt-stop" type="button">Stop hunt</button>
   </aside>
+  <div id="tour-popover" class="popover" popover data-side="below" data-anchor="btn-tour" data-align="btn-tour" aria-label="Ann Arbor landmark tour">
+    <div class="pop-title">Ann Arbor landmark tour</div>
+    <p data-tour-status></p>
+    <button class="pop-item" type="button" data-tour-start>Start tour</button>
+    <button class="pop-item" type="button" data-tour-route hidden>Show route to next stop</button>
+    <button class="pop-item" type="button" data-tour-cancel hidden>Cancel tour</button>
+  </div>
   <div id="reset-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Reset game">
     <div class="pop-title">Start over?</div>
     <button id="reset-confirm" class="pop-item" type="button"><span class="pop-name">Reset game</span><span class="pop-sub">Your car, bike, kayak and helicopter go back to the start</span></button>
