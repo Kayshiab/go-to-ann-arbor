@@ -1940,3 +1940,30 @@ body.hud-minimized .hud-bottom-left:has(#wanted-stars.show) > :not(#wanted-stars
 }
 .build-mats b.pulse { display: inline-block; animation: build-pulse 0.3s ease-out; }
 @keyframes build-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.5); color: #FFCB05; } 100% { transform: scale(1); } }
+/* Build Mode step 11: the hit mark (four ticks around the crosshair), the target's hits-left bar and the refusal's shake */
+.build-hitmark {
+  position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0;
+  --hit: #fff;
+  background:
+    linear-gradient(var(--hit), var(--hit)) 0 0 / 7px 2px no-repeat,
+    linear-gradient(var(--hit), var(--hit)) 100% 0 / 7px 2px no-repeat,
+    linear-gradient(var(--hit), var(--hit)) 0 100% / 7px 2px no-repeat,
+    linear-gradient(var(--hit), var(--hit)) 100% 100% / 7px 2px no-repeat;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+}
+.build-hitmark.hit { animation: build-hit 0.15s ease-out; }
+.build-hitmark.hit.big { animation-name: build-hit-big; }
+.build-hitmark.wood { --hit: #d9a05b; }
+.build-hitmark.metal { --hit: #b9c7d6; }
+@keyframes build-hit { from { opacity: 1; transform: scale(0.7); } to { opacity: 0; transform: scale(1); } }
+@keyframes build-hit-big { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.8); } }
+.build-target {
+  position: absolute; left: 50%; top: calc(50% + 28px); transform: translateX(-50%); display: flex; flex-direction: column;
+  align-items: center; gap: 3px; opacity: 0; transition: opacity 0.3s;
+  font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.build-target.show { opacity: 1; transition: none; }
+.build-target-track { width: 70px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); overflow: hidden; }
+.build-target-track i { display: block; height: 100%; width: 100%; background: #FFCB05; transition: width 0.12s; }
+.build-crosshair.refuse { animation: build-shake 0.2s linear; }
+@keyframes build-shake { 0%, 100% { transform: translate(-50%, -50%); } 20% { transform: translate(calc(-50% - 5px), -50%); } 40% { transform: translate(calc(-50% + 5px), -50%); } 60% { transform: translate(calc(-50% - 3px), -50%); } 80% { transform: translate(calc(-50% + 3px), -50%); } }

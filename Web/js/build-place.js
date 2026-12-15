@@ -56,7 +56,9 @@ export class BuildPlacer {
     this.grid = grid;
     this.current = null; // { piece, plot, reason: 'ok' | 'taken' | 'blocked' | 'cost', cost, mat, point }
     this.mats = [new THREE.MeshBasicNodeMaterial({ color: BLUE, transparent: true, opacity: 0.35, depthWrite: false }),
-      new THREE.MeshBasicNodeMaterial({ color: RED, transparent: true, opacity: 0.35, depthWrite: false })];
+      new THREE.MeshBasicNodeMaterial({ color: RED, transparent: true, opacity: 0.35, depthWrite: false }),
+      new THREE.MeshBasicNodeMaterial({ color: RED, transparent: true, opacity: 0.8, depthWrite: false })]; // (the refusal's flash)
+    this.flashAt = -Infinity;
     this.geometry = new THREE.BoxGeometry(1, 1, 1);
     this.point = new THREE.Vector3();
     this.ghosts = PIECES.map((def) => {
@@ -69,6 +71,9 @@ export class BuildPlacer {
       return mesh;
     });
   }
+
+  // a refused click: the ghost flashes red twice (two 100 ms flashes with a 100 ms gap, in update)
+  flash() { this.flashAt = performance.now(); }
 
   hide() { for (const g of this.ghosts) g.visible = false; this.current = null; }
 
@@ -192,7 +197,8 @@ export class BuildPlacer {
     const i = PIECES.findIndex((p) => p.id === piece.kind);
     this.ghosts.forEach((g, k) => { g.visible = k === i; });
     const g = this.ghosts[i];
-    g.material = this.mats[reason === 'ok' ? 0 : 1];
+    const f = performance.now() - this.flashAt;
+    g.material = this.mats[f < 300 && Math.floor(f / 100) % 2 === 0 ? 2 : reason === 'ok' ? 0 : 1];
     pieceMatrix(piece, g.matrix);
     g.updateMatrixWorld(true);
   }

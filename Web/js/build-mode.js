@@ -22,10 +22,30 @@ const NOTCH = 100;
 // a press and release is a shot only if the mouse hardly moved (else it was a drag turning the camera) and quickly
 const CLICK_MOVE = 5, CLICK_MS = 300;
 const PICK_GAP = 600; // ms between swings of the pickaxe
+// step 11: how loud each gun's shot is (the Scatter's is a rowdy pop), the farthest a paint splash is made for (m), the
+// least ms between splashes and between refusal clicks, how long a hint shows and the bar of hits left stays up after a hit
+const SHOT = { marker: [0.5, false], rapid: [0.35, false], scatter: [0.9, true] };
+const SPLASH_RANGE = 25, SPLASH_GAP = 150, REFUSE_GAP = 300, HINT_MS = 5000, BAR_MS = 1500;
+// the hints, in the order they come; each only once per page load (`skip`: what it teaches is already done)
+const HINTS = {
+  start: 'Pickaxe trees and cars for wood and metal. Mouse wheel changes tool.',
+  gather: 'Scroll to Build and click to place a wall.',
+  place: 'Z changes the piece, right-click turns it, [ ] changes the material.',
+  chest: 'Press F to open a chest for new guns.'
+};
+// what the bar under the crosshair calls a prop (a tree's name goes by its size, treeName)
+const NAMES = {
+  parked: 'Parked car', lamp: 'Street lamp', signal: 'Traffic signal', sign: 'Sign', hydrant: 'Hydrant', utility: 'Utility pole',
+  pump: 'Gas pump', fence: 'Fence', backstop: 'Backstop', chainlink: 'Fence', poolfence: 'Fence', yardfence: 'Fence', bench: 'Bench',
+  picnic: 'Picnic table', postbox: 'Post box', trash: 'Trash can', mailbox: 'Mailbox', rack: 'Bike rack', grill: 'Grill',
+  flagpole: 'Flagpole', fountain: 'Fountain', chair: 'Chair', table: 'Table'
+};
+const treeName = (hits) => hits <= 4 ? 'Sapling' : hits <= 8 ? 'Tree' : 'Old tree';
 
 export class BuildMode {
-  constructor({ scene, cm, cameraSystem, onChange, canScroll, cue, addColliders, benches = [] }) {
+  constructor({ scene, cm, cameraSystem, onChange, canScroll, cue, notice, addColliders, benches = [] }) {
     this.cue = cue;
+    this.notice = notice;
     this.cm = cm;
     this.cameraSystem = cameraSystem;
     this.onChange = onChange;
@@ -58,6 +78,14 @@ export class BuildMode {
     this.piece = 0; this.mat = 0; this.rot = 0;
     this.pieceBox = this.hud?.querySelector('.build-piece');
     this.lastShot = -Infinity;
+    // (step 11) the crosshair's hit mark and shake, the target's bar, and the hints: kept while the page is open
+    this.crossEl = this.hud?.querySelector('.build-crosshair');
+    this.hitEl = this.hud?.querySelector('.build-hitmark');
+    this.targetEl = this.hud?.querySelector('.build-target');
+    this.lastSplash = -Infinity; this.lastRefuse = -Infinity;
+    this.barTimer = 0;
+    this.hintsShown = new Set(); this.hintQueue = []; this.hintBusy = false; this.hintTimer = 0;
+    this.gathered = false; this.placed = false;
     // (the paint outlives the mode: it stays until the page is reloaded)
     this.press = null;
     // (`dragged`: the mouse has moved too far for a click, so it's the camera's; `held`: an auto gun has taken over)
@@ -112,6 +140,7 @@ export class BuildMode {
     this.scroll = 0;
     this.draw(); // (what's been gathered is kept: it goes with a reload, not with leaving the mode)
     this.hud?.classList.add('show');
+    this.hint('start');
     log('[build] build mode on');
     this.onChange?.();
   }
@@ -120,6 +149,7 @@ export class BuildMode {
     if (!this.active) return;
     this.active = false;
     this.chestAim = null;
+    this.targetEl?.classList.remove('show');
     this.chests.hide();
     this.promptEl?.classList.remove('show');
     this.hud?.classList.remove('show');
@@ -149,6 +179,7 @@ export class BuildMode {
       aim = this.chests.aimed(ray, behind, person.position, () => castWorldRay(this.cm, ray.origin, ray.direction, behind + REACH + 6, behind)?.dist ?? Infinity);
     }
     this.chestAim = aim;
+    if (aim) this.hint('chest');
     this.promptEl?.classList.toggle('show', !!aim);
   }
 
@@ -160,12 +191,14 @@ export class BuildMode {
     this.chests.open(spot);
     this.chestAim = null;
     this.promptEl?.classList.remove('show');
-    this.cue?.('creak', { x: spot.x, y: spot.y + 0.3, z: spot.z }, 0.8);
+    const at = { x: spot.x, y: spot.y + 0.3, z: spot.z };
+    this.cue?.('creak', at, 0.8);
     const loot = rollLoot(GUNS.filter((g) => !this.unlocked.has(g.id)).map((g) => g.id), this.chests.openedCount === 1);
     this.inventory.wood += loot.wood;
     this.inventory.metal += loot.metal;
+    if (loot.wood + loot.metal > 0) this.gatherHint();
     const found = [];
-    if (loot.gun) { this.unlocked.add(loot.gun); found.push([`${GUNS.find((g) => g.id === loot.gun).name} unlocked`, null]); }
+    if (loot.gun) { this.unlocked.add(loot.gun); setTimeout(() => this.cue?.('buschime', at, 0.4), 400); found.push([`${GUNS.find((g) => g.id === loot.gun).name} unlocked`, null]); }
     found.push([`+${loot.wood} wood`, this.woodEl], [`+${loot.metal} metal`, this.metalEl]);
     found.forEach(([text, el], i) => setTimeout(() => this.pop(text, el), i * 250));
     this.draw();
@@ -185,7 +218,7 @@ export class BuildMode {
       g = ((g + step) % GUNS.length + GUNS.length) % GUNS.length;
       if (this.unlocked.has(GUNS[g].id)) break;
     }
-    if (g === this.gun) { this.pop('Open chests for more guns', null); return; }
+    if (g === this.gun) { this.refuse('Open chests for more guns', false); return; }
     this.gun = g;
     this.draw();
   }
@@ -223,13 +256,16 @@ export class BuildMode {
     // (checked again: a second click before the next frame's update would find the same, now taken, slot)
     if (cur.reason === 'ok' && this.grid.has(cur.piece.key)) cur.reason = 'taken';
     if (cur.reason === 'ok' && (this.inventory[cur.mat] || 0) < cur.cost) cur.reason = 'cost';
-    if (cur.reason === 'cost') { this.pop(`Need ${cur.cost} ${cur.mat}`); return; }
-    if (cur.reason !== 'ok') { this.pop('Blocked'); return; }
-    if (this.grid.full(cur.piece.kind, cur.piece.mat) || !this.grid.add(cur.piece, cur.plot)) { this.pop('No room for more'); return; }
+    if (cur.reason === 'cost') { this.refuse(`Need ${cur.cost} ${cur.mat}`); return; }
+    if (cur.reason !== 'ok') { this.refuse('Blocked'); return; }
+    if (this.grid.full(cur.piece.kind, cur.piece.mat) || !this.grid.add(cur.piece, cur.plot)) { this.refuse('No room for more'); return; }
     this.inventory[cur.mat] -= cur.cost;
     const b = cur.piece.box;
-    this.cue?.('thud', { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2, z: (b.minZ + b.maxZ) / 2 }, 0.3);
+    // (wood thuds, metal rings)
+    this.cue?.(cur.mat === 'metal' ? 'clang' : 'thud', { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2, z: (b.minZ + b.maxZ) / 2 }, cur.mat === 'metal' ? 0.5 : 0.3);
     this.pop(`-${cur.cost}`, cur.mat);
+    this.placed = true;
+    this.hint('place');
     this.draw();
     log(`[build] place ${cur.piece.kind} ${cur.mat} ${cur.piece.key} (${this.grid.pieces.size} pieces), ${(performance.now() - t0).toFixed(2)} ms`);
   }
@@ -253,13 +289,20 @@ export class BuildMode {
     const behind = ray.origin.distanceTo(player.position);
     const world = castWorldRay(this.cm, ray.origin, ray.direction, MAX_RANGE, behind);
     const hit = pickTarget(this.cm, ray.origin, ray.direction, behind, player.position, world ? world.dist : Infinity);
-    if (!hit) { log(`[build] swing at nothing, ${(performance.now() - t0).toFixed(2)} ms`); return; }
+    if (!hit) {
+      this.cue?.('whup', player.position, 0.3);
+      log(`[build] swing at nothing, ${(performance.now() - t0).toFixed(2)} ms`);
+      return;
+    }
     const def = hit.kind === 'tree' ? treeProps(hit.item.trunk) : PROPS[hit.kind];
     const need = def.hits, taken = (this.chopped.get(hit.collider) || 0) + 1;
     this.chopped.set(hit.collider, taken);
     const last = taken >= need;
     const amount = def.per + (last ? def.bonus : 0);
     this.inventory[def.mat] += amount;
+    this.gatherHint();
+    this.hitMark(last ? def.mat : null, last);
+    this.targetBar(hit.kind === 'tree' ? treeName(need) : NAMES[hit.kind] || 'Prop', need - taken, need, last);
     // (out from the player: where the break leans, and the way chips fly back toward them)
     const fx = (hit.item ? hit.item.x : hit.car.x) - player.position.x, fz = (hit.item ? hit.item.z : hit.car.z) - player.position.z;
     const fl = Math.hypot(fx, fz) || 1;
@@ -300,6 +343,73 @@ export class BuildMode {
     if (counter) { counter.classList.remove('pulse'); void counter.offsetWidth; counter.classList.add('pulse'); }
   }
 
+  // a refused action: its text, the crosshair's shake, the ghost's red flash and a click (at most one in REFUSE_GAP ms)
+  refuse(text, ghost = true) {
+    this.pop(text, null);
+    this.restart(this.crossEl, 'refuse');
+    if (ghost) this.placer.flash();
+    const now = performance.now();
+    if (now - this.lastRefuse < REFUSE_GAP) return;
+    this.lastRefuse = now;
+    this.cue?.('flick', this.cm.entities.person.position, 0.2);
+  }
+
+  // an element's CSS class put on again from the start, so its animation restarts
+  restart(el, cls) {
+    if (!el) return;
+    el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  }
+
+  // the crosshair's four ticks for 150 ms; a breaking hit's are larger, in the material's colour ('wood' or 'metal')
+  hitMark(mat, big) {
+    const el = this.hitEl;
+    if (!el) return;
+    el.classList.remove('hit', 'big', 'wood', 'metal');
+    void el.offsetWidth;
+    if (mat) el.classList.add(mat);
+    if (big) el.classList.add('big');
+    el.classList.add('hit');
+  }
+
+  // the bar under the crosshair: the target's name and its hits left of `need`; gone at once when it breaks, else 1.5 s
+  // after the last hit (what is hit next shows its own)
+  targetBar(name, left, need, broke) {
+    const el = this.targetEl;
+    if (!el) return;
+    clearTimeout(this.barTimer);
+    if (broke) { el.classList.remove('show'); return; }
+    el.querySelector('.build-target-name').textContent = name;
+    el.querySelector('.build-target-track i').style.width = `${Math.max(0, left / need) * 100}%`;
+    el.classList.add('show');
+    this.barTimer = setTimeout(() => el.classList.remove('show'), BAR_MS);
+  }
+
+  // the first material gathered (the first hint's lesson done, so the second comes)
+  gatherHint() {
+    this.gathered = true;
+    this.hint('gather');
+  }
+
+  // a hint, once per page load: queued behind any showing, each shown 5 s, skipped if what it teaches is done by then
+  hint(id) {
+    if (!this.notice || this.hintsShown.has(id)) return;
+    this.hintsShown.add(id); // (so a second trigger doesn't queue it twice)
+    this.hintQueue.push(id);
+    this.nextHint();
+  }
+
+  nextHint() {
+    if (this.hintBusy) return;
+    while (this.hintQueue.length) {
+      const id = this.hintQueue.shift();
+      if ((id === 'gather' && this.placed) || (id === 'chest' && this.chests.openedCount > 0)) continue;
+      this.hintBusy = true;
+      this.notice(HINTS[id], HINT_MS / 1000);
+      this.hintTimer = setTimeout(() => { this.hintBusy = false; this.nextHint(); }, HINT_MS);
+      return;
+    }
+  }
+
   // the gun's pellets along the crosshair, from the player outward (the camera is behind them, and what's between is
   // theirs): one straight ahead, or several over the gun's cone
   fire() {
@@ -316,6 +426,17 @@ export class BuildMode {
       if (!nearest || hit.dist < nearest.dist) nearest = hit;
     }
     this.held.kick();
+    // (step 11) the shot's pop, the hit mark if anything was hit, and a splash at the nearest hit if it's close enough
+    const [loud, rowdy] = SHOT[gun.id] || SHOT.marker, person = this.cm.entities.person;
+    this.cue?.('pop', person.position, loud, { rowdy });
+    if (landed) {
+      this.hitMark(null, false);
+      const now = performance.now();
+      if (now - this.lastSplash >= SPLASH_GAP && Math.hypot(nearest.point.x - person.position.x, nearest.point.y - person.position.y, nearest.point.z - person.position.z) <= SPLASH_RANGE) {
+        this.lastSplash = now;
+        this.cue?.('splash', nearest.point, 0.3);
+      }
+    }
     log(`[build] shot ${gun.name}: ${landed}/${gun.pellets} landed${nearest ? `, ${nearest.kind} at ${nearest.dist.toFixed(1)} m` : ''}, ${(performance.now() - t0).toFixed(2)} ms, ${this.splats.count} splats`);
   }
 
@@ -362,6 +483,8 @@ export class BuildMode {
     this.grid.dispose();
     this.splats.dispose();
     this.quit();
+    clearTimeout(this.barTimer);
+    clearTimeout(this.hintTimer);
     if (this.cm.entities.person?.hold === this.held) this.cm.entities.person.hold = null;
     this.held.dispose();
     this.chests.dispose();

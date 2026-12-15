@@ -1244,7 +1244,8 @@ async function initApp() {
   // Build Mode (build-mode.js): Y on foot toggles it; a crosshair, tools and materials, the player free to walk
   const build = new BuildMode({ scene, cm: controllerManager, cameraSystem, addColliders, canScroll: () => !mapSystem.isFullMapOpen,
     benches: (details.made.obstacles || []).filter((o) => o.kind === 'bench' && o.yaw != null),
-    cue: (kind, at, intensity) => audioSystem?.cue(kind, at, intensity),
+    cue: (kind, at, intensity, options) => audioSystem?.cue(kind, at, intensity, options),
+    notice: (t, secs) => showNotice(t, secs),
     onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)

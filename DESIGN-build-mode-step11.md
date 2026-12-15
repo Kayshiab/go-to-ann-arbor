@@ -80,3 +80,14 @@ Test on desktop Chrome in Build Mode, on foot, sound on.
 
 ## Not in this step
 Music, new recorded sounds, a hint panel or menu, saved settings, damage numbers on paint, vibration.
+
+## Implementation notes (found while building)
+- `audioSystem.cue` now takes a fourth `options` argument, spread under `intensity`, so `pop` can be rowdy for the Scatter. main.js passes it through.
+- The hit mark is its own `.build-hitmark` element, not a class on `.build-crosshair`, because the crosshair has a CSS mask that would hide the ticks. The shake class (`refuse`) is on the crosshair itself.
+- The target bar is `.build-target`, with the name and a track. It is cleared in `quit()` and on a breaking hit. The `style.css` link's `?v=` was bumped so the new rules load.
+- The ghost's red flash is a third, brighter material in `BuildPlacer`, used for two 100 ms flashes in `update()` after `flash()`. It only shows while the Build tool is out.
+- Hints are marked as shown when queued (so a repeat trigger can't queue twice) and are checked again when their turn comes: hint 2 is dropped if a piece has been placed, hint 4 if a chest has been opened. Hints 2 and 3 are triggered by gathering (a chop or a chest's loot) and by placing.
+- A tree's name goes by its hit count: 4 or fewer is "Sapling", 8 or fewer "Tree", more "Old tree". Props use the `NAMES` map in build-mode.js.
+- The splash's 25 m test uses the hit point's distance from the player, not the ray distance from the camera.
+- The "no other gun" refusal shakes the crosshair and clicks but doesn't flash the ghost (it isn't out).
+- Not tested in a browser.

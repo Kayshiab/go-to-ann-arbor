@@ -542,9 +542,9 @@ class CityAudioSystem {
   }
 
   // One sound where the player is: a paddle's splash or a car door (main.js)
-  cue(kind, at, intensity = 1) {
+  cue(kind, at, intensity = 1, options) {
     if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
-    this.emit(kind, { id: kind, x: at.x, y: at.y + 0.3, z: at.z, seed: ++this.collisionSequence }, { intensity, priority: true });
+    this.emit(kind, { id: kind, x: at.x, y: at.y + 0.3, z: at.z, seed: ++this.collisionSequence }, { ...options, intensity, priority: true });
   }
 
   // Lamp: a cyclist on the Border to Border Trail ringing to pass (traffic.js, b2b-riders.js): the player's own bell's
