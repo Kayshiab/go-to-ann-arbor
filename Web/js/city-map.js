@@ -11,12 +11,14 @@ import {
   getTownBoundsAtZ,
   TOWN_EDGE,
   getLocationLabel,
+  districtAt,
   isTypingInField,
   WATER_POLYGONS,
   TELEPORT_LOCATIONS
 } from './city-config.js';
 import { rankSearch, bestRoad, searchPlaces } from './map-search.js';
 import { B2B_NAME, B2B_LINES, B2B_BOUNDS } from './b2b-route.js';
+import { isBooberDestinationInsideDowntown } from './boober-destination.js';
 import { groundHeight } from './terrain.js';
 import { layOutHoles } from './golf.js';
 import { AIRPORT } from './airport-data.js';
@@ -576,6 +578,77 @@ function drawPoliceHeli(ctx, x, y, r) {
   ctx.beginPath(); ctx.arc(x, y, Math.max(1.4, r * 0.38), 0, Math.PI * 2); ctx.fill();
 }
 
+// Keep the Boober visible on both maps through implementation and playtesting.
+function drawBooberMarker(ctx, x, y, r, playerX, playerY) {
+  if (Number.isFinite(playerX) && Number.isFinite(playerY)) {
+    let dx = x - playerX, dy = y - playerY;
+    const distance = Math.hypot(dx, dy), separation = r + 8;
+    if (distance < separation) {
+      if (distance < 0.01) { dx = 1; dy = -1; }
+      const length = Math.hypot(dx, dy);
+      const targetX = playerX + dx / length * separation;
+      const targetY = playerY + dy / length * separation;
+      ctx.strokeStyle = MAP.halo;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(targetX, targetY);
+      ctx.stroke();
+      x = targetX;
+      y = targetY;
+    }
+  }
+  ctx.save();
+  ctx.fillStyle = MAP.halo;
+  ctx.beginPath(); ctx.arc(x, y, r + 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffcb05';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#171b21';
+  ctx.font = `700 ${Math.max(7, r * 1.35)}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('B', x, y + 0.3);
+  ctx.restore();
+}
+
+function booberMapPositions(trafficSystem) {
+  const fleet = trafficSystem?.booberMarkerPositions?.()
+    || trafficSystem?.cars?.filter((car) => car.boober && car.edge && Number.isFinite(car.x) && Number.isFinite(car.z))
+      .sort((a, b) => (a.booberIndex ?? 0) - (b.booberIndex ?? 0));
+  return fleet || [];
+}
+
+// Keep the fleet individually legible when map scale makes two real vehicles land on the same few pixels.
+function drawBooberMarkers(ctx, markers, playerX, playerY) {
+  const placed = [];
+  for (let index = 0; index < markers.length; index++) {
+    const marker = markers[index];
+    const { x: anchorX, y: anchorY, r } = marker;
+    const candidates = [{ x: anchorX, y: anchorY }];
+    const spacing = r * 2 + 5;
+    for (let distance = spacing; distance <= spacing * 4; distance += spacing * 0.5) {
+      for (let step = 0; step < 20; step++) {
+        const angle = (index * 2.399963229728653) + step * Math.PI * 2 / 20;
+        candidates.push({ x: anchorX + Math.cos(angle) * distance, y: anchorY + Math.sin(angle) * distance });
+      }
+    }
+    let location = candidates.find(({ x, y }) => {
+      if (Number.isFinite(playerX) && Number.isFinite(playerY) && Math.hypot(x - playerX, y - playerY) < r + 8) return false;
+      return placed.every((other) => Math.hypot(x - other.x, y - other.y) >= r + other.r + 4);
+    }) || candidates.at(-1);
+    if (Math.hypot(location.x - anchorX, location.y - anchorY) > 1) {
+      ctx.save();
+      ctx.strokeStyle = MAP.halo;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(anchorX, anchorY); ctx.lineTo(location.x, location.y); ctx.stroke();
+      ctx.restore();
+    }
+    drawBooberMarker(ctx, location.x, location.y, r, playerX, playerY);
+    placed.push({ ...location, r });
+  }
+}
+
 function drawPlayerArrow(ctx, tipY, halfWidth, tailY) {
   ctx.beginPath();
   ctx.moveTo(0, tipY);
@@ -782,7 +855,7 @@ class CityMapSystem {
   // Lamp: the game's code ran again and this map goes with that run (main.js).
   release() { systems.delete(this); }
 
-  constructor({ controllerManager, cameraSystem, trafficSystem, allBlocks = [], onTeleport, onToggle }) {
+  constructor({ controllerManager, cameraSystem, trafficSystem, allBlocks = [], onTeleport, onToggle, onBooberDestination }) {
     systems.add(this);
     this.controllerManager = controllerManager;
     this.cameraSystem = cameraSystem;
@@ -790,6 +863,9 @@ class CityMapSystem {
     this.allBlocks = allBlocks;
     this.onTeleport = onTeleport;
     this.onToggle = onToggle;
+    this.onBooberDestination = onBooberDestination;
+    this.booberDestinationMode = false;
+    this.booberDestination = null;
 
     this.miniCanvas = document.getElementById('minimap-canvas');
     this.miniCtx = this.miniCanvas ? this.miniCanvas.getContext('2d') : null;
@@ -976,8 +1052,10 @@ class CityMapSystem {
         if (mx >= 0 && mx <= rect.width && my >= 0 && my <= rect.height) {
           const wPos = this.screenToWorld(mx, my, rect.width, rect.height);
           if (this.elHoverInfo) {
-            const hint = this.deliveryObjective?.order ? 'Click to teleport and cancel delivery' : 'Click to teleport here';
-            this.elHoverInfo.textContent = `${getLocationLabel(wPos.x, wPos.z)} · ${hint} · Right-click to set a route`;
+          const hint = this.deliveryObjective?.order ? 'Click to teleport and cancel delivery' : 'Click to teleport here';
+          this.elHoverInfo.textContent = this.booberDestinationMode
+            ? `${getLocationLabel(wPos.x, wPos.z)} · Click to choose Boober destination`
+            : `${getLocationLabel(wPos.x, wPos.z)} · ${hint} · Right-click to set a route`;
             delete this.elHoverInfo.dataset.place;
           }
         }
@@ -1004,7 +1082,7 @@ class CityMapSystem {
         if (document.hidden) this.cancelPan();
       });
 
-      // A right-click sets the GPS route there without moving the player
+      // A right-click sets the GPS route there without moving the player, or chooses the Boober destination during a ride
       this.fullCanvas.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         this.routeClick = true;
@@ -1013,6 +1091,10 @@ class CityMapSystem {
         const mx = e.clientX - rect.left, my = e.clientY - rect.top;
         if (this.overviewHit(mx, my)) return;
         const wPos = this.clampToTown(this.screenToWorld(mx, my, rect.width, rect.height));
+        if (this.booberDestinationMode) {
+          if (this.selectBooberDestination(wPos)) this.toggleFullMap(false);
+          return;
+        }
         this.waypoint = { x: wPos.x, z: wPos.z, name: getLocationLabel(wPos.x, wPos.z) };
         this.renderFullMap();
       });
@@ -1142,6 +1224,10 @@ class CityMapSystem {
   goTo(best) {
     this.goOnFind = null;
     if (!best || this.hunt?.active) return;
+    if (this.booberDestinationMode) {
+      if (this.selectBooberDestination(best)) this.toggleFullMap(false);
+      return;
+    }
     if (this.hunt?.picking) { this.hunt.start(best.x, best.z); return; }
     const btn = best.key && document.querySelector(`[data-teleport="${best.key}"]`);
     if (btn) {
@@ -1163,6 +1249,10 @@ class CityMapSystem {
     }
     if (this.controllerManager.racetrack?.active) return; // (the racetrack's map is only to look at)
     let wPos = this.clampToTown(this.screenToWorld(mx, my, w, h));
+    if (this.booberDestinationMode) {
+      if (this.selectBooberDestination(wPos)) this.toggleFullMap(false);
+      return;
+    }
     // a fishing spot's sign tapped: right onto the spot (main.js stands you there on foot, facing the water)
     const r = 12 / this.viewZoom;
     let spot = null, best = r;
@@ -1229,6 +1319,10 @@ class CityMapSystem {
       changed = true;
     }
     if (this.elCursor) this.elCursor.style.transform = `translate(${c.x}px, ${c.y}px)`;
+    if (this.booberDestinationMode && (go || mark) && !this.overviewHit(c.x, c.y)) {
+      if (this.selectBooberDestination(this.screenToWorld(c.x, c.y, w, h))) this.toggleFullMap(false);
+      return;
+    }
     if (mark && !this.overviewHit(c.x, c.y)) {
       const wPos = this.clampToTown(this.screenToWorld(c.x, c.y, w, h));
       this.waypoint = { x: wPos.x, z: wPos.z, name: getLocationLabel(wPos.x, wPos.z) };
@@ -1284,9 +1378,13 @@ class CityMapSystem {
       if (!g) return;
       el.append(' · ', g, ` ${text}`);
     };
-    part(BUTTON.A, 'teleport here');
-    part(BUTTON.X, 'set route');
-    if (this.waypoint) part(BUTTON.Y, 'clear route');
+    if (this.booberDestinationMode) {
+      part(BUTTON.A, 'choose destination');
+    } else {
+      part(BUTTON.A, 'teleport here');
+      part(BUTTON.X, 'set route');
+      if (this.waypoint) part(BUTTON.Y, 'clear route');
+    }
     part(STICK.RIGHT, 'pan');
     const zoomIn = glyph(TRIGGER.RT), zoomOut = glyph(TRIGGER.LT);
     if (zoomIn && zoomOut) el.append(' · ', zoomOut, ' ', zoomIn, ' zoom');
@@ -1340,11 +1438,46 @@ class CityMapSystem {
       } else if (this.elHoverInfo) {
         this.elHoverInfo.textContent = this.deliveryRoute
           ? 'Follow the dashed delivery route · Drag to pan · Scroll to zoom'
+          : this.booberDestinationMode
+          ? 'Choose a destination inside Downtown · Drag to pan · Scroll to zoom'
           : this.hoverDefault;
         delete this.elHoverInfo.dataset.place;
       }
       this.renderFullMap();
     }
+  }
+
+  setBooberDestinationMode(active, destination = null) {
+    this.booberDestinationMode = Boolean(active);
+    this.booberDestination = this.booberDestinationMode && destination ? { ...destination } : null;
+    if (this.booberDestinationMode) {
+      this.waypoint = null;
+      this.route = null;
+    }
+    if (this.isFullMapOpen) {
+      this.renderFullMap();
+      if (this.cursor.on) this.drawCursorHint(true);
+      if (this.elHoverInfo && this.booberDestinationMode) {
+        this.elHoverInfo.textContent = 'Choose a destination inside Downtown · Drag to pan · Scroll to zoom';
+        delete this.elHoverInfo.dataset.place;
+      }
+    }
+  }
+
+  selectBooberDestination(point) {
+    if (!this.booberDestinationMode || !isBooberDestinationInsideDowntown(point, districtAt)) {
+      if (this.elHoverInfo) this.elHoverInfo.textContent = 'Choose a destination inside Downtown';
+      return false;
+    }
+    const destination = { x: point.x, z: point.z, name: getLocationLabel(point.x, point.z) };
+    const result = this.onBooberDestination?.(destination) || { accepted: false, reason: 'The Boober cannot take that trip' };
+    if (!result.accepted) {
+      if (this.elHoverInfo) this.elHoverInfo.textContent = result.reason || 'No safe curbside route there. Choose another point.';
+      return false;
+    }
+    this.booberDestination = destination;
+    this.renderFullMap();
+    return true;
   }
 
   resizeFullCanvas() {
@@ -1963,6 +2096,13 @@ class CityMapSystem {
     drawPlayerArrow(ctx, -9, 6.5, 7);
     ctx.restore();
 
+    const booberMarkers = booberMapPositions(this.trafficSystem).map((boober) => {
+      const bx = toX(boober.x), by = toY(boober.z);
+      const edgeScale = Math.max(Math.abs(bx) / (w * 0.44), Math.abs(by) / (h * 0.44), 1);
+      return { x: bx / edgeScale, y: by / edgeScale, r: 7 };
+    });
+    drawBooberMarkers(ctx, booberMarkers, 0, 0);
+
     ctx.restore();
   }
 
@@ -2075,6 +2215,11 @@ class CityMapSystem {
     if (this.questLine) drawQuestLine(ctx, this.questLine, toX, toY, 4);
     if (this.questMark) drawQuestMark(ctx, toX(this.questMark.x), toY(this.questMark.z), 8, this.questMark.color);
 
+    if (this.booberDestination) {
+      const wx = toX(this.booberDestination.x), wy = toY(this.booberDestination.z);
+      drawRoute(ctx, findRoute(ent.position.x, ent.position.z, this.booberDestination.x, this.booberDestination.z), toX, toY, 4);
+      drawWaypoint(ctx, wx, wy, 8);
+    }
 
     this.drawDeliveryObjective(ctx, toX, toY, v.w, v.h, false);
 
@@ -2106,6 +2251,10 @@ class CityMapSystem {
     ctx.rotate(-ent.heading + Math.PI);
     drawPlayerArrow(ctx, -11, 7.5, 8);
     ctx.restore();
+
+    const booberMarkers = booberMapPositions(this.trafficSystem).map((boober) =>
+      ({ x: toX(boober.x), y: toY(boober.z), r: 8 * iconScale(v.s) }));
+    drawBooberMarkers(ctx, booberMarkers, px, py);
 
     ctx.restore();
     this.drawOverview(ctx, v, ent);
