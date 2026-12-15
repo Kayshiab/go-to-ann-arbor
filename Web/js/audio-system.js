@@ -425,7 +425,8 @@ class CityAudioSystem {
       if (this.events.length >= this.limits.events) {
         let background = this.events.findIndex(event => event.kind !== 'crash' && event.kind !== 'horn' && event.kind !== 'bells');
         // A struck driver's reaction must still play when the ambience or a pile-up fills the pool.
-        if (background < 0 && options.priority) background = 0;
+        // (`bump: false`, a Build Mode shot or splash: never at the cost of a crash or horn)
+        if (background < 0 && options.priority && options.bump !== false) background = 0;
         if (background < 0) return false;
         this.removeEvent(background);
       }

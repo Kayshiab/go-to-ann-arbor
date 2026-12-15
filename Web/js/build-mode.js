@@ -84,8 +84,8 @@ export class BuildMode {
     this.targetEl = this.hud?.querySelector('.build-target');
     this.lastSplash = -Infinity; this.lastRefuse = -Infinity;
     this.barTimer = 0;
-    this.hintsShown = new Set(); this.hintQueue = []; this.hintBusy = false; this.hintTimer = 0;
-    this.gathered = false; this.placed = false;
+    this.hintsShown = new Set(); this.hintQueue = []; this.hintBusy = false; this.hintLeft = 0;
+    this.placed = false;
     // (the paint outlives the mode: it stays until the page is reloaded)
     this.press = null;
     // (`dragged`: the mouse has moved too far for a click, so it's the camera's; `held`: an auto gun has taken over)
@@ -141,6 +141,7 @@ export class BuildMode {
     this.draw(); // (what's been gathered is kept: it goes with a reload, not with leaving the mode)
     this.hud?.classList.add('show');
     this.hint('start');
+    this.nextHint(); // (one held back when the mode was left)
     log('[build] build mode on');
     this.onChange?.();
   }
@@ -149,6 +150,7 @@ export class BuildMode {
     if (!this.active) return;
     this.active = false;
     this.chestAim = null;
+    this.hintBusy = false; // (the queue waits for the mode to come back)
     this.targetEl?.classList.remove('show');
     this.chests.hide();
     this.promptEl?.classList.remove('show');
@@ -160,6 +162,7 @@ export class BuildMode {
   // the player is no longer free on foot (in a vehicle, seated, golfing...): the mode ends with it
   update(dt, blocked) {
     if (this.active && blocked) this.quit();
+    if (this.hintBusy && (this.hintLeft -= dt) <= 0) { this.hintBusy = false; this.nextHint(); }
     // an auto gun, or the pickaxe, held still (past a click's time, and not dragged) keeps going at its own rate
     const p = this.press;
     if (this.active && p && !p.dragged && this.auto && (!this.canScroll || this.canScroll())
@@ -386,7 +389,6 @@ export class BuildMode {
 
   // the first material gathered (the first hint's lesson done, so the second comes)
   gatherHint() {
-    this.gathered = true;
     this.hint('gather');
   }
 
@@ -399,13 +401,13 @@ export class BuildMode {
   }
 
   nextHint() {
-    if (this.hintBusy) return;
+    if (this.hintBusy || !this.active) return;
     while (this.hintQueue.length) {
       const id = this.hintQueue.shift();
       if ((id === 'gather' && this.placed) || (id === 'chest' && this.chests.openedCount > 0)) continue;
       this.hintBusy = true;
       this.notice(HINTS[id], HINT_MS / 1000);
-      this.hintTimer = setTimeout(() => { this.hintBusy = false; this.nextHint(); }, HINT_MS);
+      this.hintLeft = HINT_MS / 1000; // (counted down in update, on the same game time as the notice)
       return;
     }
   }
@@ -428,13 +430,13 @@ export class BuildMode {
     this.held.kick();
     // (step 11) the shot's pop, the hit mark if anything was hit, and a splash at the nearest hit if it's close enough
     const [loud, rowdy] = SHOT[gun.id] || SHOT.marker, person = this.cm.entities.person;
-    this.cue?.('pop', person.position, loud, { rowdy });
+    this.cue?.('pop', person.position, loud, { rowdy, bump: false });
     if (landed) {
       this.hitMark(null, false);
       const now = performance.now();
       if (now - this.lastSplash >= SPLASH_GAP && Math.hypot(nearest.point.x - person.position.x, nearest.point.y - person.position.y, nearest.point.z - person.position.z) <= SPLASH_RANGE) {
         this.lastSplash = now;
-        this.cue?.('splash', nearest.point, 0.3);
+        this.cue?.('splash', nearest.point, 0.3, { bump: false });
       }
     }
     log(`[build] shot ${gun.name}: ${landed}/${gun.pellets} landed${nearest ? `, ${nearest.kind} at ${nearest.dist.toFixed(1)} m` : ''}, ${(performance.now() - t0).toFixed(2)} ms, ${this.splats.count} splats`);
@@ -484,7 +486,6 @@ export class BuildMode {
     this.splats.dispose();
     this.quit();
     clearTimeout(this.barTimer);
-    clearTimeout(this.hintTimer);
     if (this.cm.entities.person?.hold === this.held) this.cm.entities.person.hold = null;
     this.held.dispose();
     this.chests.dispose();

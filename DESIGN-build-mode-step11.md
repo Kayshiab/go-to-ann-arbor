@@ -91,3 +91,5 @@ Music, new recorded sounds, a hint panel or menu, saved settings, damage numbers
 - The splash's 25 m test uses the hit point's distance from the player, not the ray distance from the camera.
 - The "no other gun" refusal shakes the crosshair and clicks but doesn't flash the ghost (it isn't out).
 - Not tested in a browser.
+- (Review) A hint queued when the mode is left waits for the mode to come back, rather than showing over driving or golf. The 5 s per hint is counted on game time in `update(dt)`, like the notice itself.
+- (Review) Shots and splashes pass `bump: false` to `cue`, so a full sound pool drops them rather than cutting off a crash or a horn.
