@@ -750,6 +750,32 @@ function drawWaypoint(ctx, x, y, r) {
   ctx.fill();
 }
 
+// The quest being followed (quests.js): a diamond in its type's colour, on a dark halo
+function drawQuestMark(ctx, x, y, r, color) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r - 2); ctx.lineTo(x + r + 2, y); ctx.lineTo(x, y + r + 2); ctx.lineTo(x - r - 2, y); ctx.closePath();
+  ctx.fillStyle = MAP.halo;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+// A race's line (quest-race.js): its route in the type's colour on a dark casing, as the GPS route is drawn
+function drawQuestLine(ctx, line, toX, toY, width) {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  line.pts.forEach((p, i) => (i ? ctx.lineTo(toX(p.x), toY(p.z)) : ctx.moveTo(toX(p.x), toY(p.z))));
+  ctx.strokeStyle = MAP.halo;
+  ctx.lineWidth = width + 3;
+  ctx.stroke();
+  ctx.strokeStyle = line.color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
 
 class CityMapSystem {
@@ -1844,6 +1870,14 @@ class CityMapSystem {
       drawRoute(ctx, this.routeFor(r, px, pz, waypoint), toX, toY, 3);
       drawWaypoint(ctx, wx, wy, 4.5);
     }
+    // a race's line (quests: quest-race.js), in its type's colour
+    if (this.questLine && r === this) drawQuestLine(ctx, this.questLine, toX, toY, 3);
+    // the quest's marker, held at the radar's edge when it's farther off, pointing the way
+    if (this.questMark && r === this) {
+      let qx = toX(this.questMark.x), qy = toY(this.questMark.z);
+      const k = Math.max(Math.abs(qx) / (w * 0.44), Math.abs(qy) / (h * 0.44), 1);
+      drawQuestMark(ctx, qx / k, qy / k, 5, this.questMark.color);
+    }
 
     if (r === this) this.drawDeliveryObjective(ctx, toX, toY, w, h, true);
 
@@ -2038,6 +2072,8 @@ class CityMapSystem {
       drawRoute(ctx, this.routeFor(this, ent.position.x, ent.position.z, waypoint), toX, toY, 4);
       drawWaypoint(ctx, wx, wy, 7);
     }
+    if (this.questLine) drawQuestLine(ctx, this.questLine, toX, toY, 4);
+    if (this.questMark) drawQuestMark(ctx, toX(this.questMark.x), toY(this.questMark.z), 8, this.questMark.color);
 
 
     this.drawDeliveryObjective(ctx, toX, toY, v.w, v.h, false);
@@ -2399,4 +2435,4 @@ live.accept((next, { changed }) => {
   }
 });
 
-export { CityMapSystem };
+export { CityMapSystem, findRoute };

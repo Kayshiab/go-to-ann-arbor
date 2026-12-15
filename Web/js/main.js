@@ -75,6 +75,7 @@ import { deliveryStores, customers } from './delivery-locations.js';
 import { buildDeliveryScene } from './delivery-scene.js';
 import { deliveryPhone } from './delivery-phone.js';
 import { GolfPlay } from './golf-play.js';
+import { QuestSystem as MissionQuests } from './quest-missions.js';
 import { FishingPlay } from './fishing-play.js';
 import { QuestSystem } from './quests.js';
 import { StreetTalk } from './street-talk.js';
@@ -1434,6 +1435,8 @@ async function initApp() {
   // golf on the courses: from a tee on foot, Play golf (golf-play.js)
   const golf = new GolfPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
+  // quests (quests.js): made once the maps are, below; until then there are none
+  let missions = null;
   // fishing at the town's fishing spots: from one on foot, Fish (fishing-play.js)
   const fishing = new FishingPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs), splash: waterSplash,
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
@@ -1902,7 +1905,8 @@ async function initApp() {
     // the pad's down, as Y: a Night Run from the grid again
     onRetry: () => { if (!mapSystem.isFullMapOpen && nightRun.active && !nightRun.skipReveal()) nightRun.retry(); },
     // B, as B on the keyboard (not over the map): the horn, or the bicycle's bell
-    onHorn: () => { if (!mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity()); },
+    // (in a quest's fight B is the parry, not the horn: quests.js)
+    onHorn: () => { if (mapSystem.isFullMapOpen || missions?.parry()) return; audioSystem.honk(controllerManager.getActiveEntity()); },
     // the pad's up, as L: a cruiser's or the ambulance's lights and siren
     // (towing, the strobes wait for the pad's up to be let go of before it's held long enough to sling: a sling never
     // flips them too)
@@ -1999,6 +2003,8 @@ async function initApp() {
   controlHints.nightrun = [{ keys: ['KeyW', 'KeyS'], pad: [TRIGGER.RT, TRIGGER.LT], does: 'Drive' },
     { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Steer' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Handbrake' },
     { keys: ['KeyY'], pad: [BUTTON.DOWN], does: 'Retry' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'End run' }];
+  // In a quest's fight (quest-fight.js): punch and parry
+  controlHints.fight = [{ keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], pad: [STICK.LEFT], does: 'Move' }, { keys: ['KeyJ'], pad: [BUTTON.X], does: 'Punch' }, { keys: ['KeyK'], pad: [BUTTON.B], does: 'Parry' }];
   // On a playground swing: forward and back pump it, F jumps off
   controlHints.swing = [{ keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Pump' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Jump off' }];
   // Getting out of a car on the move or the helicopter in the air is a jump, and its hint says so
@@ -2058,6 +2064,8 @@ async function initApp() {
     }
     const deliveryAction = foodDelivery.interactionLabel();
     if (deliveryAction) return deliveryAction;
+    const questWords = missions?.hintWords();
+    if (questWords) return questWords;
     if (!p.sitting && teeToPlay(p) >= 0) return 'Play golf';
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
     if (!p.sitting && uberDelivery.actionNear(p.position)) return uberDelivery.actionNear(p.position);
@@ -2224,6 +2232,7 @@ async function initApp() {
     if (mode === 'person' && baseball.active) mode = 'baseball';
     if (mode === 'person' && fieldGoal.active) mode = 'fieldgoal';
     if (mode === 'person' && cricket.active) mode = 'cricket';
+    if (mode === 'person' && missions?.fighting) mode = 'fight';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     if (mode === 'person' && controllerManager.aimWalkVelocity) mode = 'aimWalk';
     const pad = on.kind === 'controller';
@@ -2961,6 +2970,8 @@ async function initApp() {
     if (foodDelivery.interact()) return;
     // Diag Squirrel: a squirrel gets into nothing (it climbs trees: design §2b); it leaves by the mode bar
     if (was === 'person' && acorns.active) { acorns.pressF(); return; }
+    // a quest's step at its spot (order, grab), or its card closed
+    if ((was === 'person' || was === 'car') && missions?.interact()) return;
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
       if (canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.interactRadius)) { toggleMdenOuterwear(); return; }
       const tee = teeToPlay(p);
@@ -3939,6 +3950,30 @@ async function initApp() {
     if (notice) showQuestProgress(notice);
     else showNotice(onFoot ? 'Keep looking. Try Hint to mark the spot.' : 'Check the clue on foot.');
   };
+  missions = new MissionQuests({ scene, cm: controllerManager, mapSystem, notice: (t, secs) => showNotice(t, secs),
+    // the interact key as the input in use draws it (a keyboard's F, a controller's X), and a tap on the prompt
+    keyGlyph: () => {
+      const on = input();
+      if (on.kind === 'controller') return glyph(BUTTON.X, on);
+      const k = document.createElement('kbd');
+      k.textContent = label('KeyF', on);
+      return k;
+    },
+    press: () => getInOrOut(),
+    camera: () => cameraSystem.camera,
+    audio: () => audioSystem,
+    // a race (quest-race.js): into a car of its look on the grid, the car the player had before kept to give back
+    takeCar: (look, x, z, heading) => {
+      const was = { ...controllerManager.carLook };
+      if (controllerManager.activeMode !== 'car') selectMode('car');
+      controllerManager.restyleCar(look);
+      teleportTo(x, z, heading);
+      return was;
+    },
+    giveCar: (look) => controllerManager.restyleCar(look),
+    policeHold: (on) => trafficSystem.setPoliceHold?.(on),
+    wanted: () => trafficSystem.wantedStars ?? 0,
+    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.backpackQuest = quest;
@@ -4750,6 +4785,7 @@ async function initApp() {
     foodDelivery.update(dt);
     foodDeliveryHud.update(dt);
     acorns.update(dt);
+    missions?.update(dt);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -5337,7 +5373,7 @@ async function initApp() {
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

@@ -2881,3 +2881,332 @@ html.mac-window .hud-top-center { top: 58px; }
 .lap-delta { font-size: 15px; font-weight: 700; text-align: right; min-height: 0; }
 .lap-delta.faster { color: #4ade80; }
 .lap-delta.slower { color: #f87171; }
+
+/* ------------------------------------------------------------------------------------------------------------------
+   Quests (quests.js): the card under the place name, the panel's rows, the quest's own dialog. Each quest's type is
+   a small uppercase label with a dot under its name, in the type's colour (--quest-color)
+   ------------------------------------------------------------------------------------------------------------------ */
+.quest-card {
+  margin-top: 12px;
+  padding: 10px 14px 11px 13px;
+  min-width: 220px;
+  max-width: 320px;
+  border-left: 3px solid var(--quest-color, var(--text-3));
+  pointer-events: none;
+  animation: rise-in 0.4s var(--ease-out) both;
+}
+.quest-card[hidden] { display: none; }
+.quest-name { font-size: 14px; font-weight: 650; line-height: 1.25; color: var(--text); }
+.quest-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--quest-color);
+}
+.quest-type::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--quest-color);
+  box-shadow: 0 0 8px var(--quest-color);
+}
+.quest-goal { margin-top: 6px; font-size: 12.5px; font-weight: 550; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.quest-bar { height: 3px; margin-top: 8px; border-radius: 2px; background: var(--divider); overflow: hidden; }
+.quest-bar > span { display: block; height: 100%; background: var(--quest-color); transition: width 0.2s linear; }
+
+#quests-popover { min-width: 300px; }
+.quest-item .quest-type { margin: 2px 0 1px; }
+.quest-item:disabled { opacity: 0.45; cursor: default; }
+.quest-item.active .quest-type { filter: brightness(0.7) saturate(1.4); }
+
+.quest-dialog {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(340px, calc(100vw - 40px));
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text);
+  background: var(--grain), var(--glass-strong);
+  animation: rise-in 0.3s var(--ease-out) both;
+}
+.quest-dialog[hidden] { display: none; }
+.quest-dialog-title { font-size: 17px; font-weight: 700; }
+.quest-dialog-sub { margin-bottom: 8px; font-size: 12.5px; color: var(--text-2); }
+.quest-dialog-fact { margin: 0 0 10px; font-size: 13px; line-height: 1.45; color: var(--text); }
+.quest-menu-item:focus-visible, .quest-menu-item:focus { outline: none; background: var(--hover); box-shadow: inset 0 0 0 1px var(--glass-border); }
+.quest-dialog-close { margin-top: 6px; padding: 6px; font-size: 12px; color: var(--text-3); }
+.quest-dialog-close:hover { color: var(--text-2); }
+
+/* The quest's action front and centre (quests.js renderPrompt): shown only once the key will work, at full size,
+   with a quick fade in and nothing growing or popping */
+.quest-prompt {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  top: 62%;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 24px 12px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(53, 224, 255, 0.75);
+  background: rgba(12, 16, 22, 0.78);
+  box-shadow: 0 0 22px rgba(53, 224, 255, 0.3), 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font: 650 20px/1 var(--font-sans);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  animation: qp-in 0.12s ease-out both;
+  cursor: pointer;
+}
+@keyframes qp-in { from { opacity: 0; } }
+.quest-prompt[hidden] { display: none; }
+.quest-prompt .qp-key { display: inline-flex; align-items: center; }
+.quest-prompt .qp-key kbd {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #35e0ff;
+  color: #06222a;
+  font: 800 17px/1 var(--font-sans);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.quest-prompt .qp-key kbd { animation: qp-pulse 1.4s ease-in-out infinite; }
+@keyframes qp-pulse { 50% { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 14px rgba(53, 224, 255, 0.8); } }
+@media (prefers-reduced-motion: reduce) { .quest-prompt .qp-key kbd { animation: none; } }
+
+/* A fight's hearts on the quest card (quests.js), and on a touch screen its punch and parry buttons */
+.quest-fight-pad {
+  position: fixed;
+  z-index: 30;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 150px);
+  display: none;
+  gap: 14px;
+  align-items: flex-end;
+}
+@media (pointer: coarse) { .quest-fight-pad:not([hidden]) { display: flex; } }
+.qf-btn {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  font: 700 14px/1 var(--font-sans);
+  color: #fff;
+  background: rgba(12, 16, 22, 0.6);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  touch-action: manipulation;
+}
+.qf-punch { width: 92px; height: 92px; border-color: rgba(255, 93, 93, 0.8); }
+.qf-parry { border-color: rgba(53, 224, 255, 0.8); }
+.qf-btn:active { transform: scale(0.94); }
+
+/* A fight's overlay (quest-fight.js): the player's health bar top centre, each attacker's health over their head,
+   the red warning as a punch of theirs winds up (filling to the moment it lands; at the screen's edge, pointing, when
+   they're off it), and the screen's edges flashing red as one lands */
+.qf-overlay { position: fixed; inset: 0; z-index: 26; pointer-events: none; }
+.qf-overlay[hidden] { display: none; }
+.qf-health {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 140px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(12, 16, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.qf-health-label { font: 750 10.5px/1 var(--font-sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-2); }
+.qf-health-segs { display: flex; gap: 4px; }
+.qf-seg {
+  width: 38px;
+  height: 12px;
+  border-radius: 3px;
+  background: linear-gradient(#ff6b5e, #e5382c);
+  box-shadow: 0 0 8px rgba(255, 70, 60, 0.45);
+  transition: background 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+.qf-seg.lost { background: rgba(255, 255, 255, 0.12); box-shadow: none; transform: scaleY(0.7); }
+.qf-flash { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 120px 30px rgba(255, 30, 20, 0.75); }
+.qf-flash.on { animation: qf-flash 0.45s ease-out; }
+@keyframes qf-flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+.qf-tag { position: absolute; left: 0; top: 0; will-change: transform; }
+.qf-tag[hidden], .qf-warn[hidden] { display: none; }
+.qf-tag-bar { width: 54px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.25); overflow: hidden; }
+.qf-tag-fill { height: 100%; background: #ff5d5d; transition: width 0.15s ease-out; }
+.qf-tag.hit .qf-tag-bar { border-color: #fff; }
+
+.qf-warn {
+  --fill: 0deg;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 38px;
+  height: 38px;
+  will-change: transform;
+}
+.qf-warn-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(#ff2a1f var(--fill), rgba(255, 42, 31, 0.25) var(--fill));
+  -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px);
+  mask: radial-gradient(circle, transparent 13px, #000 14px);
+  filter: drop-shadow(0 0 6px rgba(255, 40, 30, 0.9));
+}
+.qf-warn-mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 900 20px/1 var(--font-sans);
+  color: #ff3b30;
+  text-shadow: 0 0 6px rgba(255, 40, 30, 0.9), 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.qf-warn.landing .qf-warn-ring { background: #ff2a1f; }
+.qf-warn.landing .qf-warn-mark { color: #fff; }
+/* off screen: an arrow on the ring pointing toward them */
+.qf-warn.edge::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  border-left: 9px solid #ff2a1f;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  transform: rotate(var(--angle)) translate(22px, -50%);
+  transform-origin: 0 0;
+  filter: drop-shadow(0 0 4px rgba(255, 40, 30, 0.9));
+}
+@media (prefers-reduced-motion: reduce) { .qf-flash.on { animation-duration: 0.01s; } }
+
+/* The quest's log (quests.js say): short lines under the quest card, each typing itself in, then fading */
+.quest-log { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; max-width: 320px; pointer-events: none; }
+.quest-log-line {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 12px rgba(0, 0, 0, 0.4);
+  transition: opacity 0.6s ease;
+}
+.quest-log-line::before { content: '› '; color: var(--text-3); }
+.quest-log-line.fade { opacity: 0; }
+
+/* A quest won (quests.js celebrate): QUEST COMPLETE in the middle of the screen over its name and type, with
+   confetti; no input taken, gone on its own */
+.quest-celebrate { position: fixed; inset: 0; z-index: 45; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+.quest-confetti { position: absolute; inset: 0; width: 100%; height: 100%; }
+.quest-celebrate-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 40px 20px;
+  border-radius: 18px;
+  background: rgba(12, 16, 22, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 3px solid var(--quest-color);
+  box-shadow: 0 0 60px -10px var(--quest-color), 0 24px 60px -20px rgba(0, 0, 0, 0.8);
+  animation: qc-in 0.5s var(--ease-out) both, qc-out 0.6s ease-in 2.6s both;
+}
+.quest-celebrate-title {
+  font: 900 44px/1 var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffcb05;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4), 0 0 24px rgba(255, 203, 5, 0.45);
+}
+.quest-celebrate-name { font: 650 18px/1.3 var(--font-sans); color: var(--text); }
+.quest-celebrate .quest-type { font-size: 11px; }
+@keyframes qc-in { from { opacity: 0; transform: scale(0.7); } 60% { transform: scale(1.06); } to { opacity: 1; transform: scale(1); } }
+@keyframes qc-out { to { opacity: 0; transform: translateY(-12px); } }
+@media (max-width: 700px) { .quest-celebrate-title { font-size: 30px; } .quest-celebrate-card { padding: 18px 24px; } }
+@media (prefers-reduced-motion: reduce) {
+  .quest-celebrate-card { animation: qc-fade-in 0.3s ease both, qc-out-still 0.5s ease 2.6s both; }
+  @keyframes qc-fade-in { from { opacity: 0; } }
+  @keyframes qc-out-still { to { opacity: 0; } }
+}
+
+/* A race (quest-race.js): place, gate and time at the bottom centre above the control hints; the 3-2-1-GO count in
+   the middle of the screen; the warning when off the route */
+.race-hud {
+  position: fixed;
+  z-index: 26;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 140px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: rgba(12, 16, 22, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 2px solid #ff9d3a;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.race-hud[hidden], .race-count[hidden], .race-warn[hidden] { display: none; }
+.race-hud-gate { font: 650 13px/1 var(--font-sans); color: var(--text-2); }
+.race-hud-time { font: 800 22px/1 var(--font-sans); color: #ff9d3a; }
+.race-count {
+  position: fixed;
+  z-index: 44;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  font: 900 120px/1 var(--font-sans);
+  color: #fff;
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 0 40px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  animation: race-count 0.9s ease-out both;
+}
+.race-count.go { color: #ff9d3a; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 0 40px rgba(255, 157, 58, 0.6); }
+@keyframes race-count { from { opacity: 0; transform: translate(-50%, -50%) scale(1.5); } 25% { opacity: 1; transform: translate(-50%, -50%) scale(1); } to { opacity: 0.85; } }
+.race-warn {
+  position: fixed;
+  z-index: 44;
+  left: 50%;
+  top: 26%;
+  transform: translateX(-50%);
+  padding: 10px 22px;
+  border-radius: 12px;
+  background: rgba(150, 18, 12, 0.82);
+  color: #fff;
+  font: 800 20px/1 var(--font-sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+  animation: race-warn 0.5s steps(2, jump-none) infinite;
+}
+@keyframes race-warn { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .race-warn { animation: none; } .race-count { animation-duration: 0.01s; } }
+.quest-celebrate-medal { margin-top: 4px; font: 800 16px/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
+.medal-gold { color: #ffd34d; } .medal-silver { color: #d9dde3; } .medal-bronze { color: #d58b4c; }
+.race-hud-medal { font: 750 13px/1 var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; }
+.race-hud-medal[data-medal='gold'] { color: #ffd34d; }
+.race-hud-medal[data-medal='silver'] { color: #d9dde3; }
+.race-hud-medal[data-medal='bronze'] { color: #d58b4c; }

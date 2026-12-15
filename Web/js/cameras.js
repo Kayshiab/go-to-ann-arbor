@@ -960,7 +960,8 @@ class CameraSystem {
     const turn = this._lastHeading === undefined ? 0 : Math.atan2(Math.sin(entity.heading - this._lastHeading), Math.cos(entity.heading - this._lastHeading)) / Math.max(dt, 1e-3);
     this._lastHeading = entity.heading;
     this._turn = (this._turn || 0) + (turn - (this._turn || 0)) * (1 - Math.exp(-dt * 4));
-    if (reducedMotion?.matches || !(follow || this.activePresetId === 'pov') || !riding) { this._shake = 0; return; }
+    // (on foot only in a quest's fight, which sets `fightShake`: quest-fight.js)
+    if (reducedMotion?.matches || !(follow || this.activePresetId === 'pov') || (!riding && !cm.fightShake)) { this._shake = 0; return; }
     const shake = this._shake, v = Math.abs(entity.speed || 0);
     const hum = entity.type === 'car' ? 0.004 * clamp01((v - 25) / 20) + (this.raceFeel || 0) * 0.006 * clamp01((v - 45) / 25) : 0;
     const a = shake * 0.05 + hum;

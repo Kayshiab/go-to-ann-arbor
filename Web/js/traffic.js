@@ -3471,6 +3471,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   // reach, `fled` once they've run from it a while
   const pursuit = { units: [], state: 'none', since: 0, still: 0, hidden: 0, nextUnit: 0, fled: false };
   const wanted = createWanted();
+  // Lamp quests: the police held off while a race is on (setPoliceHold): nothing goes on the record, nobody chases
+  let policeHold = false;
   const policeHeli = createPoliceHeli(scene);
   // the cruiser the player just hit, which joins first
   let rammedCop = null;
@@ -3494,7 +3496,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   // the traffic offences never; a hard crash, leaving its scene, ramming a cruiser and running from one only with the
   // police near enough to see it; hurting someone always
   function offence(kind, detail = null, worst = 0, seen = null, again = 2) {
-    if (player.police) return;
+    if (player.police || policeHold) return;
     const when = KINDS[kind]?.stars ?? 'seen';
     wanted.offence(kind, clock, { detail, worst, seen: when === 'always' || (when === 'seen' && (seen ?? policeNear())), again });
     if (kind === 'crash' || kind === 'pedestrian') scene0 = { x: player.x, z: player.z, hurt: kind === 'pedestrian' || !!scene0?.hurt };
@@ -3987,6 +3989,13 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   }
 
   function pursuitTick(dt) {
+    // (held off for a quest's race, quest-race.js: any pursuit called off, the stars kept as they were for after)
+    if (policeHold) {
+      if (pursuit.state !== 'none') endPursuit('a race on');
+      scene0 = null;
+      policeHeli.update(dt, false, null);
+      return;
+    }
     watchTakeoff();
     // (none after one of their own: in a police car, it's all let go)
     if (player.police) {
@@ -4763,6 +4772,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     setCrowdBusy: pedestrianSystem.setBusy,
     setTrafficShare,
     setNotice(fn) { onNotice = fn; },
+    // a quest's race on or off (quest-race.js): the police held off while it's on
+    // how many stars the police have on the player (a race can't be started with any: quest-race.js)
+    get wantedStars() { return wanted.stars; },
+    setPoliceHold(on) { policeHold = !!on; log(`[police] ${on ? 'held off for a race' : 'back on duty'}`); },
     // the static colliders near (x, z): fn(x, z, r) -> a list (controllers.js nearColliders), so a cruiser after the
     // player across the ground goes round the trees and poles (groundClear)
     setColliderQuery(fn) { colliderQuery = fn; },
