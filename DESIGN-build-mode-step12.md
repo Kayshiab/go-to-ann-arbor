@@ -67,3 +67,6 @@ Collapse of unsupported pieces, editing pieces (Fortnite's window and door cut-o
 - `BuildGrid.remove` keeps a per-mesh `userData.pieces` array so the piece moved by the swap is found at once. Roofs aren't in `cells` (only ramps are).
 - controllers.js caches no collider for the player (the roof is looked up each frame), so a broken floor just drops them through the normal fall.
 - Gunshots only call `castWorldRays`, never `chop`, so they can't break pieces.
+- (Review) Many non-building boxes have no `knock`, `thin` or `parked`: semis, buses and plows (`obb`, `rig`, `special`), road-work machines, airport carts (now tagged `vehicle`) and bleachers (`stand`). The brick rule rejects all of them, so only the city's walls give brick.
+- (Review) The pick's reach is measured in 3D from the chest (3 m, plus 0.5 m for the world ray's padding), so a piece two levels up or a wall high overhead is out of reach.
+- (Browser) A level-0 floor on ground that rises across its cell can sit a few centimetres under the ground at its far side, where the ray meets the ground first. Aim at its near part to break it.

@@ -344,10 +344,14 @@ export class BuildMode {
   // a wall of the merged city, not a fence, a trunk or a car). false if it was neither.
   chopWorld(world, player, t0) {
     const c = world?.collider, p = world?.point;
-    if (!c || !p || Math.hypot(p.x - player.position.x, p.z - player.position.z) > PICK_REACH) return false;
+    // (from the chest, in 3D: a piece two levels up or a wall high above is out of reach; the 0.5 m for the world ray's
+    // padding of a box)
+    if (!c || !p || Math.hypot(p.x - player.position.x, p.y - player.position.y - 1.2, p.z - player.position.z) > PICK_REACH + 0.5) return false;
     const piece = c.build;
     if (!piece) {
-      if (world.kind !== 'wall' || c.knock || c.thin || c.parked) return false;
+      // (not a trunk, a fence, a car, a truck, a bus, a road-work machine, an airport cart or a bleacher: those have
+      // knock, thin, parked, obb (turned with their heading), rig, special, vehicle, or a stand to walk on)
+      if (world.kind !== 'wall' || c.knock || c.thin || c.parked || c.obb || c.rig || c.special || c.vehicle || c.stand || c.stepOn || c.ramp) return false;
       this.inventory.brick += BRICK_PER_HIT;
       this.gatherHint();
       this.hitMark(null, false);
