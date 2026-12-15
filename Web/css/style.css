@@ -278,6 +278,37 @@ html.flat-glass .panel, html.flat-glass .popover {
   left: max(var(--edge), env(safe-area-inset-left));
 }
 
+/* The quest being played (quests.js), under the street signs */
+.quest-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  margin-top: 10px;
+  padding: 9px 10px 9px 14px;
+  color: #fff;
+}
+.quest-card.hidden { display: none; }
+.quest-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffcb05;
+}
+.quest-step { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.quest-quit {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+}
+
 .hud-top-right {
   top: var(--edge);
   right: var(--edge);

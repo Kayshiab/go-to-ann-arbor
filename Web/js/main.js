@@ -49,6 +49,7 @@ import { FILLS, fillWindow, stageSize, RENDER_SCALE } from './stage.js';
 import { createDiagFeature, TALK, PICK_UP } from './diag-postcard.js';
 import { GolfPlay } from './golf-play.js';
 import { FishingPlay } from './fishing-play.js';
+import { QuestSystem } from './quests.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -1253,6 +1254,10 @@ async function initApp() {
   // fishing at the town's fishing spots: from one on foot, Fish (fishing-play.js)
   const fishing = new FishingPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs), splash: waterSplash,
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
+  // quests across town (quests.js, QUESTS.md), picked from the toolbar's list
+  const quests = new QuestSystem({ notice: (t, secs) => showNotice(t, secs), panel: document.getElementById('quest-card'), list: document.getElementById('quests-popover'),
+    setRoute: (to) => { mapSystem.waypoint = to; }, clearRoute: (to) => { if (mapSystem.waypoint === to) mapSystem.waypoint = null; } });
+  window.quests = quests;
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -3194,6 +3199,9 @@ async function initApp() {
       case 'KeyF':
         getInOrOut();
         break;
+      case 'KeyJ':
+        document.getElementById('btn-quests')?.click();
+        break;
       case 'KeyV':
         cycleCamera(e.shiftKey ? -1 : 1);
         break;
@@ -3680,6 +3688,7 @@ async function initApp() {
     gamepadControls.update(dt);
     golf.update(dt);
     fishing.update(dt);
+    quests.update(controllerManager.getActiveEntity().position);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -4208,6 +4217,7 @@ async function initApp() {
     stopFilling?.();
     stopFilling = fillWindow(renderer, (w, h) => { stage = { w, h }; fitCameras(); });
     const was = pendingRestore(); if (was) startFrom(was); else golf.resume(); // (a golf round saved at the last close)
+    quests.resume();
   // (on an Xbox too: the runtime's own steps, from 1920x1080, undid its smaller size and left it at 960x540 or full size)
   }, frame: guardedFrame, touch: false, keyboard: false, snapshot, sharp: XBOX || TIER.name !== 'phone', fill: FILLS,
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
