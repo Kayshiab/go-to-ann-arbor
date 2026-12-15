@@ -1436,9 +1436,13 @@ async function initApp() {
     wrecks.push(p);
     log(`[crash] a ${taken.kind} in traffic wrecked at ${Math.round(dvCar * 2.237)} mph`);
   });
+  // for the devil's fire (controllers.js scorch)
+  controllerManager.knockPeople = trafficSystem.knockBy;
   trafficSystem.setPlayerStruckListener?.((vx, vz, speed, type, who = 0) => {
     const cm = who && split.second ? split.second.cm : controllerManager;
     const at = cm.getActiveEntity().position;
+    // in the air over it, flying or on a high jump
+    if (cm.activeMode === 'person' && (cm.entities.person.flying || cm.entities.person.jumping) && at.y - cm.personFloor(at.x, at.z) > 2.5) return;
     audioSystem.cue('thud', at, Math.min(1, 0.5 + speed / 20));
     rumble(who, Math.min(1, 0.5 + speed / 20), Math.min(1, 0.4 + speed / 25), 0.35);
     if (type === 'cyclist') cm.throwRider(speed, vx, vz);
@@ -1663,7 +1667,7 @@ async function initApp() {
   const orbit = { keys: ['Drag'], pad: [STICK.RIGHT], does: 'Orbit' };
   const controlHints = {
     person: [{ keys: ['KeyW', 'KeyS'], does: 'Walk' }, { keys: ['KeyA', 'KeyD'], does: 'Turn' },
-      { pad: [STICK.LEFT], does: 'Walk' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }],
+      { pad: [STICK.LEFT], does: 'Walk' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }, { keys: ['KeyP'], does: 'Character' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }],
     car: [{ keys: ['KeyW', 'KeyS'], pad: [TRIGGER.RT, TRIGGER.LT], does: 'Drive' },
       { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Steer' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Handbrake' },
       { keys: ['KeyG'], pad: [BUTTON.UP], does: 'Launch boat', boat: true },
@@ -3299,6 +3303,15 @@ async function initApp() {
         break;
       case 'KeyJ':
         document.getElementById('btn-quests')?.click();
+        break;
+      case 'KeyP':
+        if (controllerManager.activeMode === 'person') {
+          const c = controllerManager.nextCharacter();
+          showNotice(`${c.name}: ${c.help}`, 4);
+        }
+        break;
+      case 'KeyZ':
+        controllerManager.shootTongue();
         break;
       case 'KeyV':
         cycleCamera(e.shiftKey ? -1 : 1);

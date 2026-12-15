@@ -38,6 +38,7 @@ import {
   TAIL_ROTOR
 } from './helicopter.js';
 import { PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION, PERSON_BONES } from './pedestrians.js';
+import { PlayerCharacter, createCostume } from './characters.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
 import { SPECIALS, SPECIAL_HANDLING, SPECIAL_REVERSE, createSpecialEntity, stepSpecial, liftAction, liftStep, reseatLift, bladeShove, specialsToPrepare } from './special-vehicles.js';
 import { bryantParkLawn } from './landmarks.js';
@@ -256,6 +257,12 @@ const TRAIN_STEP_DOWN = 3;
 const CHUTE_HEIGHT = 7;
 // The helicopter's ceiling: high enough for a long skydive (about half a minute of free fall); audio-sources.js has it too
 const HELI_CEILING = 1500;
+// An angel's flight (m/s): up, down, the glide with neither held, and across; and how high above the ground it goes
+const FLIGHT = { rise: 8, sink: 10, glide: 1.6, speed: 16, ceiling: 150 };
+// Changed back to someone who can't fly higher than this (m) up, they come down under the parachute
+const CHUTE_FROM = 8;
+// The frog's tongue: how far it reaches (m), how fast it shoots out and how fast it hauls the frog in (m/s)
+const TONGUE = { reach: 40, shoot: 90, pull: 28, miss: 14 };
 // The player as they look on foot, on the bike and in the kayak alike (pedestrians.js: the seed dresses them)
 const PLAYER_LOOK = { seed: 4.2, scale: 1.0, girth: 1.02, hair: 0.18 };
 
@@ -634,6 +641,7 @@ class ThirdPersonControllerManager {
       up: ['Space', 'KeyE'],
       down: ['KeyQ', 'KeyC'],
       lookBack: ['KeyX'],
+      power: ['KeyZ'],
       boost: ['ShiftLeft', 'ShiftRight']
     };
     const actionsByCode = new Map(Object.entries(bindings).flatMap(([action, codes]) => codes.map((code) => [code, action])));
@@ -930,9 +938,11 @@ class ThirdPersonControllerManager {
     root.name = 'PlayerPerson';
 
     // One skinned person, posed in world space every frame by its rig (walk, run, turn, jump)
-    const crowd = new PersonCrowd(1, { farDistance: Infinity });
+    const costume = createCostume();
+    const crowd = new PersonCrowd(1, { farDistance: Infinity, costume });
     crowd.meshes.forEach((m) => this.scene.add(m));
     const rig = new PersonRig({ ...PLAYER_LOOK, armSwing: 1.0 });
+    this.character = new PlayerCharacter(this.scene, costume);
 
     // Soft Under-Foot Contact Shadow (AO)
     const shadowGeo = new THREE.PlaneGeometry(0.85, 0.85);
@@ -2756,6 +2766,8 @@ class ThirdPersonControllerManager {
       // a trailer's ramp's edge is a wall to a car beside it, not to one up on it with a wheel or two over the edge
       if (carEntity && c.rampSide && this.onTrailerRamp(pos.x, pos.z, pos.y, sinH, cosH)) continue;
       if (mode === 'person' && this._personStanding?.has(c)) continue;
+      // flying over it
+      if (mode === 'person' && entity?.flying && pos.y > c.maxY) continue;
       // a parked car is a body of its own: the two trade momentum, and it's shoved along and spun (parked-cars.js)
       if (carEntity && c.parked && this.parkedCars) {
         // (its box first: most of those gathered are metres away)
@@ -3242,6 +3254,11 @@ class ThirdPersonControllerManager {
           p._charHidden = true;
         }
       }
+    }
+
+    if (p) {
+      this.character.update(dt, p, !p._charHidden && this.activeMode === 'person' && !p.riding && !p.onBus, !!this.keys.power);
+      if (this.character.breathing) this.scorch(p);
     }
 
     const b = this.entities.cyclist;
@@ -4012,7 +4029,7 @@ class ThirdPersonControllerManager {
     }
     // in water over their head they swim: slower, turning slower, held at the surface; out where it's shallow again
     const swimming = !!p.swimming;
-    const maxSpeed = swimming ? 2.6 : 8.2;
+    const maxSpeed = swimming ? 2.6 : p.flying ? FLIGHT.speed : this.character.current.run || 8.2;
     const turnRate = swimming ? 1.7 : 2.6;
 
     let targetSpeed = 0;
@@ -4065,6 +4082,12 @@ class ThirdPersonControllerManager {
       return;
     }
     if (swimming) { p.swimming = false; p.position.y = Math.max(p.position.y, groundY); log('[swim] the player stood up in the shallows'); }
+    if (p.grapple && this.updateGrapple(p, dt)) return;
+    if (this.character.canFly && (p.flying || this.keys.up)) {
+      this.flyPerson(p, groundY, dt);
+      return;
+    }
+    p.flying = false;
     const JumpLeadTime = 0.085;
     // on their feet (within the step the fall below allows for: running down a hill the body trails the ground a
     // little, eased down to it)
@@ -4076,7 +4099,7 @@ class ThirdPersonControllerManager {
       p.position.y += (groundY - p.position.y) * (1 - Math.exp(-dt * 18));
       if (Math.abs(groundY - p.position.y) < 1e-3) p.position.y = groundY;
       if (p.jumpPrep === 0) {
-        p.verticalVel = 5.2;
+        p.verticalVel = this.character.current.jump || 5.2;
         p.jumping = true;
       }
     }
@@ -4101,6 +4124,129 @@ class ThirdPersonControllerManager {
     }
     this.groundShadow(p, groundY);
     p.grounded = !p.jumping && !(p.jumpPrep > 0);
+  }
+
+  // In the air as the angel (updatePerson): Space rises, Q sinks, neither glides slowly down, till their feet touch
+  flyPerson(p, groundY, dt) {
+    const want = this.keys.up ? FLIGHT.rise : this.keys.down ? -FLIGHT.sink : -FLIGHT.glide;
+    p.verticalVel += (want - p.verticalVel) * Math.min(1, dt * 5);
+    const ceiling = this.getGroundHeight(p.position.x, p.position.z, 'person') + FLIGHT.ceiling;
+    p.position.y = Math.min(p.position.y + p.verticalVel * dt, Math.max(ceiling, groundY));
+    p.flying = p.position.y > groundY || p.verticalVel > 0;
+    if (!p.flying) {
+      p.position.y = groundY;
+      p.verticalVel = 0;
+    }
+    p.jumping = p.flying;
+    p.jumpPrep = 0;
+    p.grounded = !p.flying;
+    this.groundShadow(p, groundY);
+  }
+
+  // Whoever's in the devil's fire, up to about 4 m ahead, is knocked off their feet
+  scorch(p) {
+    const sin = Math.sin(p.heading), cos = Math.cos(p.heading);
+    for (const reach of [1.2, 2.6, 4]) {
+      this.knockPeople?.(p.position.x + sin * reach, p.position.y, p.position.z + cos * reach, 1, sin * 6, cos * 6);
+    }
+  }
+
+  // The first building within the tongue's reach straight ahead, and where on its roof the frog would land; or null
+  tongueTarget(p) {
+    const sin = Math.sin(p.heading), cos = Math.cos(p.heading), y = p.position.y + 1.5;
+    for (let d = 1; d <= TONGUE.reach; d += 0.4) {
+      const x = p.position.x + sin * d, z = p.position.z + cos * d;
+      for (const k of this.nearColliders(x, z, 0.5)) {
+        if (isStadium(k) || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit || k.maxY - (k.minY ?? 0) < 2.2) continue;
+        const top = roofHeightAt(k, x, z);
+        if (!(y > (k.minY ?? -Infinity) && y < top)) continue;
+        // in from the edge, as far as the roof goes
+        let land = null;
+        for (const inset of [1.5, 0.8, 0.2]) {
+          const lx = x + sin * inset, lz = z + cos * inset, roof = roofHeightAt(k, lx, lz);
+          if (Number.isFinite(roof) && roof > y) { land = new THREE.Vector3(lx, roof, lz); break; }
+        }
+        land ||= new THREE.Vector3(x, top, z);
+        // the edge it sticks to, just outside the wall, which they're hauled up to before hopping over
+        const edge = new THREE.Vector3(x - sin * 0.6, land.y + 0.8, z - cos * 0.6);
+        return { edge, land };
+      }
+    }
+    return null;
+  }
+
+  // Z tapped (main.js): the frog's tongue, when they're free to use it
+  shootTongue() {
+    const p = this.entities.person;
+    if (!this.character.current.tongue || this.activeMode !== 'person' || p.grapple || p.fallen || p.chute || p.swimming || p.sitting || p.swing || p.onBus || p.golf || p.fishing) return;
+    const target = this.tongueTarget(p);
+    const from = new THREE.Vector3(p.position.x, p.position.y + 1.5, p.position.z);
+    const end = target ? target.edge.clone()
+      : from.clone().add(new THREE.Vector3(Math.sin(p.heading) * TONGUE.miss, 0, Math.cos(p.heading) * TONGUE.miss));
+    p.grapple = { target, from, end, tip: from.clone(), phase: 'out', t: 0 };
+  }
+
+  // The tongue shooting out, then hauling the frog up to the roof it stuck to, or snapping back from thin air. True
+  // while it has hold of them, so nothing else moves them.
+  updateGrapple(p, dt) {
+    const g = p.grapple;
+    g.t += dt;
+    if (g.phase === 'out' || g.phase === 'back') {
+      const k = Math.min(1, g.t * TONGUE.shoot / Math.max(1, g.from.distanceTo(g.end)));
+      g.tip.lerpVectors(g.from, g.end, g.phase === 'out' ? k : 1 - k);
+      if (k < 1) return false;
+      if (g.phase === 'back') p.grapple = null;
+      else if (g.target) Object.assign(g, { phase: 'pull', t: 0, start: p.position.clone() });
+      else Object.assign(g, { phase: 'back', t: 0 });
+      return false;
+    }
+    const { edge, land } = g.target;
+    const haul = Math.max(0.15, g.start.distanceTo(edge) / TONGUE.pull);
+    const hop = 0.25;
+    if (g.t < haul) {
+      p.position.lerpVectors(g.start, edge, g.t / haul);
+      g.tip.copy(edge);
+    } else {
+      const k = Math.min(1, (g.t - haul) / hop);
+      p.position.lerpVectors(edge, land, k);
+      p.position.y += Math.sin(k * Math.PI) * 0.8;
+      g.tip.copy(edge);
+      if (k === 1) {
+        p.grapple = null;
+        p.position.copy(land);
+        p.flying = false;
+        p.jumping = false;
+        p.speed = p.verticalVel = 0;
+        p.grounded = true;
+        this.personRoof(land.x, land.z, land.y);
+        this.groundShadow(p, land.y);
+        log(`[frog] grappled up to a roof ${Math.round(land.y - g.start.y)} m up`);
+        return true;
+      }
+    }
+    // (in the air: over the walls, and out of the traffic's way)
+    p.flying = p.jumping = true;
+    p.speed = p.verticalVel = 0;
+    p.grounded = false;
+    return true;
+  }
+
+  // On to the next character (P). Changed high in the air to one who can't fly, they're given the parachute, open.
+  nextCharacter() {
+    const p = this.entities.person;
+    const c = this.character.next(p.position);
+    // let go of the tongue
+    if (p.grapple?.phase === 'pull') p.flying = true;
+    p.grapple = null;
+    if (!c.fly && p.flying) {
+      p.flying = false;
+      if (this.activeMode === 'person' && p.position.y - this.personFloor(p.position.x, p.position.z) > CHUTE_FROM) {
+        p.chute = { t: 1, open: 0, pulled: true, held: !!this.keys.up, vx: Math.sin(p.heading) * p.speed, vz: Math.cos(p.heading) * p.speed, sway: 0 };
+        p.walkCamera = true;
+        p.jumping = false;
+      }
+    }
+    return c;
   }
 
   updateCar(dt) {
