@@ -1,7 +1,9 @@
 // Session-only delivery rounds with phone offers. Dependencies are supplied by main.js so the rules can run without the renderer.
 import { deliveryBuildingDistance } from './food-delivery-buildings.js';
 export const DELIVERY_RULES = Object.freeze({ seconds: 120, pickupRadius: 15, dropOffRadius: 5,
-  minDistance: 250, maxDistance: 900, restaurantRadius: 600, arrivalSeconds: 45, acceptanceSeconds: 15, historyLimit: 8, startingRating: 3, maxRating: 5, minimumRating: 2, deliveryRating: 0.25, failureRating: 0.5, hudInterval: 0.1 });
+  minDistance: 250, maxDistance: 900, restaurantRadius: 600, arrivalSeconds: 45, acceptanceSeconds: 15, historyLimit: 8, startingRating: 3, maxRating: 5, minimumRating: 2, deliveryRating: 0.25, failureRating: 0.5, hudInterval: 0.1,
+  // what a delivery pays into the wallet (money.js, student-features), plus a tip of a dollar a rating star
+  pay: 8 });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const usable = (p) => Number.isFinite(p.x) && Number.isFinite(p.z);
 
@@ -79,8 +81,8 @@ export class DeliveryAddressIndex {
 }
 
 export class FoodDelivery {
-  constructor({ restaurants, loadAddresses, position, canInteract, map, deliveryArea = () => null, confirmTeleport = () => true, notice = () => {}, onChange = () => {}, random = Math.random }) {
-    Object.assign(this, { restaurants, loadAddresses, position, canInteract, map, deliveryArea, notice, onChange, random });
+  constructor({ restaurants, loadAddresses, position, canInteract, map, deliveryArea = () => null, confirmTeleport = () => true, notice = () => {}, onChange = () => {}, random = Math.random, pay = () => {} }) {
+    Object.assign(this, { restaurants, loadAddresses, position, canInteract, map, deliveryArea, notice, onChange, random, pay });
     this._confirmTeleport = confirmTeleport;
     this.state = 'idle'; this.round = 0; this.delivered = 0; this.failed = 0; this.declined = 0; this.total = 0;
     this.rating = DELIVERY_RULES.startingRating; this.roundRemaining = 0; this.quota = 2; this.failureReason = '';
@@ -228,7 +230,9 @@ export class FoodDelivery {
     } else {
       action.orders[0].stage = 'delivered'; this.delivered++; this.total++;
       this.rating = Math.min(DELIVERY_RULES.maxRating, this.rating + DELIVERY_RULES.deliveryRating);
-      this.notice(`Delivered! Rating +0.25 · ${this.rating.toFixed(2)}/5`, 3);
+      const earned = DELIVERY_RULES.pay + Math.round(this.rating);
+      this.pay(earned, 'A2 Eats delivery');
+      this.notice(`Delivered! +$${earned} · Rating +0.25 · ${this.rating.toFixed(2)}/5`, 3);
     }
     this._trimHistory(); this._nextStop(); this._changed(); return true;
   }

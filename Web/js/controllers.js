@@ -4694,10 +4694,11 @@ class ThirdPersonControllerManager {
     return true;
   }
 
-  // On to the next character (the comma key). Changed high in the air to one who can't fly, they're given the parachute, open.
-  nextCharacter() {
+  // On to the next character (the comma key), or the one named (`id`, the Character menu). Changed high in the air to
+  // one who can't fly, they're given the parachute, open.
+  nextCharacter(id = null) {
     const p = this.entities.person;
-    const c = this.character.next(p.position);
+    const c = this.character.next(p.position, id);
     // let go of the tongue
     if (p.grapple?.phase === 'pull') p.flying = true;
     p.grapple = null;

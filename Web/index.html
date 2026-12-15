@@ -343,7 +343,9 @@
       <button id="btn-season" class="tool-btn" type="button" popovertarget="season-popover" title="Season" aria-label="Season">
         <svg class="icon" aria-hidden="true"><use href="#i-leaf"/></svg><span class="tool-label">Season</span>
       </button>
-      <button id="btn-character" class="tool-btn" type="button" aria-haspopup="dialog">Character</button>
+      <button id="btn-character" class="tool-btn" type="button" popovertarget="wardrobe-popover" title="Character: who you play, your look and your clothes [U]">
+        <svg class="icon" aria-hidden="true"><use href="#i-wardrobe"/></svg><span class="tool-label">Character</span><kbd data-key="KeyU">U</kbd>
+      </button>
       <button id="btn-teleport" class="tool-btn" type="button" popovertarget="teleport-popover" title="Teleport the active player">
         <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="tool-label">Teleport</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
@@ -374,9 +376,6 @@
       </button>
       <button id="btn-captions" class="tool-btn icon-only" type="button" title="Closed captions [K]" aria-label="Closed captions" aria-pressed="false">
         <svg class="icon" aria-hidden="true"><use href="#i-captions"/></svg>
-      </button>
-      <button id="btn-wardrobe" class="tool-btn icon-only" type="button" popovertarget="wardrobe-popover" title="Wardrobe [U]" aria-label="Wardrobe">
-        <svg class="icon" aria-hidden="true"><use href="#i-wardrobe"/></svg>
       </button>
       <button id="btn-quality" class="tool-btn icon-only" type="button" popovertarget="quality-popover" title="Quality" aria-label="Quality" hidden>
         <svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg>
@@ -433,8 +432,18 @@
     <button class="pop-item tp-btn" data-garage="own" type="button"><span class="pop-name">Your Go Blue car</span><span class="pop-sub">The maize sports car you start in</span></button>
   </div>
 
-  <div id="wardrobe-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Wardrobe">
-    <div class="pop-title">Wardrobe</div>
+  <!-- Character (student-features): who you play (characters.js, comma cycles them), your look (character-editor.js)
+       and your clothes (the wardrobe, michigan-gear.js), in one menu on U -->
+  <div id="wardrobe-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Character">
+    <div class="pop-title">Play as</div>
+    <div role="group" aria-label="Characters">
+      <button class="pop-item tp-btn" data-character="human" type="button" aria-pressed="false"><span class="pop-name">Human</span><span class="pop-sub">No powers</span></button>
+      <button class="pop-item tp-btn" data-character="angel" type="button" aria-pressed="false"><span class="pop-name">Angel</span><span class="pop-sub">Flies: hold Space to rise</span></button>
+      <button class="pop-item tp-btn" data-character="devil" type="button" aria-pressed="false"><span class="pop-name">Devil</span><span class="pop-sub">Breathes fire (Z), runs fast</span></button>
+      <button class="pop-item tp-btn" data-character="frog" type="button" aria-pressed="false"><span class="pop-name">Frog</span><span class="pop-sub">Tongue onto a roof (Z)</span></button>
+    </div>
+    <button id="btn-edit-look" class="pop-item" type="button" aria-haspopup="dialog"><span class="pop-name">Edit face, hair and build…</span></button>
+    <div class="pop-title">Outfit</div>
     <div role="group" aria-label="Outfits">
       <button class="pop-item active" data-outfit="everyday" type="button" aria-pressed="true"><span class="pop-name">Everyday clothes</span></button>
       <button class="pop-item" data-outfit="blockM" type="button" aria-pressed="false"><span class="wardrobe-swatch wardrobe-blue" aria-hidden="true">M</span><span class="pop-name">Block M shirt</span></button>
@@ -511,6 +520,9 @@
     <button id="tp-nightrun" class="pop-item tp-btn" data-teleport="nightrun" type="button"><span class="pop-name">Kerrytown Night Run · Race</span><span class="pop-sub">You and five rivals · 2.1 km · Market to the Rails</span></button>
     <button id="tp-nightrun-attack" class="pop-item tp-btn" data-teleport="nightrun-attack" type="button"><span class="pop-name">Kerrytown Night Run · Time Attack</span><span class="pop-sub">You and your ghost · 2.1 km · 8 gates</span></button>
     <button id="tp-nightrun-sprint" class="pop-item tp-btn" data-teleport="nightrun-sprint" type="button"><span class="pop-name">Kerrytown Sprint · Time Attack</span><span class="pop-sub">The market block · 565 m · 4 gates</span></button>
+    <button class="pop-item tp-btn" data-activity="track" type="button"><span class="pop-name">Monaco racetrack</span><span class="pop-sub">The Circuit de Monaco, alone against the clock · Y</span></button>
+    <button class="pop-item tp-btn" data-activity="trial-north" type="button"><span class="pop-name">Campus time trial · North Campus Loop</span><span class="pop-sub">On foot or by bike, against a pacer</span></button>
+    <button class="pop-item tp-btn" data-activity="trial-central" type="button"><span class="pop-name">Campus time trial · Diag Loop</span><span class="pop-sub">On foot or by bike, against a pacer</span></button>
     <div class="pop-title">Games</div>
     <button id="play-darts" class="pop-item tp-btn" type="button"><span class="pop-name">Parachute Darts</span><span class="pop-sub">Drop over Pioneer High and land on the target</span></button>
     <div class="pop-title">New here?</div>
@@ -634,21 +646,6 @@
   </footer>
 
   <!-- NPC conversation: a quiet HUD card that appears only while speaking to a pedestrian. -->
-  <section id="npc-dialogue-panel" class="panel npc-dialogue" role="dialog" aria-modal="false"
-    aria-labelledby="npc-dialogue-speaker" aria-describedby="npc-dialogue-line" tabindex="-1" hidden>
-    <div class="npc-dialogue-heading">
-      <span id="npc-dialogue-speaker" class="npc-dialogue-speaker">Pedestrian</span>
-      <button id="npc-dialogue-close" class="npc-dialogue-close" type="button" aria-label="Close conversation"
-        aria-keyshortcuts="Escape" title="Close conversation (Escape)">
-        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
-        <span>Close</span>
-      </button>
-    </div>
-    <p id="npc-dialogue-line" class="npc-dialogue-line" aria-live="polite"></p>
-    <div class="npc-dialogue-footer">
-      <span>Use Stop talking or press Escape.</span>
-    </div>
-  </section>
 
   <!-- Bottom-Right: Speed Cluster & Camera Switcher -->
   <div class="hud hud-bottom-right">

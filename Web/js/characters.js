@@ -294,9 +294,9 @@ export class PlayerCharacter {
     for (const [part, hex] of Object.entries(character.colors || {})) this.costume[part].value.setHex(hex);
   }
 
-  // On to the next character, remembered for next time
-  next(position) {
-    const c = CHARACTERS[(CHARACTERS.indexOf(this.current) + 1) % CHARACTERS.length];
+  // On to the next character, or the one named (`id`, from the Character menu), remembered for next time
+  next(position, id = null) {
+    const c = CHARACTERS.find((o) => o.id === id) || CHARACTERS[(CHARACTERS.indexOf(this.current) + 1) % CHARACTERS.length];
     this.wear(c);
     try { localStorage.setItem(SAVED, c.id); } catch { /* not remembered */ }
     this.puff.position.set(position.x, position.y + 0.3, position.z);

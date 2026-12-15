@@ -81,7 +81,7 @@ import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
 import { createUfo } from './ufo.js';
 import { FoamBlaster } from './paintball.js';
 import { SideQuests } from './side-quests.js';
-import { RacingZones } from './racing-zones.js';
+import { RacingZones, RACE_COURSES } from './racing-zones.js';
 import { BaseballPlay } from './baseball-play.js';
 import { FieldGoalPlay } from './fieldgoal-play.js';
 import { CricketPlay } from './cricket-play.js';
@@ -148,8 +148,6 @@ import { buildPools } from './pools.js';
 import { buildOutdoorSeating } from './outdoor-seating.js';
 import { setStreetLife } from './street-life.js';
 import { setSitSpots } from './pedestrian-system.js';
-import { chooseDialogueLine, findTalkTarget } from './npc-interactions.js';
-import { createNpcInteractionRuntime } from './npc-interaction-runtime.js';
 import { buildBallDiamonds } from './ball-diamonds.js';
 import { buildFootballFields } from './football-fields.js';
 import { buildBleachers } from './bleachers.js';
@@ -1161,7 +1159,9 @@ async function initApp() {
   allColliders.forEach((c, i) => { c._at = i; });
   const characterStyle = new CharacterStyle(loadLook());
   const controllerManager = new ThirdPersonControllerManager(scene, allColliders, characterStyle);
-  const characterEditor = new CharacterEditor(renderer, characterStyle, document.getElementById('btn-character'));
+  // (opened from the Character menu's Edit item, U; the menu closes as the editor opens)
+  const characterEditor = new CharacterEditor(renderer, characterStyle, document.getElementById('btn-edit-look'));
+  document.getElementById('btn-edit-look').addEventListener('click', () => document.getElementById('wardrobe-popover')?.hidePopover?.(), true);
   colliderManagers.push(controllerManager);
   controllerManager.knockdowns = knockdowns;
   controllerManager.wireSparks = wireSparks;
@@ -1972,10 +1972,6 @@ async function initApp() {
   const elLocation = document.getElementById('hud-location');
   const elControlsHint = document.getElementById('hud-controls-hint');
   const mdenGearToggle = document.getElementById('mden-gear-toggle');
-  const npcDialoguePanel = document.getElementById('npc-dialogue-panel');
-  const npcDialogueSpeaker = document.getElementById('npc-dialogue-speaker');
-  const npcDialogueLine = document.getElementById('npc-dialogue-line');
-  const npcDialogueClose = document.getElementById('npc-dialogue-close');
   const gamepadControls = new GamepadControls(controllerManager, cameraSystem, {
     onCycleMode: (step) => {
       const modes = ['person', 'car', 'scooter', 'cyclist', 'helicopter', 'kayak', 'track', 'squirrel', 'eagle'];
@@ -2296,7 +2292,6 @@ async function initApp() {
     if (bank) return bank;
     expireBooberReboarding();
     if (cm.activeMode !== 'person' || p.fallen || p.chute) return '';
-    if (npcInteraction.actionLabel) return npcInteraction.actionLabel;
     if (p.booberRide) {
       const trip = trafficSystem.booberTripStatus(p.booberRide);
       if (trip?.phase === 'arrived' && booberRideState.phase === 'en-route') {
@@ -2388,36 +2383,6 @@ async function initApp() {
     }
   }
   mdenGearToggle?.addEventListener('click', toggleMdenOuterwear);
-  function canPlayerTalk() {
-    const cm = controllerManager, p = cm.entities.person;
-    return cm.activeMode === 'person' && !p.fallen && !p.chute && !p.sitting && !p.swing && !p.onBus && !p.swimming
-      && p.grounded !== false && !golf.active && !fishing.active;
-  }
-  const npcInteraction = createNpcInteractionRuntime({
-    getPedestrians: () => trafficSystem.peds,
-    getPlayer: () => controllerManager.entities.person,
-    canPlayerTalk,
-    findTalkTarget,
-    chooseDialogueLine: (previous) => chooseDialogueLine(undefined, previous),
-    beginPlayerConversation: (pedestrian) => trafficSystem.beginPlayerConversation?.(pedestrian) ?? false,
-    endPlayerConversation: (pedestrian) => trafficSystem.endPlayerConversation?.(pedestrian),
-    showDialogue: (notice, conversation) => {
-      if (!npcDialoguePanel) return;
-      npcDialoguePanel.dataset.notice = notice;
-      if (npcDialogueSpeaker) npcDialogueSpeaker.textContent = 'Pedestrian';
-      if (npcDialogueLine) npcDialogueLine.textContent = conversation?.line ?? '';
-      npcDialoguePanel.hidden = false;
-      positionNpcDialogue();
-      npcDialoguePanel.focus({ preventScroll: true });
-    },
-    hideDialogue: (notice) => {
-      if (npcDialoguePanel?.dataset.notice === notice) {
-        npcDialoguePanel.hidden = true;
-        delete npcDialoguePanel.dataset.notice;
-      }
-    }
-  });
-  npcDialogueClose?.addEventListener('click', () => npcInteraction.endConversation());
   // Lamp: a police cruiser's or the ambulance's lights and siren (controllers.js setSiren), L, the pad's up or the
   // touch siren button: on and off while the player drives one, off as they get out or take another (syncSiren, each
   // frame), never saved. Traffic ahead pulls over for it and the police leave a speeding siren be (traffic.js)
@@ -3118,14 +3083,6 @@ async function initApp() {
     noticeEl.classList.add('show');
     noticeTimer = secs;
   }
-  function positionNpcDialogue() {
-    if (!npcDialoguePanel || npcDialoguePanel.hidden) return;
-    if (document.body.classList.contains('split')) { npcDialoguePanel.style.bottom = ''; return; }
-    const controls = document.querySelector('.hud-bottom-center')?.getBoundingClientRect();
-    npcDialoguePanel.style.bottom = controls?.height
-      ? `${Math.max(16, window.innerHeight - controls.top + 14)}px`
-      : '';
-  }
   function tickNotice(dt) {
     // (Lamp: the police's citation is up long enough to read it through, but goes 3 s after the player drives off)
     if (noticeTimer > 3 && noticeEl?.classList.contains('citation') && Math.abs(controllerManager.getActiveEntity()?.speed ?? 0) > 4) noticeTimer = 3;
@@ -3344,7 +3301,7 @@ async function initApp() {
   function getInOrOut(allowGolf = true) {
     if (combat?.knockedOut || controllerManager.entities.person.fallen?.combat) return;
     if (mapSystem.isFullMapOpen || diagDialog.open || golf.dialog.open) return;
-    if (npcInteraction.handleAction() || offer.open || useBankDoor(0, controllerManager, cameraSystem)) return;
+    if (offer.open || useBankDoor(0, controllerManager, cameraSystem)) return;
     expireBooberReboarding();
     const cm = controllerManager;
     const was = cm.activeMode;
@@ -3883,6 +3840,23 @@ async function initApp() {
     }
   }
   syncWardrobe();
+  // who the player plays (characters.js): picked here or cycled with the comma key
+  const characterButtons = document.querySelectorAll('#wardrobe-popover [data-character]');
+  function syncCharacter() {
+    const id = controllerManager.character?.current?.id;
+    for (const button of characterButtons) {
+      button.classList.toggle('active', button.dataset.character === id);
+      button.setAttribute('aria-pressed', String(button.dataset.character === id));
+    }
+  }
+  syncCharacter();
+  for (const button of characterButtons) {
+    button.addEventListener('click', () => {
+      const c = controllerManager.nextCharacter(button.dataset.character);
+      showNotice(`${c.name}: ${c.help}`, 4);
+      syncCharacter();
+    });
+  }
   for (const button of wardrobeButtons) {
     button.addEventListener('click', () => {
       const { outfit, hat } = controllerManager.wardrobe;
@@ -4394,6 +4368,16 @@ async function initApp() {
   // card of its own, Item Hunt's or Mural Detective's, opens it on its own rather than nested in this list)
   const activitiesPopover = document.getElementById('activities-popover');
   activitiesPopover?.addEventListener('click', (e) => { if (e.target.closest('button')) activitiesPopover.hidePopover(); });
+  // (the races with no button of their own elsewhere: the racetrack, and the campus time trials, whose start zone opens
+  // their card as the player arrives in it on foot: racing-zones.js)
+  activitiesPopover?.addEventListener('click', (e) => {
+    const what = e.target.closest('[data-activity]')?.dataset.activity;
+    if (what === 'track') { travelBy('track'); return; }
+    const course = what?.startsWith('trial-') && RACE_COURSES.find((c) => c.id === what.slice(6));
+    if (!course || !foodDelivery.confirmTeleport()) return;
+    selectMode('person');
+    teleportTo(course.zone.x, course.zone.z, Math.PI, 0, true);
+  });
   const landmarkWalk = new LandmarkWalk(LANDMARKS, TELEPORT_LOCATIONS);
   const darts = new ParachuteDarts(scene, controllerManager, (x, z, altitude, heading) => {
     const cm = controllerManager;
@@ -4758,6 +4742,7 @@ async function initApp() {
     },
     map: mapSystem,
     notice: (t, secs) => showNotice(t, secs),
+    pay: (n, why) => money?.pay(n, why),
     onChange: () => {
       foodDeliveryHighlight.update(foodDelivery.targetStatus());
       getInWords = getInNow();
@@ -5000,11 +4985,6 @@ async function initApp() {
     if (golf.keyboardShortcut(e.code)) { e.preventDefault(); return; }
       // (a Night Run's reveal: any key goes straight to the grid; Y does only that)
       if (nightRun.phase === 'reveal' && e.code !== 'KeyF' && nightRun.skipReveal() && e.code === 'KeyY') return;
-      if (e.code === 'Escape' && npcInteraction.activeConversation) {
-        e.preventDefault();
-        npcInteraction.endConversation();
-        return;
-      }
     // One key, one job. The merged student features (student-features) each brought their own keys and many collided;
     // where two still share a key it is by context: Y and U are the squirrel's while one is out, U is the shrine's
     // near the Diag shrine, E works the bank door before the gun.
@@ -5043,11 +5023,11 @@ async function initApp() {
       case 'KeyT':
         if (racetrack.active) backOnTrack();
         break;
-      // U: the squirrel buries or digs up an acorn; at the Diag shrine, its trial; otherwise the wardrobe
+      // U: the squirrel buries or digs up an acorn; at the Diag shrine, its trial; otherwise the Character menu
       case 'KeyU':
         if (acorns.active) acorns.buryOrDig();
         else if (onFoot && (shrineTrial.active || canUseShrine())) { if (!shrineTrial.cycleWeapon()) enterShrineTrial(); }
-        else document.getElementById('btn-wardrobe')?.click();
+        else document.getElementById('btn-character')?.click();
         break;
       case 'Digit7':
         selectCamera('chase', true);
@@ -5073,6 +5053,7 @@ async function initApp() {
         if (onFoot) {
           const c = controllerManager.nextCharacter();
           showNotice(`${c.name}: ${c.help}`, 4);
+          syncCharacter();
         }
         break;
       case 'KeyZ':
@@ -5091,7 +5072,7 @@ async function initApp() {
         audioSystem.setEnabled(!audioSystem.enabled);
         break;
       case 'KeyC':
-        if (onFoot) foamBlaster.toggle();
+        if (onFoot && !controllerManager.entities.person.flying) foamBlaster.toggle();
         break;
       case 'Slash':
         foamBlaster.fire();
@@ -5122,7 +5103,7 @@ async function initApp() {
         toggleSiren();
         break;
       case 'KeyQ':
-        if (onFoot) gun?.toggle();
+        if (onFoot && !controllerManager.entities.person.flying) gun?.toggle();
         break;
       // O: a fight (combat.js), or at the shrine the trial's restart
       case 'KeyO':
@@ -5167,7 +5148,6 @@ async function initApp() {
   window.addEventListener('resize', () => {
     placeModeIndicator();
     fitHints();
-    positionNpcDialogue();
     if (mapSystem.isFullMapOpen) {
       mapSystem.resizeFullCanvas();
       mapSystem.renderFullMap();
@@ -5732,10 +5712,16 @@ async function initApp() {
     }
     for (const event of robbery.takeEvents()) {
       if (!managers[event.player]) continue;
-      if (event.type === 'cash') bankFeedback[event.player] = { text: `Cash collected +$${event.amount}`, remaining: 3 };
-      else if (event.type === 'outcome') bankFeedback[event.player] = {
-        text: bankOutcome[event.outcome] + (event.amount ? ` · Cash deducted $${event.amount}` : ''), remaining: 4
-      };
+      // (the first player's take goes into the one wallet, money.js, and comes out again if they're caught)
+      if (event.type === 'cash') {
+        bankFeedback[event.player] = { text: `Cash collected +$${event.amount}`, remaining: 3 };
+        if (event.player === 0) money?.pay(event.amount, 'bank');
+      } else if (event.type === 'outcome') {
+        bankFeedback[event.player] = {
+          text: bankOutcome[event.outcome] + (event.amount ? ` · Cash deducted $${event.amount}` : ''), remaining: 4
+        };
+        if (event.player === 0 && event.amount) money?.pay(-event.amount, 'bank');
+      }
     }
     const attempt = robbery.getAttempt();
     if (!attempt && incident) trafficSystem.updateRobbery(0, null);
@@ -6080,7 +6066,6 @@ async function initApp() {
       split.drawn && !bankLobbies.get(1) ? split.second.cm.getActiveEntity() : null,
       split.drawn ? split.second.cm.activeMode : null
     );
-    npcInteraction.update();
     updateBankRobbery(dt);
     trialEffects.update(dt);
     mark('player & traffic');
