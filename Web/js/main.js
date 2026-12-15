@@ -44,7 +44,7 @@ import { multiRange, setMultiRangeRenderer } from './multi-range.js';
 import { TIER, XBOX, QUALITY_CHOOSABLE, qualityChoice, setQualityChoice } from './device-tier.js';
 import { FILLS, fillWindow, stageSize, RENDER_SCALE } from './stage.js';
 import { GolfPlay } from './golf-play.js';
-import { QuestSystem } from './quest-missions.js';
+import { QuestSystem as MissionQuests } from './quest-missions.js';
 import { FishingPlay } from './fishing-play.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
@@ -1239,7 +1239,7 @@ async function initApp() {
   const golf = new GolfPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // quests (quests.js): made once the maps are, below; until then there are none
-  let quests = null;
+  let missions = null;
   // fishing at the town's fishing spots: from one on foot, Fish (fishing-play.js)
   const fishing = new FishingPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs), splash: waterSplash,
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
@@ -1595,7 +1595,7 @@ async function initApp() {
     onRadio: (dir) => carRadio.tune(dir),
     // B, as B on the keyboard (not over the map): the horn, or the bicycle's bell
     // (in a quest's fight B is the parry, not the horn: quests.js)
-    onHorn: () => { if (mapSystem.isFullMapOpen || quests?.parry()) return; audioSystem.honk(controllerManager.getActiveEntity()); },
+    onHorn: () => { if (mapSystem.isFullMapOpen || missions?.parry()) return; audioSystem.honk(controllerManager.getActiveEntity()); },
     // the pad's up, as L: a cruiser's or the ambulance's lights and siren
     // (towing, the strobes wait for the pad's up to be let go of before it's held long enough to sling: a sling never
     // flips them too)
@@ -1701,7 +1701,7 @@ async function initApp() {
     if (golf.active) return 'Stop golfing';
     if (fishing.active) return 'Stop fishing';
     if (p.swing) return 'Jump off';
-    const questWords = quests?.hintWords();
+    const questWords = missions?.hintWords();
     if (questWords) return questWords;
     if (!p.sitting && teeToPlay(p) >= 0) return 'Play golf';
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
@@ -1779,7 +1779,7 @@ async function initApp() {
     if (mode === 'car' && controllerManager.entities.car.train) mode = 'train';
     if (mode === 'person' && golf.active) mode = 'golf';
     if (mode === 'person' && fishing.active) mode = 'fishing';
-    if (mode === 'person' && quests?.fighting) mode = 'fight';
+    if (mode === 'person' && missions?.fighting) mode = 'fight';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     const pad = on.kind === 'controller';
     const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys) && !(hint.getIn && !getInWords) && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords)).map((hint) => {
@@ -2170,7 +2170,7 @@ async function initApp() {
     if (was === 'person' && golf.active) { golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
     // a quest's step at its spot (order, grab), or its card closed
-    if ((was === 'person' || was === 'car') && quests?.interact()) return;
+    if ((was === 'person' || was === 'car') && missions?.interact()) return;
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
       const tee = teeToPlay(p);
       if (tee >= 0) { golf.start(tee); return; }
@@ -2947,7 +2947,7 @@ async function initApp() {
     },
     onTeleport: (x, z) => toFishingSpot(x, z) || teleportTo(x, z)
   });
-  quests = new QuestSystem({ scene, cm: controllerManager, mapSystem, notice: (t, secs) => showNotice(t, secs),
+  missions = new MissionQuests({ scene, cm: controllerManager, mapSystem, notice: (t, secs) => showNotice(t, secs),
     // the interact key as the input in use draws it (a keyboard's F, a controller's X), and a tap on the prompt
     keyGlyph: () => {
       const on = input();
@@ -3543,7 +3543,7 @@ async function initApp() {
     gamepadControls.update(dt);
     golf.update(dt);
     fishing.update(dt);
-    quests?.update(dt);
+    missions?.update(dt);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -4062,7 +4062,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); quests?.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }
