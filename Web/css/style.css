@@ -601,6 +601,105 @@ body.hud-minimized .icon-show {
   transform-origin: bottom right;
 }
 
+.mural-quest {
+  width: min(330px, calc(100vw - 24px));
+  min-width: 0;
+  padding: 16px;
+}
+
+.mural-quest-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mural-quest-header h2 { font-size: 18px; }
+.mural-quest p { margin: 8px 0; line-height: 1.45; }
+.mural-quest-progress { color: var(--taxi); font-weight: 650; }
+#mural-quest-clue { color: var(--text-2); }
+
+.mural-quest-hints {
+  margin: 10px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-ctl);
+}
+
+.mural-quest-hints summary {
+  padding: 4px 0;
+  color: var(--taxi);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.mural-quest-hints p { color: var(--text-2); }
+.mural-quest-hints .tool-btn { padding-left: 4px; }
+
+.mural-quest-answers:not([hidden]) {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.mural-quest-answers .pop-item {
+  min-height: 36px;
+  border: 1px solid var(--glass-border);
+}
+
+.mural-quest-postcard {
+  margin: 12px 0 4px;
+  padding: 12px;
+  border: 1px solid #e8ca98;
+  border-radius: 4px;
+  background: #f8eacc;
+  color: #432c25;
+}
+
+.mural-quest-postcard h3 {
+  margin-bottom: 8px;
+  font: 700 16px var(--font-sign);
+}
+
+.mural-quest-stamps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+}
+
+.mural-quest-stamp {
+  padding: 3px;
+  border: 2px dotted #946644;
+  background: #fff5df;
+  font: 650 11px/1.2 var(--font-sign);
+}
+
+.mural-quest-stamp img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin-bottom: 4px;
+}
+
+.mural-quest-stamp span {
+  display: block;
+  margin-top: 2px;
+  color: #6a4b3c;
+  font-weight: 500;
+}
+
+.mural-quest-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+#mural-quest-download { background: var(--taxi); color: var(--taxi-ink); }
+#mural-quest-download:disabled { opacity: 0.65; cursor: wait; }
+
 .popover:not(:popover-open) {
   opacity: 0;
   transform: translateY(-4px) scale(0.98);

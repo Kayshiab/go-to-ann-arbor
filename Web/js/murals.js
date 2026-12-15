@@ -30,7 +30,7 @@ export { MURALS };
 // Each is our own painting in the spirit of the work as it's described (its subject, motifs and palette), not a copy
 // of it. All of them share one 2048 px picture, 512 px a mural, and are drawn as one mesh. Where each is: art-places.js.
 
-const SLOT = 512, ATLAS = 2048, PER = ATLAS / SLOT;
+const SLOT = 512;
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -285,26 +285,34 @@ function paintLabyrinth(c, W, H, R, glow) {
 }
 
 // The murals as one mesh on their walls, all painted into one picture
-export function buildMurals(group) {
+export function buildMurals(group, murals = MURALS.filter((mural) => mural.picture)) {
+  let perRow = 1;
+  while (perRow * perRow < murals.length) perRow *= 2;
+  const atlasSize = perRow * SLOT;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = ATLAS;
+  canvas.width = canvas.height = atlasSize;
   const ctx = canvas.getContext('2d');
   const pos = [], nor = [], uv = [], idx = [];
   const own = []; // murals shown from a picture of their own, at its full size: { m, pos, nor, uv }
+  const previews = new Map();
   const offs = [];
-  MURALS.forEach((m, i) => {
-    // only murals with a real picture of them go on their walls; the rest are pins on the map until one comes
-    if (!m.picture) return;
-    const sx = (i % PER) * SLOT, sy = Math.floor(i / PER) * SLOT;
+  murals.forEach((m, i) => {
+    const sx = (i % perRow) * SLOT, sy = Math.floor(i / perRow) * SLOT;
     if (!m.picture) {
-    const ar = m.w / m.h, W = SLOT * ar, H = SLOT;
-    ctx.save(); ctx.beginPath(); ctx.rect(sx, sy, SLOT, SLOT); ctx.clip();
-    ctx.translate(sx, sy); ctx.scale(1 / ar, 1);
-    PAINT[m.paint](ctx, W, H, rng(i * 7919 + 13));
-    // a little wear: the wall's own texture showing through
-    const R = rng(i + 101);
-    for (let k = 0; k < 500; k++) { ctx.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + R() * 0.05})`; ctx.fillRect(R() * W, R() * H, 2 + R() * 6, 1 + R() * 3); }
-    ctx.restore();
+      const ar = m.w / m.h, W = SLOT * ar, H = SLOT;
+      ctx.save(); ctx.beginPath(); ctx.rect(sx, sy, SLOT, SLOT); ctx.clip();
+      ctx.translate(sx, sy); ctx.scale(1 / ar, 1);
+      PAINT[m.paint](ctx, W, H, rng(i * 7919 + 13));
+      // a little wear: the wall's own texture showing through
+      const R = rng(i + 101);
+      for (let k = 0; k < 500; k++) { ctx.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + R() * 0.05})`; ctx.fillRect(R() * W, R() * H, 2 + R() * 6, 1 + R() * 3); }
+      ctx.restore();
+      const preview = document.createElement('canvas');
+      // Keep enough detail for the downloadable postcard as well as the notebook.
+      preview.width = SLOT;
+      preview.height = Math.round(preview.width / ar);
+      preview.getContext('2d').drawImage(canvas, sx, sy, SLOT, SLOT, 0, 0, preview.width, preview.height);
+      previews.set(m.paint, preview.toDataURL());
     }
     // on the wall, its foot on the ground in front of it
     const [ax, az] = m.a, [bx, bz] = m.b, len = Math.hypot(bx - ax, bz - az);
@@ -333,8 +341,8 @@ export function buildMurals(group) {
     const P = m.picture ? { m, pos: [], nor: [], uv: [], aspect: mw / mh } : null;
     if (P) own.push(P);
     const [qp, qn, qu] = P ? [P.pos, P.nor, P.uv] : [pos, nor, uv], base = qp.length / 3;
-    const u0 = P ? (m.picture.cropX?.[0] ?? 0) : sx / ATLAS, u1 = P ? (m.picture.cropX?.[1] ?? 1) : (sx + SLOT) / ATLAS;
-    const v1 = P ? 1 - m.picture.crop[0] : 1 - sy / ATLAS, v0 = P ? 1 - m.picture.crop[1] : 1 - (sy + SLOT) / ATLAS;
+    const u0 = P ? (m.picture.cropX?.[0] ?? 0) : sx / atlasSize, u1 = P ? (m.picture.cropX?.[1] ?? 1) : (sx + SLOT) / atlasSize;
+    const v1 = P ? 1 - m.picture.crop[0] : 1 - sy / atlasSize, v0 = P ? 1 - m.picture.crop[1] : 1 - (sy + SLOT) / atlasSize;
     for (const [s, y, u, v] of [[-0.5, y0, u0, v0], [0.5, y0, u1, v0], [0.5, y1, u1, v1], [-0.5, y1, u0, v1]]) {
       qp.push(mx + rx * mw * s, y, mz + rz * mw * s); qn.push(nx, 0, nz); qu.push(u, v);
     }
@@ -369,6 +377,6 @@ export function buildMurals(group) {
       pm.map = t; pm.color.set(0xffffff); pm.visible = true; pm.needsUpdate = true;
     }).catch((e) => log(`[murals] no picture for ${P.m.short}: ${e}`));
   }
-  log(`[murals] ${own.length} of ${MURALS.length} on their walls, out from the measured line by ${offs.join(' ')} m`);
-  return { count: own.length };
+  log(`[murals] ${murals.length} on their walls, out from the measured line by ${offs.join(' ')} m`);
+  return { count: murals.length, previews };
 }

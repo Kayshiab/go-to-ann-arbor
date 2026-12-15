@@ -22,6 +22,7 @@ import { buildLivery } from './gallup-livery.js';
 import { buildCityGrid, restoreCityGrid } from './city-grid.js';
 import { buildOutskirts, paintTown } from './outskirts.js';
 import { buildLandmarks } from './landmarks.js';
+import { buildMurals } from './murals.js';
 import { buildRailways } from './railways.js';
 import { pumpSpots, canopyFootprints, insideCanopy } from './gas-stations.js';
 import { buildParkedCars } from './parked-cars.js';
@@ -71,6 +72,7 @@ import { createWireSparks } from './wire-sparks.js';
 import { createWallDebris } from './wall-debris.js';
 import { createLooseCargo } from './car-cargo.js';
 import { CityMapSystem } from './city-map.js';
+import { createMuralQuest, QUEST_MURALS } from './mural-quest.js';
 import { setupSceneCulling, updateSceneCulling, cullAlso, showShadowStandIns } from './scene-culling.js';
 import { installNodeFrameIds } from './node-frame-ids.js';
 import { loadTerrain, setPools, setOnTerrain, groundHeight, waterLevel, nearestWater, riverDepth, streamGround, updateGroundStreaming, putStreamedGround, streamNear, groundStreamCenter } from './terrain.js';
@@ -453,6 +455,8 @@ async function initApp() {
   markInit('outskirts');
   await showLoadingStage('Building the Big House...');
   const landmarks = live.keep('landmarks', () => cityPart((g) => buildLandmarks(g), { cull: setupSceneCulling, still: true }), { inputs: [heights], from: [CITY_MAP, 'js/stadium-geodata.js', 'js/campus-landmarks.js', 'js/merge-static.js', 'js/landmarks.js'] });
+  const muralsPart = live.keep('muralQuestArt', () => cityPart((g) => buildMurals(g, QUEST_MURALS), { still: true }),
+    { inputs: [heights], from: ['js/art-places.js', 'js/murals.js', 'js/mural-quest.js'] });
   // the parking structures, to drive up floor by floor; they stand in for the survey's blocks (parking-structures.js)
   const parkingPart = await live.keep('parkingStructures', () => cityPart((g) => buildParkingStructures(g), { cull: setupSceneCulling, still: true }),
     { inputs: [heights], from: ['js/parking-structures.js', 'data/parking-structures.json'] });
@@ -861,7 +865,7 @@ async function initApp() {
     { inputs: [heights, crowLimit], from: ['js/crow-flocks.js', 'js/crow-flock-motion.js'] });
   // the rooms behind the shopfronts' glass, near the player: furniture and people (shop-interiors.js)
   const shopRoomsPart = live.keep('shopRooms', () => cityPart((g) => createShopInteriors(g)), { inputs: [blocks], from: ['js/shop-interiors.js', 'js/shop-holiday.js', 'js/shop-kits.js', 'js/shop-kits-b.js', 'js/shop-kits-c.js', 'js/shop-kit-core.js', 'js/shop-types.js'] });
-  const parts = [rigsPart, specialsPart, shopRoomsPart, grid, bandShellPart, restroomsPart, draftedPart, cascadesPart, riverPeoplePart, animalsPart, crowsPart, outskirtsPart, landmarks, blocks, details, traffic, highway, arterial, farCityPart, roadPaint, controlsPart, pedSignalsPart, midblockPart, signsPart, railPart, parkedPart, launchesPart, liveryPart, roadWorkPart, potholesPart, humpsPart, cartsPart, planesPart, scootersPart, racksPart, poolsPart, seatingPart, diamondsPart, footballPart, bleachersPart, roundaboutsPart, barriersPart, docksPart, skatePart, mtbPart, b2bPart, bikeRoutesPart, parkingPart, airportPart, moonPart, starsPart, helipadsPart, brickPart, polesPart];
+  const parts = [rigsPart, specialsPart, shopRoomsPart, grid, bandShellPart, restroomsPart, draftedPart, cascadesPart, riverPeoplePart, animalsPart, crowsPart, outskirtsPart, landmarks, muralsPart, blocks, details, traffic, highway, arterial, farCityPart, roadPaint, controlsPart, pedSignalsPart, midblockPart, signsPart, railPart, parkedPart, launchesPart, liveryPart, roadWorkPart, potholesPart, humpsPart, cartsPart, planesPart, scootersPart, racksPart, poolsPart, seatingPart, diamondsPart, footballPart, bleachersPart, roundaboutsPart, barriersPart, docksPart, skatePart, mtbPart, b2bPart, bikeRoutesPart, parkingPart, airportPart, moonPart, starsPart, helipadsPart, brickPart, polesPart];
   for (const part of parts) {
     scene.add(part.group);
     cullAlso(part.culled);
@@ -2092,6 +2096,7 @@ async function initApp() {
     if (fishing.active) fishing.quit();
     talk.stop();
     courier.quit(null);
+    muralQuest.reset();
     p.fallen = null;
     // (and the computer judged afresh: see watchWork)
     save('slowWork', null);
@@ -3257,6 +3262,7 @@ async function initApp() {
     },
   });
 
+  const muralQuest = createMuralQuest({ controller: controllerManager, map: mapSystem, previews: muralsPart.made.previews });
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.workSites = (roadWork?.closures || []).map((e) => ({ x: e.sx + e.dx * e.len / 2, z: e.sz + e.dz * e.len / 2 }));
@@ -4161,6 +4167,7 @@ async function initApp() {
     hunt.update();
     landmarkTour.update(controllerManager.getActiveEntity().position);
     if (!XBOX || radarTick || mapSystem.isFullMapOpen) mapSystem.update();
+    muralQuest.update();
     placeChampionSign();
     // (by the clock, as the weather is: a frame of play counts at most 0.05 s, and none while the page was hidden)
     if (lightingSystem.activePresetId === 'now' && Date.now() - nowCheckedAt > 60e3) {

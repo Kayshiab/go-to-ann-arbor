@@ -110,6 +110,7 @@
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.2s-6.6-5.7-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.5-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10" r="2.4"/></symbol>
       <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4.5h11.5l-2 4 2 4H5"/></symbol>
       <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6 9 4.5zM9 4.5v13M15 6.6v13"/></symbol>
+      <symbol id="i-notebook" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M3 8h4M3 12h4M3 16h4M11 8h4M11 12h4"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
       <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3.5 3.5l17 17M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.4 3.2M6.6 6.6A15.6 15.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.6 0 3.1-.4 4.4-1.1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/></symbol>
       <symbol id="i-sound" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4V4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></symbol>
@@ -132,6 +133,7 @@
       <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></symbol>
       <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.4" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11m-4-4 4 4 4-4M4.5 16v3.5h15V16"/></symbol>
     </defs>
   </svg>
 
@@ -201,6 +203,9 @@
       <button id="btn-foam-blaster" class="tool-btn" type="button" aria-label="Nerf Blaster" aria-keyshortcuts="P" aria-pressed="false" title="Equip foam blaster on foot [P]">
         <span class="foam-icon" aria-hidden="true"></span><span class="tool-label">Nerf Blaster</span><kbd data-key="KeyP">P</kbd>
       </button>
+      <button id="btn-mural-quest" class="tool-btn" type="button" popovertarget="mural-quest" aria-label="Mural Detective" title="Mural Detective">
+        <svg class="icon" aria-hidden="true"><use href="#i-notebook"/></svg><span class="tool-label">Mural Detective</span>
+      </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <button id="btn-record" class="tool-btn icon-only" type="button" title="Record a video" aria-label="Record a video" aria-pressed="false">
         <svg class="icon" aria-hidden="true"><use href="#i-record"/></svg><span class="rec-time" hidden></span>
@@ -219,6 +224,39 @@
       </button>
     </div>
   </div>
+
+  <section id="mural-quest" class="popover mural-quest" popover data-side="below" data-anchor="hud-toolbar" aria-labelledby="mural-quest-title">
+    <div class="mural-quest-header">
+      <h2 id="mural-quest-title">Mural Detective</h2>
+      <button class="tool-btn icon-only" type="button" popovertarget="mural-quest" popovertargetaction="hide" aria-label="Close notebook">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <p id="mural-quest-progress" class="mural-quest-progress" role="status"></p>
+    <p id="mural-quest-clue" tabindex="-1"></p>
+    <details id="mural-quest-hints" class="mural-quest-hints" hidden>
+      <summary>Closer hint</summary>
+      <p id="mural-quest-hint"></p>
+      <button id="mural-quest-map" class="tool-btn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>Show on map
+      </button>
+    </details>
+    <p id="mural-quest-status" role="status"></p>
+    <div id="mural-quest-answers" class="mural-quest-answers" role="group" aria-label="Answer choices" hidden></div>
+    <section id="mural-quest-postcard" class="mural-quest-postcard" aria-labelledby="mural-quest-postcard-title" tabindex="-1" hidden>
+      <h3 id="mural-quest-postcard-title">Postcard from Ann Arbor</h3>
+      <ol id="mural-quest-stamps" class="mural-quest-stamps" role="list"></ol>
+    </section>
+    <div id="mural-quest-actions" class="mural-quest-actions" hidden>
+      <button id="mural-quest-download" class="tool-btn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download PNG
+      </button>
+      <button id="mural-quest-replay" class="tool-btn" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>Replay route
+      </button>
+    </div>
+    <p id="mural-quest-download-status" role="status" hidden></p>
+  </section>
 
   <!-- Reset: everything back where a first play starts -->
   <form id="hunt-setup" class="popover hunt-card" popover data-anchor="hud-toolbar" data-side="below">
