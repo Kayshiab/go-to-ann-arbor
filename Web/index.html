@@ -97,6 +97,7 @@
       <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.4" r="2"/><path d="M12.3 8.2 10.8 13.8M10.8 13.8 9.2 17.2 7.2 20.5M10.8 13.8l2.4 3 1.6 3.8M12.3 8.6 9.6 10.2l-.8 2.6M12.3 8.6l2.1 2.4 2.4.8"/></symbol>
       <symbol id="i-car" viewBox="0 0 24 24"><path d="m5.2 10.5 1.4-4.1A2.2 2.2 0 0 1 8.7 4.8h6.6a2.2 2.2 0 0 1 2.1 1.6l1.4 4.1"/><rect x="3" y="10.5" width="18" height="6.5" rx="2"/><path d="M6 17v2.6M18 17v2.6M6.6 13.8h1.6M15.8 13.8h1.6"/></symbol>
       <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.6"/><circle cx="18.5" cy="16.5" r="3.6"/><path d="M5.5 16.5 9.3 9.6h6.3M11.6 16.5 9.3 9.6M11.6 16.5l4-6.9M5.5 16.5h6.1M15.6 9.6l2.9 6.9M15.6 9.6 14.8 7h2.4M8 8.4h2.8"/></symbol>
+      <symbol id="i-scooter" viewBox="0 0 24 24"><circle cx="5.5" cy="17.5" r="2.6"/><circle cx="18.5" cy="17.5" r="2.6"/><path d="M8.1 17.5h7.8M15.9 17.5 13.4 4.5h-2.6M13.4 4.5h2.4"/></symbol>
       <symbol id="i-heli" viewBox="0 0 24 24"><path d="M3.5 4h15M11 4v3.2"/><path d="M6 12.2a5 5 0 0 1 5-5h1.6a4.4 4.4 0 0 1 4.4 4.4V15H8.8A2.8 2.8 0 0 1 6 12.2z"/><path d="M17 11h4.2M21.2 8.8v4.4M7 19h10.5M9.5 15v4M15 15v4"/></symbol>
       <symbol id="i-kayak" viewBox="0 0 24 24"><path d="M2.5 15.5c3 1.6 6.2 2.2 9.5 2.2s6.5-.6 9.5-2.2c-3-1.4-6.2-2-9.5-2s-6.5.6-9.5 2z"/><path d="M5 5.5 19 20M4 4.5l2.2.4.4 2.2M20 21l-2.2-.4-.4-2.2"/></symbol>
       <symbol id="i-golden" viewBox="0 0 24 24"><path d="M3 17.5h18M7 17.5a5 5 0 0 1 10 0M12 5v3M5.6 9.6l2 1.6M18.4 9.6l-2 1.6M7.5 21h9"/></symbol>
@@ -324,6 +325,9 @@
       <button id="mode-car" class="mode-btn active" data-mode="car" type="button" title="Car [2]">
         <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="mode-label">Drive</span><kbd data-key="Digit2">2</kbd>
       </button>
+      <button id="mode-scooter" class="mode-btn" data-mode="scooter" type="button" title="Scooter: a rental e-scooter right here">
+        <svg class="icon" aria-hidden="true"><use href="#i-scooter"/></svg><span class="mode-label">Scooter</span>
+      </button>
       <button id="mode-cyclist" class="mode-btn" data-mode="cyclist" type="button" title="Cyclist [3]">
         <svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="mode-label">Cycle</span><kbd data-key="Digit3">3</kbd>
       </button>
@@ -423,6 +427,7 @@
     <div class="pop-title">Travel by</div>
     <button class="pop-item pop-mode" data-mode="person" type="button"><svg class="icon" aria-hidden="true"><use href="#i-walk"/></svg><span class="pop-name">Walk</span></button>
     <button class="pop-item pop-mode" data-mode="car" type="button"><svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="pop-name">Drive</span></button>
+    <button class="pop-item pop-mode" data-mode="scooter" type="button"><svg class="icon" aria-hidden="true"><use href="#i-scooter"/></svg><span class="pop-name">Scooter</span></button>
     <button class="pop-item pop-mode" data-mode="cyclist" type="button"><svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg><span class="pop-name">Cycle</span></button>
     <button class="pop-item pop-mode" data-mode="helicopter" type="button"><svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="pop-name">Fly</span></button>
     <button class="pop-item pop-mode" data-mode="kayak" type="button"><svg class="icon" aria-hidden="true"><use href="#i-kayak"/></svg><span class="pop-name">Paddle</span></button>

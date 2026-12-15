@@ -198,6 +198,9 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       restTime: 0,
       socialTime: 0,
       conversation: null,
+      chatUntil: 0, // stopped for a word with the player (street-talk.js) until then, facing (chatX, chatZ)
+      chatX: 0,
+      chatZ: 0,
       avoidUntil: 0,
       avoidCheck: 0,
       avoidSpeed: 0,
@@ -1158,7 +1161,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       p.pause = 1.5 + Math.random() * 3;
       p.restTime = clock + 35 + Math.random() * 55;
     }
-    let vMax = avoiding ? p.avoidSpeed : p.pause > 0 || p.conversation ? 0 : p.speed;
+    let vMax = avoiding ? p.avoidSpeed : p.pause > 0 || p.conversation || clock < p.chatUntil ? 0 : p.speed;
     // Lamp: caught out in the street as the hand starts flashing, or still in it on the steady hand, they hurry the
     // rest of the way over
     if (p.node && !avoiding && vMax > 0 && curbProgress(p) > KERB + 0.3 && curbProgress(p) < p.len - 1 && walkPhase(p).state !== 'walk') vMax *= 1.4;
@@ -1343,7 +1346,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     meetingCells.clear();
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (!p.placed || p.node || p.seat || !(p.route?.edge || p.route?.chain) || p.conversation || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
+      if (!p.placed || p.node || p.seat || !(p.route?.edge || p.route?.chain) || p.conversation || clock < p.chatUntil || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
       const ix = Math.floor(p.x * 0.5), iz = Math.floor(p.z * 0.5);
       let partner = null;
       for (let dx = -1; dx <= 1 && !partner; dx++) {
@@ -1352,7 +1355,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
           if (!list) continue;
           for (let k = 0; k < list.length; k++) {
             const q = list[k];
-            if (q.conversation || p.route.block !== q.route.block) continue;
+            if (q.conversation || clock < q.chatUntil || p.route.block !== q.route.block) continue;
             const mdx = p.x - q.x, mdz = p.z - q.z;
             const distSq = mdx * mdx + mdz * mdz;
             if (distSq < 0.5625 || distSq > 4 || Math.random() > 0.15) continue;
@@ -1554,7 +1557,8 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       fx += p.uz * lateral;
       fz -= p.ux * lateral;
     }
-    const heading = diving ? p.diveHeading : partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
+    const heading = diving ? p.diveHeading : clock < p.chatUntil ? Math.atan2(p.chatX - p.x, p.chatZ - p.z)
+      : partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
       : Math.abs(sideStep) > 0.01 ? Math.atan2(p.uz * Math.sign(sideStep), -p.ux * Math.sign(sideStep))
       : Math.atan2(fx, fz);
     // Lamp: an umbrella up in the rain (not running), near the camera only
@@ -1792,7 +1796,43 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
 
   function setRailCrossings(list) { rails = list || []; }
 
-  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setHitListener(fn) { onHit = fn; }, knockBy, onRiderHit: (x, z, speed) => onHit?.(x, z, speed) };
+  // Talking with the player on foot (street-talk.js). `talkable`: the one nearest (x, z) within `reach` who can be
+  // spoken to (out, on their feet or sitting, not out in the road on a crosswalk), where the one ahead along (fx, fz)
+  // counts as nearer, as getting into a car does (controllers.js enterOrExit); `front` asks only for someone right
+  // ahead, and `skip(p)` leaves out whoever it says. No new people and nothing drawn: it only picks one of the crowd
+  // already out.
+  function talkable(x, z, fx, fz, reach, front = false, skip = null) {
+    let best = null, bestScore = Infinity;
+    for (let i = 0; i < NUM_PEDS; i++) {
+      const p = peds[i];
+      if (!p.placed || p.ragdoll || p.node || p.returning || clock - p.diveStart < PEDESTRIAN_DIVE_DURATION) continue;
+      const dx = p.x - x, dz = p.z - z;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+      const d = Math.hypot(dx, dz);
+      if (d > reach) continue;
+      const ahead = d < 0.3 ? 1 : (dx * fx + dz * fz) / d;
+      if (front && ahead < 0.5) continue;
+      if (skip?.(p)) continue;
+      const score = d * (1 - 0.45 * ahead);
+      if (score < bestScore) { bestScore = score; best = p; }
+    }
+    return best;
+  }
+  // stopped (a runner isn't: they answer on the move), facing the player at (x, z), for `secs` more; any chat with
+  // someone else is over
+  function holdForTalk(p, x, z, secs) {
+    if (p.conversation) endConversation(p.conversation);
+    if (p.speed < 2.4) p.chatUntil = clock + secs;
+    p.chatX = x;
+    p.chatZ = z;
+  }
+  function releaseTalk(p) {
+    p.chatUntil = 0;
+    p.socialTime = Math.max(p.socialTime, clock + 20);
+  }
+
+  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setHitListener(fn) { onHit = fn; }, knockBy, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
+    talkable, holdForTalk, releaseTalk };
 }
 
 export { createPedestrianSystem, setSitSpots };

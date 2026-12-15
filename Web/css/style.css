@@ -1773,6 +1773,20 @@ body.touch-enabled .pop-item { min-height: 44px; }
 }
 .diag-prompt[hidden] { display: none; }
 
+/* Talking with people on the street (street-talk.js): a speech bubble over the head of whoever's talking, placed each
+   frame where the view shows them, its tail pointing down at them */
+.talk-bubble {
+  position: fixed; left: 0; top: 0; transform: translate(-50%, -100%); max-width: min(360px, 70vw); width: max-content;
+  padding: 10px 16px; border-radius: 14px; background: rgba(12, 16, 22, 0.82); color: #fff; text-align: center;
+  font: 500 18px/1.35 system-ui, sans-serif; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 45;
+}
+.talk-bubble::after {
+  content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -8px;
+  border: 8px solid transparent; border-bottom: 0; border-top-color: rgba(12, 16, 22, 0.82);
+}
+.talk-bubble.show { opacity: 1; }
+@media (max-width: 700px) { .talk-bubble { font-size: 14px; padding: 8px 12px; } }
+
 /* Recording mode: the button turns red with the time running while a video records */
 #btn-record[aria-pressed="true"] { color: #ff4d4d; background: rgba(255, 60, 60, 0.14); }
 #btn-record[aria-pressed="true"] .icon { animation: rec-pulse 1.2s ease-in-out infinite; }

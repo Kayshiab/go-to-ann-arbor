@@ -50,6 +50,7 @@ import { createDiagFeature, TALK, PICK_UP } from './diag-postcard.js';
 import { GolfPlay } from './golf-play.js';
 import { FishingPlay } from './fishing-play.js';
 import { QuestSystem } from './quests.js';
+import { StreetTalk } from './street-talk.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -1258,6 +1259,9 @@ async function initApp() {
   const quests = new QuestSystem({ notice: (t, secs) => showNotice(t, secs), panel: document.getElementById('quest-card'), list: document.getElementById('quests-popover'),
     setRoute: (to) => { mapSystem.waypoint = to; }, clearRoute: (to) => { if (mapSystem.waypoint === to) mapSystem.waypoint = null; } });
   window.quests = quests;
+  // the people on the street talk to the player on foot who comes near (street-talk.js)
+  const talk = new StreetTalk({ cm: controllerManager, traffic: trafficSystem, camera: () => cameraSystem.camera,
+    canvas: renderer.domElement, split: () => split.drawn, busy: () => golf.active || fishing.active || mapSystem.isFullMapOpen });
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -1600,8 +1604,8 @@ async function initApp() {
   const mdenGearToggle = document.getElementById('mden-gear-toggle');
   const gamepadControls = new GamepadControls(controllerManager, cameraSystem, {
     onCycleMode: (step) => {
-      const modes = ['person', 'car', 'cyclist', 'helicopter', 'kayak'];
-      travelBy(modes[(modes.indexOf(controllerManager.activeMode) + step + modes.length) % modes.length]);
+      const modes = ['person', 'car', 'scooter', 'cyclist', 'helicopter', 'kayak'];
+      travelBy(modes[(modes.indexOf(shownMode()) + step + modes.length) % modes.length]);
     },
     onCycleCamera: cycleCamera,
     onGetInOut: getInOrOut,
@@ -1820,6 +1824,8 @@ async function initApp() {
   const dialScale = { max: 0 };
   function buildDial(mode, drive = null) {
     // a car whose top speed is past the usual scale (the sports car, the performance EV) gets a bar that reaches it
+    // (a scooter's bar to 20 mph: it's governed to 15)
+    if (onScooter()) { dialScale.max = 20; return; }
     dialScale.max = Math.max((mode === 'kayak' && controllerManager.entities.kayak.boat === 'motorboat' ? 50 : topSpeedMph[mode]) || 80, mode === 'car' && drive?.speed ? drive.speed * 2.237 : 0);
   }
 
@@ -1909,15 +1915,17 @@ async function initApp() {
   function showMode(mode) {
     touchControls.setMode(controllerManager.activeMode);
     gamepadControls.reset();
+    // (a scooter rides as a car, but lights its own button: shownMode)
+    const shown = shownMode(mode);
     modeButtons.forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-mode') === mode);
+      btn.classList.toggle('active', btn.getAttribute('data-mode') === shown);
     });
     document.body.dataset.mode = mode;
     placeModeIndicator();
     // the touch bar's first button shows how the player travels now, its list which one
-    const modeIcon = document.querySelector(`#mode-switch [data-mode="${mode}"] use`)?.getAttribute('href');
+    const modeIcon = document.querySelector(`#mode-switch [data-mode="${shown}"] use`)?.getAttribute('href');
     if (modeIcon) document.querySelector('#cb-mode use')?.setAttribute('href', modeIcon);
-    document.querySelectorAll('.pop-mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    document.querySelectorAll('.pop-mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === shown));
     const ent = controllerManager.getActiveEntity();
     if (elMode) setDialName(ent.label);
     jumpOut = false;
@@ -1928,6 +1936,8 @@ async function initApp() {
   // it's already close by (the car the player just stepped out of), when the player simply takes it
   function travelBy(mode) {
     const cm = controllerManager;
+    if (mode === 'scooter') { rideScooter(); return; }
+    if (mode === 'car' && onScooter()) { scooterToCar(); return; }
     if (mode === 'car' && GROUND_KINDS.has(cm.entities.car.machine) && !airportPart.made.groundHeld) retakeGround();
     if (mode === cm.activeMode || !cm.entities[mode]) { selectMode(mode); return; }
     // out of a car on the move or the helicopter in the air: on foot as F does it (thrown out, or a jump); into
@@ -1944,6 +1954,12 @@ async function initApp() {
         showNotice('Move closer to water to paddle');
         return;
       }
+    }
+    // (Drive far from a scooter left standing: it stays there, and the player's own car comes back at its start)
+    if (mode === 'car' && !close && cm.carLook?.kind === 'escooter') {
+      const drop = leaveCar();
+      if (drop) { const done = parkedCars.take(null, drop); if (done?.collider) addColliders([done.collider]); }
+      cm.restyleCar({ kind: 'sports', hex: 0xffcb05, style: 0 });
     }
     selectMode(mode);
     if (jump) { left.leftEmpty = true; left.coasting = true; }
@@ -1972,6 +1988,7 @@ async function initApp() {
     // with it)
     if (golf.active) golf.quit();
     if (fishing.active) fishing.quit();
+    talk.stop();
     p.fallen = null;
     // (and the computer judged afresh: see watchWork)
     save('slowWork', null);
@@ -2227,6 +2244,90 @@ async function initApp() {
     if (changed) renderControlHints(cm.activeMode);
   }
 
+  // The car the player had, left where it stands as they take something else in its place (the car entity becomes
+  // that): a machine from the road work back on the ground there, a train on its line, a semi whole; anything else
+  // comes back as the look to park there (parkedCars.take(null, look)), else null
+  function leaveCar() {
+    const cm = controllerManager, car = cm.entities.car;
+    // (a car on the tow truck's lift set down where it is first)
+    if (car.lifted) { const down = lowerCar(car, cm); if (down?.collider) addColliders([down.collider]); }
+    let drop = { ...cm.carLook, x: car.position.x, z: car.position.z, yaw: car.heading,
+      y: Math.max(0, car.position.y - cm.getGroundHeight(car.position.x, car.position.z, 'car', -Infinity)) };
+    // (a train they had stands on its line where they left it: railways.js)
+    if (car.train) { cm.leaveTrain(); drop = null; }
+    else if (GROUND_KINDS.has(car.machine)) { airportPart.made.leaveGround(drop.x, drop.z, drop.yaw, cartYaws(car)); drop = null; }
+    else if (car.special) { addColliders(specials.leave(cm.carLook, drop.x, drop.z, drop.yaw)); dropColliderCells(); drop = null; }
+    else if (car.machine) { roadWork.leave(drop.x, drop.z, drop.yaw); dropColliderCells(); drop = null; }
+    // a semi left parked whole, trailer and all; a pickup left parked with its trailer behind it (trailers.js)
+    else if (car.rig === 'semi') { addColliders(truckRigs.leave(cm.carLook, drop.x, drop.z, drop.yaw, car.trailer?.yaw ?? drop.yaw)); dropColliderCells(); drop = null; }
+    else if (car.trailer) {
+      addColliders(truckRigs.leaveTrailer(cm.carLook, drop.x, drop.z, drop.yaw, car.trailer.yaw ?? drop.yaw));
+      dropColliderCells();
+      delete drop.trailer; delete drop.thex;
+    }
+    return drop;
+  }
+
+  // The Scooter button (the mode bar, the touch list, the pad's bumpers): a rental e-scooter right where the player
+  // is, ridden off at once, as one standing on the sidewalk is with F (scooters.js). The car entity becomes it, so the
+  // car the player had is left parked where it stands (leaveCar), and the bike stands where it was. Up in the
+  // helicopter or out on the water, on foot at the Diag first (SCENIC_STARTS.person), and the scooter there. Drive
+  // from a scooter leaves it standing and goes back to the player's own car, at its start.
+  const SCOOTER_LOOK = { kind: 'escooter', hex: 0x24272b, style: 0 };
+  // (declared, not const: showMode asks before this line runs)
+  function onScooter() { return controllerManager.activeMode === 'car' && controllerManager.carLook?.kind === 'escooter'; }
+  // the mode bar's name for how the player travels: a scooter rides as a car (the car entity) but has its own button
+  function shownMode(mode = controllerManager.activeMode) { return mode === 'car' && controllerManager.carLook?.kind === 'escooter' ? 'scooter' : mode; }
+  function rideScooter() {
+    const cm = controllerManager, p = cm.entities.person, car = cm.entities.car;
+    if (onScooter()) { showMode('car'); return; }
+    if (p.onBus) { showNotice('Get off the bus first'); return; }
+    if (cm.activeMode === 'person' && (p.fallen || p.chute)) return;
+    if (cm.activeMode === 'person' && p.swimming) { showNotice('Get out of the water first'); return; }
+    if (cm.activeMode === 'car' && car.train && Math.abs(car.train.v) > TRAIN_STEP_DOWN) { showNotice('Stop the train to climb down'); return; }
+    if (golf.active) golf.quit();
+    if (fishing.active) fishing.quit();
+    if (cm.activeMode === 'person' && p.sitting) cm.standUp();
+    if (cm.activeMode === 'person' && p.swing) cm.leaveSwing();
+    if (cm.activeMode === 'helicopter' || cm.activeMode === 'kayak') {
+      // (what they were in goes on without them, as travelBy leaves it)
+      const left = cm.getActiveEntity(), jump = cm.exitJump();
+      selectMode('person');
+      if (jump) { left.leftEmpty = true; left.coasting = true; }
+      goToStart('person');
+    }
+    const was = cm.activeMode, from = cm.getActiveEntity();
+    // beside the car or bike stepped off (to its right), else where the player stands
+    const side = was === 'car' ? 2.2 : was === 'cyclist' ? 1.2 : 0;
+    const x = from.position.x + Math.cos(from.heading) * side, z = from.position.z - Math.sin(from.heading) * side;
+    const drop = leaveCar();
+    if (drop) { const done = parkedCars.take(null, drop); if (done?.collider) addColliders([done.collider]); }
+    if (was === 'cyclist') from.leftEmpty = true;
+    cm.restyleCar(SCOOTER_LOOK);
+    cm.stopCar(car);
+    car.position.set(x, cm.getGroundHeight(x, z, 'car'), z);
+    car.heading = from.heading;
+    car.prevX = car.position.x;
+    car.prevZ = car.position.z;
+    car.mesh.position.copy(car.position);
+    car.mesh.rotation.y = car.heading;
+    p.riding = 'car';
+    car.leftEmpty = false;
+    selectMode('car');
+    log(`[scooter] rode off from ${was === 'person' ? 'the sidewalk' : `the ${was === 'car' ? 'car' : 'bike'}`}`);
+    savePlayerState();
+  }
+  // Drive from a scooter: it's left standing where it is, and the player is back in their own car at its start
+  function scooterToCar() {
+    const cm = controllerManager;
+    const drop = leaveCar();
+    if (drop) { const done = parkedCars.take(null, drop); if (done?.collider) addColliders([done.collider]); }
+    cm.restyleCar({ kind: 'sports', hex: 0xffcb05, style: 0 });
+    cm.stopCar(cm.entities.car);
+    goToStart('car');
+    showMode('car');
+  }
+
   function getInOrOut() {
     if (mapSystem.isFullMapOpen || diagDialog.open) return;
     const cm = controllerManager;
@@ -2292,23 +2393,7 @@ async function initApp() {
     const car = cm.entities.car;
     let drop = null;
     if (choice.parked || choice.moving || choice.machine || choice.rack || choice.ground || choice.semi || choice.special || choice.bus || choice.train) {
-      // (a car on the tow truck's lift set down where it is first)
-      if (car.lifted) { const down = lowerCar(car, cm); if (down?.collider) addColliders([down.collider]); }
-      // the car the player had is left parked where it is (a machine from the road work, back on the ground there)
-      drop = { ...cm.carLook, x: car.position.x, z: car.position.z, yaw: car.heading,
-        y: Math.max(0, car.position.y - cm.getGroundHeight(car.position.x, car.position.z, 'car', -Infinity)) };
-      // (a train they had stands on its line where they left it: railways.js)
-      if (car.train) { cm.leaveTrain(); drop = null; }
-      else if (GROUND_KINDS.has(car.machine)) { airportPart.made.leaveGround(drop.x, drop.z, drop.yaw, cartYaws(car)); drop = null; }
-      else if (car.special) { addColliders(specials.leave(cm.carLook, drop.x, drop.z, drop.yaw)); dropColliderCells(); drop = null; }
-      else if (car.machine) { roadWork.leave(drop.x, drop.z, drop.yaw); dropColliderCells(); drop = null; }
-      // a semi left parked whole, trailer and all; a pickup left parked with its trailer behind it (trailers.js)
-      else if (car.rig === 'semi') { addColliders(truckRigs.leave(cm.carLook, drop.x, drop.z, drop.yaw, car.trailer?.yaw ?? drop.yaw)); dropColliderCells(); drop = null; }
-      else if (car.trailer) {
-        addColliders(truckRigs.leaveTrailer(cm.carLook, drop.x, drop.z, drop.yaw, car.trailer.yaw ?? drop.yaw));
-        dropColliderCells();
-        delete drop.trailer; delete drop.thex;
-      }
+      drop = leaveCar();
       if (choice.semi) {
         // a semi off a loading dock (trailers.js); the car the player had is left parked
         if (drop) { const done = parkedCars.take(null, drop); if (done?.collider) addColliders([done.collider]); }
@@ -3689,6 +3774,7 @@ async function initApp() {
     golf.update(dt);
     fishing.update(dt);
     quests.update(controllerManager.getActiveEntity().position);
+    talk.update(dt);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;

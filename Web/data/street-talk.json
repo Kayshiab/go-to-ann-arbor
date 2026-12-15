@@ -1,0 +1,83 @@
+{
+  "_how": [
+    "What people on the street say when you talk to them (street-talk.js). Edit freely; reload the page to hear it.",
+    "If this file stops being valid JSON, the game keeps running with a few built-in lines and logs '[talk] street-talk.json: ...' in the console.",
+    "A talk is either one of your 'dialogues' (said in order, line by line) or is put together from the lists below:",
+    "  a greeting by the hour + a line about what they're doing ('dog', 'patio', 'bench', 'trail', 'park') or where they are ('places'),",
+    "  maybe a line about the weather, the season or from 'anywhere', then a 'bye'. A runner says one 'runner' line, going by.",
+    "dialogues: each { \"lines\": [...] } with optional filters, all of which must match:",
+    "  \"places\": [district ids below], \"who\": [\"walker\", \"runner\", \"dog\", \"patio\", \"bench\", \"trail\", \"park\"],",
+    "  \"hours\": [from, to] in 24 h (e.g. [17, 23]; [22, 4] wraps past midnight), \"months\": [1-12, ...], \"weather\": [\"rain\", \"snow\", \"cold\", \"hot\", \"clear\"],",
+    "  \"weight\": how often it's picked where it matches (default 1). A talk made up from the lists counts as 2, so one matching",
+    "  dialogue of weight 1 is told about 1 time in 3; weight 10 nearly always. A runner only gets dialogues whose \"who\" names \"runner\".",
+    "anywhere: your own lines, said anywhere as part of a made-up talk.",
+    "District ids: downtown, kerrytown, state_street, central_campus, medical_campus, north_campus, athletic_campus, burns_park,",
+    "  old_west_side, water_hill, lower_town, geddes, neighborhood (everywhere else).",
+    "Keep lines short (they show for 2-7 s); public places only, no businesses' names."
+  ],
+
+  "dialogues": [
+    { "lines": ["Excuse me, are you new in town?", "You'll love it here. Walk the Diag, see the Big House, eat on Main Street.", "Welcome to Ann Arbor!"], "weight": 0.5 },
+    { "lines": ["Did you hear the carillon earlier?", "Burton Tower plays it most weekdays around noon.", "Worth stopping to listen."], "places": ["central_campus", "state_street"], "hours": [10, 15] }
+  ],
+
+  "anywhere": [],
+
+  "greet": {
+    "morning": ["Morning!", "Oh, good morning.", "Hey, morning."],
+    "day": ["Hi there!", "Hey!", "Oh, hello.", "Hi!"],
+    "evening": ["Evening!", "Hey there.", "Oh, hi."],
+    "night": ["Oh! You startled me.", "Hey. Late one, huh?", "Hi. Bit late to be out."]
+  },
+  "again": ["Oh, hi again.", "Back again?", "You again! Hi."],
+  "bye": ["Anyway, nice talking!", "Take care!", "See you around.", "Have a good one!", "Go Blue!", "Enjoy the walk!"],
+
+  "runner": ["Can't stop, on a run!", "Hi! Keeping my pace!", "Hi! Halfway there!", "Sorry, can't talk, mile four!", "Go Blue!", "On your left!"],
+  "dog": ["This one thinks everyone's here to see him.", "She's friendly, just nosy.", "We do this loop every day, rain or shine.",
+    "He chases the squirrels. Never catches one.", "Don't mind her, she sniffs everybody.", "Walk number three today. She's tireless."],
+  "patio": ["Best seat on the street.", "We've been here two hours. Nobody's rushing us.", "Nice night to eat outside.",
+    "You should get a table before the dinner rush.", "Great for people-watching."],
+  "bench": ["Good spot to watch the world go by.", "Just resting my feet a minute.", "I come here most days to read.", "The squirrels know I have snacks."],
+  "trail": ["The Border to Border Trail runs right along the Huron.", "Watch for bikes, they come round the bend fast.",
+    "You can follow this trail most of the way across town.", "Saw a heron down by the water earlier.", "Gallup Park's that way, it's lovely."],
+  "park": ["Love this park.", "So green in here.", "Nice and quiet away from the traffic.", "I walk these paths every week."],
+
+  "places": {
+    "downtown": ["Main Street's the place to be tonight.", "Have you seen the marquee on the Michigan Theater?",
+      "Look low on the buildings round here. There are tiny fairy doors.", "The Art Fair takes over all these streets in July.",
+      "Parking downtown? Good luck.", "Nickels Arcade is worth a look."],
+    "kerrytown": ["Farmers Market's just over there.", "Kerrytown's my favorite part of town.", "Saturday mornings here are packed.",
+      "All these old brick buildings, I love it."],
+    "state_street": ["State Street's always busy.", "Classes must be getting out.", "Hill Auditorium's just down there.",
+      "Have you spun the Cube yet? Everyone does once."],
+    "central_campus": ["Don't step on the M on the Diag. Bad luck before your first exam.", "Late for class, as usual.",
+      "Burton Tower plays the carillon at noon.", "The squirrels on the Diag are fearless.", "Midterms. Don't ask.",
+      "The library's my second home this semester."],
+    "medical_campus": ["Just got off a long shift.", "The hospital never sleeps.", "Coffee. I need coffee.", "Long day on the wards."],
+    "north_campus": ["North Campus feels like its own town.", "Catch the blue bus to Central, it's faster.", "Engineering. Always engineering.",
+      "The Wave Field's worth a walk."],
+    "athletic_campus": ["The Big House holds over a hundred thousand.", "Game days, you can hear it from blocks away.", "Go Blue!",
+      "Tailgates start early round here."],
+    "burns_park": ["Quiet street. That's why we moved here.", "The kids walk to school from here.", "Great old trees on this block."],
+    "old_west_side": ["Love these old porches.", "This neighborhood's been here over a century.", "Everyone knows everyone on this street."],
+    "water_hill": ["Watch the hill, it's steeper than it looks.", "Nice view from up here.", "Quiet over this side of town."],
+    "lower_town": ["The river's just down the hill.", "Argo's nice this time of day.", "Lots of history in Lower Town."],
+    "geddes": ["Have you walked the Arb yet? The peonies are famous.", "The Arb's just down the road.", "You can hear the river from here."],
+    "neighborhood": ["Quiet street, isn't it?", "I walk around the block every evening.", "Nice neighborhood.",
+      "You lost? Main Street's that way.", "Ann Arbor's a small town until you try to park."]
+  },
+
+  "weather": {
+    "rain": ["Forgot my umbrella, of course.", "Supposed to clear up later.", "Good day to stay inside, honestly."],
+    "snow": ["The plows haven't made it to my street yet.", "Watch your step, it's slick.", "Snow again. Michigan."],
+    "cold": ["Cold one today!", "I can't feel my fingers.", "Should've worn the bigger coat."],
+    "hot": ["Hot out, isn't it?", "Thinking about tubing down the river.", "Too hot to walk far."]
+  },
+  "season": {
+    "football": ["Game day! Go Blue!", "Headed to the Big House?", "Everyone's in maize and blue today."],
+    "fall": ["The leaves are turning, so pretty.", "Fall's the best time in Ann Arbor."],
+    "winter": ["Can't wait for spring.", "Long winter this year."],
+    "spring": ["Finally warm enough to be outside.", "Everything's blooming!"],
+    "summer": ["Town's quieter with the students gone.", "Perfect weather for the river."]
+  }
+}
