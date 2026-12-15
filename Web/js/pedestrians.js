@@ -1345,6 +1345,8 @@ class PersonRig {
     this.pose = new Float32Array(STRIDE * 4);
     this.pose.set([seed, this.female, girth, hair], (STRIDE - 1) * 4);
     this.hold = 0; // Lamp: 1 holds an umbrella up in the right hand (solve)
+    this.aim = 0; // 1 holds the right arm straight out ahead at the shoulder, a pistol in the hand (money.js)
+    this.handsUp = 0; // 1 has both hands up over the head, held up (pedestrian-system.js holdUp)
   }
 
   // Lamp: dressed by the PERSON_STYLE flags (maize and blue, casual), kept beside the female bit in the pose's info
@@ -2552,15 +2554,18 @@ class PersonRig {
       // Lamp: an umbrella held up in the right hand (`hold`, pedestrian-system.js): the upper arm a little forward and
       // in, the forearm bent up before the chest, steady through the stride
       const hold = i === 1 ? this.hold : 0;
-      const flex = lerp(lerp(groundFlex, airFlex, airB), 0.42, hold);
+      // (aiming: the right upper arm raised level ahead and a little in, the elbow all but straight; hands up: both
+      // upper arms up past the head and a little out, the forearms on up over them)
+      const aim = i === 1 ? this.aim : 0, up = this.handsUp;
+      const flex = lerp(lerp(lerp(lerp(groundFlex, airFlex, airB), 0.42, hold), 1.5, aim), 2.5, up);
 
       const jumpAbd = 0.14 + 0.2 * Math.sin(Math.PI * jumpProg) + (oppLead < 0 ? 0.08 * moveJump : 0);
       const abduction0 = 0.095 + (this.girth - 1) * 0.35 + run * (0.06 + 0.03 * sprint) + this.back * run * 0.05
         + 0.1 * prepSquat + airB * jumpAbd + landNorm * 1.65;
-      const abduction = lerp(abduction0, 0.16, hold);
+      const abduction = lerp(lerp(lerp(abduction0, 0.16, hold), 0.1, aim), 0.55, up);
       const crossIn0 = -side * ((0.05 * g + (0.16 + 0.08 * sprint) * fwdRun) * Math.min(1.1, posD) * (1 - airB)
         + (0.1 * (1 - moveJump) + 0.18 * moveJump) * airB * Math.max(0, airFlex));
-      const crossIn = lerp(crossIn0, -side * 0.32, hold);
+      const crossIn = lerp(lerp(lerp(crossIn0, -side * 0.32, hold), -side * 0.18, aim), 0, up);
       this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
       _qUpper.copy(_qChest)
         .multiply(qZ(_q, side * (abduction - ARM_BIND_ABDUCTION)))
@@ -2574,7 +2579,7 @@ class PersonRig {
       const standAirElbow = (1.28 * launchUp + 0.48 * ascentArc) * (1 - 0.8 * descendReach) + 0.2 * descendReach;
       const runAirElbow = oppLead > 0 ? lerp(1.38, 1.1, descendReach) : lerp(0.95, 1.08, descendReach);
       const airElbow = lerp(standAirElbow, runAirElbow, moveJump);
-      const elbow = lerp(lerp(groundElbow, airElbow, airB), 1.85, hold);
+      const elbow = lerp(lerp(lerp(lerp(groundElbow, airElbow, airB), 1.85, hold), 0.08, aim), 0.35, up);
       this.jointFrom(LIMB.upperArm[i], LIMB.forearm[i], _qUpper, _shoulder, _v);
       this.writeBone(LIMB.forearm[i], _q2.copy(_qUpper).multiply(qX(_q, -elbow)), _v);
     }

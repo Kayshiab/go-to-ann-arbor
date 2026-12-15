@@ -3368,7 +3368,7 @@ class ThirdPersonControllerManager {
     if (this.activeMode === 'person') {
       this.updatePerson(dt, elapsed);
       const p = this.entities.person;
-      if (!p.riding && !p.sitting && !p.swing && !p.golf && !p.fishing && !p.onBus) this.trainStrike(p, 0.4);
+      if (!p.riding && !p.sitting && !p.swing && !p.golf && !p.fishing && !p.working && !p.onBus) this.trainStrike(p, 0.4);
     } else if (this.entities.person.riding) {
       // In something: carried along with it, out of sight
       const p = this.entities.person;
@@ -4060,6 +4060,8 @@ class ThirdPersonControllerManager {
     const p = this.entities.person;
     // lined up over a golf ball (golf-play.js places and poses them)
     if (p.golf || p.fishing) { p.speed = p.verticalVel = 0; p.grounded = true; return; }
+    // at work inside a shop (work-shift.js moves them about its room and holds them on its floor)
+    if (p.working) { p.verticalVel = 0; p.grounded = true; return; }
     if (p.sitting) {
       const st = p.sitting, seat = st.seat;
       // moved off it some other way (a teleport, a reset), or the seat knocked over under them: no longer sitting
@@ -4742,6 +4744,8 @@ class ThirdPersonControllerManager {
   }
   // What the player on foot stands on at (x, z): the ground (getGroundHeight), or the roof they came down on
   personFloor(x, z) {
+    const work = this.entities.person.working;
+    if (work) return work.floor;
     let y = this.getGroundHeight(x, z, 'person');
     if (this._personStanding?.size) for (const k of this._personStanding) y = Math.max(y, roofHeightAt(k, x, z));
     return y;

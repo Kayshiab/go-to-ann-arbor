@@ -44,6 +44,20 @@ const state = hot(import.meta).keep('shopTypeState', () => ({ types: null, varia
 state.bays ??= [];
 state.hour ??= 12;
 export const shopBays = () => state.bays;
+// the named business whose front is within r of (x, z), nearest first: { sign, name, type, x, z } or null (the
+// player's jobs and store robberies: jobs.js, rob-store.js)
+export function shopFrontAt(x, z, r = 4.5) {
+  let best = null, bestD = r * r;
+  for (const b of state.bays) {
+    if (!b.own) continue;
+    const dx = b.x - x, dz = b.z - z, d = dx * dx + dz * dz;
+    if (d < bestD) { bestD = d; best = b; }
+  }
+  if (!best) return null;
+  const { names = [], list = [] } = GEO.signs || {};
+  return { sign: best.sign, name: names[list[best.sign * 7 + 5]] || 'the shop', type: best.type, x: best.x, z: best.z,
+    ux: best.ux, uz: best.uz, width: best.width, ground: best.record?.ground ?? null, polygon: best.polygon };
+}
 // every building's outline as it stands (buildings.js's colliders with a `polygon`), so a room is never set where a
 // neighbouring building's walls run through it (shop-interiors.js)
 state.outlines ??= [];

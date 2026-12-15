@@ -4737,6 +4737,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     }),
     knockBy: (x, y, z, r, vx, vz) => pedestrianSystem.knockBy(x, y, z, r, vx, vz) | knockRiders(x, y, z, r, vx, vz),
     applyWaterForceToPedestrian: (pedestrian, hit) => pedestrianSystem.applyWaterForce(pedestrian, hit),
+    // the player's gun (money.js): someone held up at it, someone let go to run from it, everyone near a shot running
+    holdUp: pedestrianSystem.holdUp,
+    fleeFrom: pedestrianSystem.flee,
+    scatterPeds: pedestrianSystem.scatter,
     setPlayerStruckListener,
     setRaceExclusion(fn) { raceExcluded = typeof fn === 'function' ? fn : () => false; pedestrianSystem.setRaceExclusion(raceExcluded); },
     setRailCrossings,

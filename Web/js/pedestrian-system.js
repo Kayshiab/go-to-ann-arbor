@@ -231,6 +231,10 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       diveT: 0,
       reactCheck: 0,
       shout: -1,
+      heldUp: 0, // held up at gunpoint until then (holdUp): stood still, hands up, facing (heldX, heldZ); then they run
+      heldX: 0,
+      heldZ: 0,
+      fear: 0, // the hands-up pose, eased in and out
       rig: new PersonRig({
         seed: i * 1.6180339 + 0.13,
         female,
@@ -748,6 +752,42 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     p.socialTime = Math.max(p.socialTime, clock + 5);
   }
 
+  // Lamp: the player's gun (money.js). Held up: stopped where they stand, hands up, facing the gun, for `secs` (again
+  // while it's still on them); then they run. A shot sends everyone within `r` running from it.
+  function holdUp(p, x, z, secs) {
+    if (!p.placed || p.ragdoll || p.seat || clock - p.diveStart < PEDESTRIAN_DIVE_DURATION) return false;
+    if (p.conversation) endConversation(p.conversation);
+    if (clock >= p.heldUp) p.shout = clock;
+    p.heldUp = clock + secs;
+    p.heldX = x; p.heldZ = z;
+    p.dodgeTarget = 0; p.avoidUntil = 0; p.pause = 0;
+    return true;
+  }
+  function flee(p, x, z) {
+    if (!p.placed || p.ragdoll || p.seat) return;
+    p.heldUp = 0;
+    let away = ((p.x - x) * p.ux + (p.z - z) * p.uz) >= 0 ? 1 : -1;
+    // (on a corner's connector or in a crosswalk there's no turning back: on along it)
+    if (p.node || !(p.route?.edge || p.route?.chain)) away = p.dir;
+    if (p.conversation) endConversation(p.conversation);
+    if (!p.resumeDir) p.resumeDir = p.dir;
+    if (away !== p.dir) turnPed(p, away);
+    p.pause = 0;
+    p.avoidSpeed = PED_ESCAPE_SPEED;
+    p.avoidT = p.t + away * escapeRoom(p, away);
+    p.avoidUntil = clock + 4 + 2 * hash(p.rig.seed, 10);
+    p.restTime = Math.max(p.restTime, clock + 10);
+    p.socialTime = Math.max(p.socialTime, clock + 10);
+    if (clock - p.shout > 3 && hash(p.rig.seed, 12) < 0.6) p.shout = clock;
+  }
+  function scatter(x, z, r) {
+    for (const p of peds) {
+      if (!p.placed || p.ragdoll || p.seat || clock < p.heldUp) continue;
+      const dx = p.x - x, dz = p.z - z;
+      if (dx * dx + dz * dz < r * r) flee(p, x, z);
+    }
+  }
+
   // Seeing the player's car: a car up on their sidewalk sends everyone near running and shouting the other way; one
   // passing fast close to the curb makes those nearest it step back toward the buildings
   const PANIC_RANGE = 18;
@@ -1157,6 +1197,10 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   const walkedNodes = [];
   function walk(p, dt) {
     if (holdPedestrianConversation(p)) return;
+    if (p.heldUp) {
+      if (clock < p.heldUp) { p.v = 0; return; }
+      flee(p, p.heldX, p.heldZ);
+    }
     const avoiding = clock < p.avoidUntil;
     const diving = clock - p.diveStart < PEDESTRIAN_DIVE_DURATION;
     const dodging = p.dodge !== 0 || p.dodgeTarget !== 0;
@@ -1604,7 +1648,10 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       fz -= p.ux * lateral;
     }
     const conversationHeading = pedestrianConversationHeading(p, player);
-    const heading = diving ? p.diveHeading : clock < p.chatUntil ? Math.atan2(p.chatX - p.x, p.chatZ - p.z)
+    const held = clock < p.heldUp;
+    p.fear = clamp(p.fear + (held ? dt * 5 : -dt * 3), 0, 1);
+    p.rig.handsUp = p.fear;
+    const heading = held ? Math.atan2(p.heldX - p.x, p.heldZ - p.z) : diving ? p.diveHeading : clock < p.chatUntil ? Math.atan2(p.chatX - p.x, p.chatZ - p.z)
       : conversationHeading ?? (partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
       : Math.abs(sideStep) > 0.01 ? Math.atan2(p.uz * Math.sign(sideStep), -p.ux * Math.sign(sideStep))
       : Math.atan2(fx, fz));
@@ -1740,7 +1787,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       if (!p.placed) continue;
       if (pedRange) strike(p, player);
       if (strikes2) strike(p, player2);
-      if (!p.ragdoll && !p.seat) { react(p); avoidPlayer(p); }
+      if (!p.ragdoll && !p.seat && clock >= p.heldUp) { react(p); avoidPlayer(p); }
     }
     meet(dt);
     bumpPeople(activeMode);
@@ -1883,7 +1930,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     p.socialTime = Math.max(p.socialTime, clock + 20);
   }
 
-  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setRaceExclusion(fn) { raceExcluded = typeof fn === 'function' ? fn : () => false; }, setHitListener(fn) { onHit = fn; }, knockBy, applyWaterForce, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
+  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setRaceExclusion(fn) { raceExcluded = typeof fn === 'function' ? fn : () => false; }, setHitListener(fn) { onHit = fn; }, knockBy, holdUp, flee, scatter, applyWaterForce, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
     talkable, holdForTalk, releaseTalk, beginPlayerConversation, endPlayerConversation };
 }
 
