@@ -54,6 +54,7 @@ import { FishingPlay } from './fishing-play.js';
 import { QuestSystem } from './quests.js';
 import { StreetTalk } from './street-talk.js';
 import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
+import { createUfo } from './ufo.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -1297,6 +1298,23 @@ async function initApp() {
     const p = paintball.players.get(controllerManager);
     paintball.fire(p, paintballPointer.x, paintballPointer.y);
   });
+  // Lamp: the UFO (ufo.js): at night, after 30 s standing still, it follows the player, lifts the props around them,
+  // then beams them up and drops them by parachute over a random spot in town. U summons it at once.
+  const ufo = createUfo({
+    scene, cm: controllerManager, knockdowns, lighting: lightingSystem,
+    audio: () => audioSystem,
+    view: () => cameraSystem.camera,
+    busy: () => golf.active || fishing.active || (trafficSystem.wanted?.stars ?? 0) > 0,
+    forceOnFoot: () => selectMode('person'),
+    dropAt: () => {
+      const spots = Object.values(TELEPORT_LOCATIONS).filter((l) => Number.isFinite(l.x) && Number.isFinite(l.z));
+      const s = spots[Math.floor(Math.random() * spots.length)];
+      const a = Math.random() * Math.PI * 2, r = 60 + Math.random() * 240;
+      return teleportTo(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, Math.random() * Math.PI * 2);
+    },
+    placeName: (x, z) => getLocationLabel(x, z).split(' · ')[0]
+  });
+  window.ufo = ufo;
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -1946,6 +1964,8 @@ async function initApp() {
 
   function selectMode(mode) {
     if (paintball.players.has(controllerManager) && mode !== 'person') { showNotice('Leave paintball before changing modes', 2); return; }
+    // (held in the UFO's beam, the player stays on foot)
+    if (controllerManager.entities.person.beamed) return;
     // (a landmark's flyover doesn't follow the player into another vehicle)
     endChampionFlyover();
     selectingMode = true;
@@ -1990,6 +2010,7 @@ async function initApp() {
     if (mode === 'scooter') { rideScooter(); return; }
     if (mode === 'car' && onScooter()) { scooterToCar(); return; }
     if (paintball.players.has(cm) && mode !== 'person') { showNotice('Leave paintball before changing modes', 2); return; }
+    if (cm.entities.person.beamed) return;
     if (mode === 'car' && GROUND_KINDS.has(cm.entities.car.machine) && !airportPart.made.groundHeld) retakeGround();
     if (mode === cm.activeMode || !cm.entities[mode]) { selectMode(mode); return; }
     // out of a car on the move or the helicopter in the air: on foot as F does it (thrown out, or a jump); into
@@ -3350,6 +3371,9 @@ async function initApp() {
       case 'KeyZ':
         controllerManager.shootTongue();
         break;
+      case 'KeyU':
+        ufo.summon();
+        break;
       case 'KeyV':
         cycleCamera(e.shiftKey ? -1 : 1);
         break;
@@ -3849,6 +3873,7 @@ async function initApp() {
     quests.update(controllerManager.getActiveEntity().position);
     talk.update(dt);
     campusTour.update();
+    ufo.update(dt);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;

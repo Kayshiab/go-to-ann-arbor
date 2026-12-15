@@ -141,7 +141,7 @@ function createKnockdowns({ onFall = null, onLand = null, onRest = null, onLie =
   // (a little above its foot) flies as a ball does
   const flying = [];
   const spinQ = new THREE.Quaternion(), turnM = new THREE.Matrix4(), spinAxis = new THREE.Vector3();
-  const up = new THREE.Vector3(), flat = new THREE.Vector3(), lieQ = new THREE.Quaternion();
+  const up = new THREE.Vector3(), flat = new THREE.Vector3(), lieQ = new THREE.Quaternion(), scaleV = new THREE.Vector3();
   function throwThing(item, speed) {
     const T = THROWN[item.kind];
     // from where it stands, or, hit again, from where it came to rest
@@ -166,6 +166,7 @@ function createKnockdowns({ onFall = null, onLand = null, onRest = null, onLie =
     m.fromArray(item.base, 0);
     toFoot.makeTranslation(-f.ox, -f.oy, -f.oz);
     turnM.makeRotationFromQuaternion(f.q);
+    if (f.s != null && f.s !== 1) turnM.scale(scaleV.setScalar(f.s));
     fromFoot.makeTranslation(f.x, f.y, f.z);
     m.premultiply(toFoot).premultiply(turnM).premultiply(fromFoot);
     // (a pump's cabinet and its band, two copies posed as one)
@@ -244,8 +245,49 @@ function createKnockdowns({ onFall = null, onLand = null, onRest = null, onLie =
     }
   }
 
+  // Lamp: the UFO's beam (ufo.js). `take` lifts a thrown-kind prop off its spot and out of the way; `carry` poses it
+  // where the beam has it (`s` shrinks it into the hull); `release` lets it fall from there as a thrown one does,
+  // to lie where it lands
+  function liftable(collider) {
+    const item = collider?.knock;
+    return !!item && !item.down && !item.carried && !!THROWN[item.kind] && item.parts?.length >= 2;
+  }
+  function take(collider) {
+    if (!liftable(collider)) return null;
+    const item = collider.knock, T = THROWN[item.kind];
+    const again = item.fly && item.last;
+    item.down = true;
+    item.carried = true;
+    item.box = collider;
+    collider.maxY = -1e6;
+    const n = flying.indexOf(item);
+    if (n >= 0) flying.splice(n, 1);
+    item.base = again ? item.last.slice() : new Float32Array(16);
+    if (!again) { item.parts[0].getMatrixAt(item.parts[1], m); m.toArray(item.base, 0); }
+    const ox = again ? item.fly.x : item.x, oy = again ? item.fly.y : m.elements[13] + T.lift, oz = again ? item.fly.z : item.z;
+    item.fly = { ox, oy, oz, x: ox, y: oy, z: oz, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(),
+      ax: random() - 0.5, ay: 1, az: random() - 0.5, w: 0, bounces: 0, rest: T.rest, s: 1 };
+    return item;
+  }
+  function carry(item, x, y, z, spin, s = 1) {
+    const f = item.fly;
+    f.x = x; f.y = y; f.z = z; f.s = s;
+    spinAxis.set(f.ax, f.ay, f.az).normalize();
+    f.q.premultiply(spinQ.setFromAxisAngle(spinAxis, spin));
+    poseFlying(item);
+  }
+  function release(item, x, y, z, vx, vy, vz) {
+    const f = item.fly;
+    item.carried = false;
+    f.x = x; f.y = y; f.z = z; f.vx = vx; f.vy = vy; f.vz = vz; f.s = 1;
+    f.w = 2 + random() * 3;
+    f.bounces = 0;
+    flying.push(item);
+    poseFlying(item);
+  }
+
   // what's in the air or still sliding, each with `fly` { x, y, z, vx, vy, vz }, for main.js to see what it hits
-  return { hit, update, flying, get falling() { return falling.length + flying.length; } };
+  return { hit, update, flying, liftable, take, carry, release, get falling() { return falling.length + flying.length; } };
 }
 
 export { createKnockdowns };

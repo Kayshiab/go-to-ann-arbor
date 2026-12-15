@@ -1787,6 +1787,24 @@ body.touch-enabled .pop-item { min-height: 44px; }
 .talk-bubble.show { opacity: 1; }
 @media (max-width: 700px) { .talk-bubble { font-size: 14px; padding: 8px 12px; } }
 
+/* The UFO (js/ufo.js): the alien's captioned lines, and the slow fade to dark inside the saucer. Both ease over
+   half a second or more: nothing flashes. */
+.ufo-caption {
+  --ufo-ink: #c9ffd6;
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 14vh); transform: translateX(-50%);
+  max-width: min(90vw, 620px); padding: 12px 22px; border-radius: 12px;
+  background: rgba(6, 14, 10, 0.78); border: 1px solid rgba(120, 255, 160, 0.25); color: var(--ufo-ink);
+  font: 500 18px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.01em; text-align: center;
+  pointer-events: none; opacity: 0; transition: opacity 0.6s ease; z-index: 55;
+}
+.ufo-caption.show { opacity: 1; }
+@media (max-width: 700px) { .ufo-caption { font-size: 15px; padding: 10px 16px; } }
+.ufo-fade {
+  position: fixed; inset: 0; background: #020604; pointer-events: none;
+  opacity: 0; transition: opacity 1.1s ease-in-out; z-index: 54;
+}
+.ufo-fade.show { opacity: 1; }
+
 /* Recording mode: the button turns red with the time running while a video records */
 #btn-record[aria-pressed="true"] { color: #ff4d4d; background: rgba(255, 60, 60, 0.14); }
 #btn-record[aria-pressed="true"] .icon { animation: rec-pulse 1.2s ease-in-out infinite; }

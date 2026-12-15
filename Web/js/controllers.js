@@ -2301,7 +2301,7 @@ class ThirdPersonControllerManager {
   enterOrExit(parked = null, traffic = null, peek = false) {
     const mode = this.activeMode;
     const p = this.entities.person;
-    if ((p.fallen || p.chute) && mode === 'person') return null;
+    if ((p.fallen || p.chute || p.beamed) && mode === 'person') return null;
     if (mode !== 'person') {
       if (peek) return null;
       const v = this.getActiveEntity();
@@ -3233,6 +3233,7 @@ class ThirdPersonControllerManager {
         if (p.golf || p.fishing) p.rig.perch(this._sitRoot(p), (p.golf || p.fishing).pose);
         else if (p.sitting) p.rig.perch(this._sitRoot(p), this._sitPose(p.sitting));
         else if (p.swing) p.rig.perch(p.swing.root, p.swing.pose);
+        else if (p.beamed) p.rig.skydive(dt, p.position.x, p.position.y + 0.5, p.position.z, p.heading, 0.35, 0, 0, 0);
         else if (p.chute) p.rig.skydive(dt, p.position.x, p.position.y + 0.5 + 0.45 * p.chute.open, p.position.z, p.heading, p.chute.flat || 0, p.chute.bank || 0, p.chute.track || 0, p.chute.open);
         else if (p.fallen?.getUp >= 0) p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, 0, true, DIVE_GET_UP + p.fallen.getUp);
         else if (p.swimming) p.rig.swim(dt, p.position.x, (waterLevel(p.position.x, p.position.z) ?? p.position.y + 1) + Math.min(0, p.position.y + 1 - (waterLevel(p.position.x, p.position.z) ?? p.position.y + 1)), p.position.z, p.heading, Math.min(1, Math.abs(p.speed) / 1.8));
@@ -3743,6 +3744,44 @@ class ThirdPersonControllerManager {
     p.walkCamera = null; // updatePerson eases the camera back to walking
   }
 
+  // Lamp: held in the UFO's beam (ufo.js), on foot: the beam sets where they are, they turn slowly and the keys do
+  // nothing until they're let go
+  beamHold() {
+    const p = this.entities.person;
+    if (p.chute) this.dropChute();
+    if (p.sitting) { p.sitting = null; p.rig.placed = false; }
+    if (p.swing) this.leaveSwing(false);
+    p.fallen = null;
+    p.rig.ragdolling = false;
+    p.jumping = false;
+    p.jumpPrep = 0;
+    p.speed = p.verticalVel = 0;
+    p.grounded = false;
+    p.beamed = { spin: 0 };
+    this.resetInput();
+  }
+
+  updateBeamed(dt) {
+    const p = this.entities.person;
+    p.beamed.spin = Math.min(1.2, p.beamed.spin + dt * 0.4);
+    p.heading += p.beamed.spin * dt;
+    p.speed = p.verticalVel = 0;
+    this.groundShadow(p, this.getGroundHeight(p.position.x, p.position.z, 'person'));
+  }
+
+  // let out of the UFO at (x, y, z), the canopy already opening
+  beamDrop(x, y, z) {
+    const p = this.entities.person;
+    p.beamed = null;
+    p.position.set(x, y, z);
+    p.speed = 0;
+    p.verticalVel = -2;
+    p.grounded = false;
+    p.chute = { t: 0, open: 0, pulled: true, held: true, vx: 0, vz: 0, sway: 0 };
+    p.walkCamera = true;
+    p.rig.reset(p.position.x, p.position.z, p.heading, personGround, this);
+  }
+
   // What the player got out of while it was moving: the car rolls on, slowing, until it stops or hits something; the
   // helicopter, its rotor still turning, sinks to the ground
   coastEmpty(dt) {
@@ -4001,6 +4040,7 @@ class ThirdPersonControllerManager {
       if (ride && !ride.gone) { this.rideAlong(ride); p.speed = 0; return; }
       this.getOffBus(ride);
     }
+    if (p.beamed) { this.updateBeamed(dt); return; }
     if (p.chute) { this.updateChute(dt); return; }
     // the walking camera, eased back from the fall's framing; with the player down on the ground (a splat, knocked
     // flat) it rises and looks down at them instead of ahead over their head
