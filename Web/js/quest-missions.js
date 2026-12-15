@@ -140,7 +140,7 @@ export class QuestSystem {
     });
     document.getElementById('quest-fight-punch')?.addEventListener('click', () => this.fight.attack());
     document.getElementById('quest-fight-parry')?.addEventListener('click', () => this.fight.parry());
-    document.getElementById('quests-popover')?.addEventListener('beforetoggle', (e) => { if (e.newState === 'open') this.renderList(); });
+    document.getElementById('missions-popover')?.addEventListener('beforetoggle', (e) => { if (e.newState === 'open') this.renderList(); });
     this.renderList();
     if (kept.active && this.quests.some((q) => q.id === kept.active && this.canStart(q))) this.start(kept.active, true);
   }
@@ -611,7 +611,7 @@ export class QuestSystem {
       b.append(el('span', 'pop-name', q.name), typeLabel(q.type), el('span', 'pop-sub', `${q.place} · ${STATUS_WORDS[st]}${st === 'won' && this.medals[q.id] ? ` · ${this.medals[q.id].name} ${raceTime(this.medals[q.id].time)}` : ''}${st === 'lost' && q.retry !== false ? ' · try again' : ''}`));
       b.addEventListener('click', () => {
         if (st === 'active') this.stop(); else this.start(q.id);
-        document.getElementById('quests-popover')?.hidePopover?.();
+        document.getElementById('missions-popover')?.hidePopover?.();
       });
       return b;
     });
@@ -619,7 +619,7 @@ export class QuestSystem {
       const stop = el('button', 'pop-item tp-btn', '');
       stop.type = 'button';
       stop.append(el('span', 'pop-name', 'Stop following'), el('span', 'pop-sub', this.active.name));
-      stop.addEventListener('click', () => { this.stop(); document.getElementById('quests-popover')?.hidePopover?.(); });
+      stop.addEventListener('click', () => { this.stop(); document.getElementById('missions-popover')?.hidePopover?.(); });
       rows.push(stop);
     }
     this.list.replaceChildren(...rows);

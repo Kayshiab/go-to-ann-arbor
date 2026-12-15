@@ -113,8 +113,6 @@
       <symbol id="i-twilight" viewBox="0 0 24 24"><path d="M3 15.5h18M7.5 19h9M8 15.5a4 4 0 0 1 8 0M17.5 4v3.2M15.9 5.6h3.2M7 7.4v1.8M6.1 8.3h1.8"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.2s-6.6-5.7-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.5-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10" r="2.4"/></symbol>
-      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4.5h11.5l-2 4 2 4H5"/></symbol>
-      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11l-2.4 4 2.4 4h-11"/></symbol>
       <symbol id="i-tour" viewBox="0 0 24 24"><path d="M6 21V3.5"/><path d="M6 4.5h11.5l-2.6 4 2.6 4H6"/></symbol>
       <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6 9 4.5zM9 4.5v13M15 6.6v13"/></symbol>
       <symbol id="i-notebook" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M3 8h4M3 12h4M3 16h4M11 8h4M11 12h4"/></symbol>
@@ -321,8 +319,8 @@
       <button id="btn-garage" class="tool-btn" type="button" popovertarget="garage-popover" title="Pick a car from the garage">
         <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="tool-label">Garage</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
-      <button id="btn-quests" class="tool-btn" type="button" popovertarget="quests-popover" title="Quests">
-        <svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span class="tool-label">Quests</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+      <button id="btn-missions" class="tool-btn" type="button" popovertarget="missions-popover" title="Missions">
+        <svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span class="tool-label">Missions</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
@@ -336,8 +334,8 @@
       <button id="btn-quest" class="tool-btn" type="button" title="Open quests" aria-controls="quest-panel" aria-expanded="false">
         <span class="quest-tool-icon" aria-hidden="true">✦</span><span class="tool-label">Quest</span>
       </button>
-      <button id="btn-tour" class="tool-btn" type="button" title="Tour" aria-label="Tour">
-        <svg class="icon" aria-hidden="true"><use href="#i-tour"/></svg><span class="tool-label">Tour</span><span class="tour-done" aria-hidden="true" hidden>✓</span>
+      <button id="btn-walk-tour" class="tool-btn" type="button" title="Walking tour" aria-label="Walking tour">
+        <svg class="icon" aria-hidden="true"><use href="#i-tour"/></svg><span class="tool-label">Walking tour</span><span class="tour-done" aria-hidden="true" hidden>✓</span>
       </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <button id="btn-record" class="tool-btn icon-only" type="button" title="Record a video" aria-label="Record a video" aria-pressed="false">
@@ -450,7 +448,7 @@
   </div>
 
   <!-- Quests (quests.js fills it) -->
-  <div id="quests-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Quests"></div>
+  <div id="missions-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Missions"></div>
 
   <!-- Quests (quests.js): pick the one to follow -->
   <div id="quests-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Quests">

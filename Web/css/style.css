@@ -587,7 +587,7 @@ body.hud-minimized .hud-bottom-left,
 body.hud-minimized .hud-bottom-right { transform: translateY(12px); }
 body.hud-minimized .hud-bottom-center { transform: translate(-50%, 12px); }
 
-body.hud-minimized .toolbar > :not(#btn-toggle-hud):not(#btn-tour) {
+body.hud-minimized .toolbar > :not(#btn-toggle-hud):not(#btn-walk-tour) {
   display: none;
 }
 
@@ -2920,7 +2920,7 @@ html.mac-window .hud-top-center { top: 58px; }
 .quest-bar { height: 3px; margin-top: 8px; border-radius: 2px; background: var(--divider); overflow: hidden; }
 .quest-bar > span { display: block; height: 100%; background: var(--quest-color); transition: width 0.2s linear; }
 
-#quests-popover { min-width: 300px; }
+#quests-popover, #missions-popover { min-width: 300px; }
 .quest-item .quest-type { margin: 2px 0 1px; }
 .quest-item:disabled { opacity: 0.45; cursor: default; }
 .quest-item.active .quest-type { filter: brightness(0.7) saturate(1.4); }
@@ -3226,8 +3226,8 @@ html.mac-window .hud-top-center { top: 58px; }
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 14px rgba(0, 0, 0, 0.4);
   pointer-events: none;
 }
-#btn-tour .tour-done { color: #ffcb05; font-weight: 800; margin-left: 2px; }
-.tour-line[hidden], #btn-tour[hidden], .tour-done[hidden], .tour-backdrop[hidden] { display: none; }
+#btn-walk-tour .tour-done { color: #ffcb05; font-weight: 800; margin-left: 2px; }
+.tour-line[hidden], #btn-walk-tour[hidden], .tour-done[hidden], .tour-backdrop[hidden] { display: none; }
 /* (in clean view the tour line stays, as the wanted stars do: its header shows, the place's name doesn't) */
 body.hud-minimized .hud-top-left:has(#hud-tour-line:not([hidden])) { opacity: 1; }
 body.hud-minimized .hud-top-left:has(#hud-tour-line:not([hidden])) > :not(#hud-tour-line) { opacity: 0; }

@@ -4082,7 +4082,7 @@ async function initApp() {
     const cardButton = document.getElementById('tour-card-continue');
     const skipButton = document.getElementById('tour-card-skip');
     const tourLine = document.getElementById('hud-tour-line');
-    const tourButton = document.getElementById('btn-tour');
+    const tourButton = document.getElementById('btn-walk-tour');
     let lineShown = null;
     tour = new CampusTour({
       stops: WALK_TOUR_STOPS, start: WALK_TOUR_START, doneCard: WALK_DONE_CARD, cm: controllerManager,
@@ -4766,7 +4766,7 @@ async function initApp() {
     split.drawn = on;
     // the campus tour is the first player's alone: it stops (keeping how far it got) while the screen's split
     if (on && tour?.running) tour.stop();
-    const tourButton = document.getElementById('btn-tour');
+    const tourButton = document.getElementById('btn-walk-tour');
     if (tourButton) tourButton.hidden = on;
     if (on) {
       joinSecondPlayer();
