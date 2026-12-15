@@ -9,6 +9,11 @@ import { PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION, PERSON_STYLE } from '
 import { groundHeight, groundUnderStreets, walkTop } from './terrain.js';
 import { LIFE, patiosOpen, mild } from './street-life.js';
 import { createUmbrellas, createDogs } from './crowd-props.js';
+import {
+  createPedestrianConversationApi,
+  holdPedestrianConversation,
+  pedestrianConversationHeading
+} from './pedestrian-conversation.js';
 
 // Local pedestrian population: connected walks, curb queues, conversations, keeping out of each other's way and player
 // avoidance.
@@ -122,6 +127,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   let strikes2 = false; // player 2 (split screen) in their car or on the bike, on the ground: knocks people down too
   let pedCursor = 0;
   let mode = ''; // the player's way of getting about (update's activeMode)
+  const playerConversationApi = createPedestrianConversationApi(() => ({ mode, player, clock, diveDuration: PEDESTRIAN_DIVE_DURATION }));
   let frame = 0;
   // How many are out: the share of busy sidewalks around (crowdShare), the hour and weather (busy, from the sky
   // the player picked) and what the frame rate allows (perf), checked every couple of seconds
@@ -201,6 +207,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       chatUntil: 0, // stopped for a word with the player (street-talk.js) until then, facing (chatX, chatZ)
       chatX: 0,
       chatZ: 0,
+      playerConversation: false,
       avoidUntil: 0,
       avoidCheck: 0,
       avoidSpeed: 0,
@@ -360,6 +367,14 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     if (p.seat && p.seat.taken === p) p.seat.taken = null;
     p.seat = null;
   }
+  // Player-initiated conversations are separate from the crowd's ambient p-to-p conversations. Their pose faces the
+  // live player in renderPed; the route direction stays untouched so ending the interaction resumes their walk.
+  function beginPlayerConversation(p) {
+    return playerConversationApi.begin(p);
+  }
+  function endPlayerConversation(p) {
+    return playerConversationApi.end(p);
+  }
   function sitDown(p, rMinSq, rMaxSq, protectView) {
     for (let attempt = 0; attempt < 6; attempt++) {
       const seat = nearSeats[Math.floor(Math.random() * nearSeats.length)];
@@ -405,6 +420,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   }
   // gone home (out of range, or too many out): their seat and their dog are free at once, for whoever's placed next
   function goHome(p) {
+    endPlayerConversation(p);
     if (p.seat) { releaseSeat(p); sitting--; }
     if (p.dog) { dogs.release(p.dog); p.dog = null; }
   }
@@ -464,6 +480,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
 
   // Try crosswalks first for crossing pedestrians, then fall back to sidewalks if no suitable crossing fits.
   function spawnPed(p, rMin, rMax, protectView) {
+    endPlayerConversation(p);
     const rMinSq = rMin * rMin, rMaxSq = rMax * rMax, gapSq = QUEUE_GAP * QUEUE_GAP;
     if (p.seat) releaseSeat(p);
     if (p.dog) { dogs.release(p.dog); p.dog = null; }
@@ -666,7 +683,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     if (clock >= p.avoidUntil && player.vx * player.vx + player.vz * player.vz < SLOW_PLAYER * SLOW_PLAYER) return;
     const ahead = p.dir > 0 ? p.len - p.t : p.t;
     const dodging = p.dodge !== 0 || p.dodgeTarget !== 0;
-    const normalSpeed = dodging || p.pause > 0 || p.conversation || p.waiting ? 0 : p.speed;
+    const normalSpeed = dodging || p.pause > 0 || p.conversation || p.playerConversation || p.waiting ? 0 : p.speed;
     const normalRoom = p.node && curbProgress(p) <= KERB + 1e-6 && !mayCross(p) ? Math.max(0, KERB - curbProgress(p)) : ahead;
     const avoiding = clock < p.avoidUntil;
     const escapeAhead = Math.max(0, Math.min(ahead, (p.avoidT - p.t) * p.dir));
@@ -719,6 +736,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     }
     p.dodgeTarget = dodgeTarget;
     if (p.conversation) endConversation(p.conversation);
+    endPlayerConversation(p);
     if (!p.resumeDir) p.resumeDir = p.dir;
     if (dir !== p.dir) turnPed(p, dir);
     p.pause = 0;
@@ -752,6 +770,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       // run on along it if that's away from the car, else stop where they are
       if (!(p.route?.edge || p.route?.chain) && away !== p.dir) { away = p.dir; run = 0; }
       if (p.conversation) endConversation(p.conversation);
+      endPlayerConversation(p);
       if (!p.resumeDir) p.resumeDir = p.dir;
       if (away !== p.dir) turnPed(p, away);
       p.pause = 0;
@@ -878,7 +897,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
             const heading = q.dir * (q.ux * fx + q.uz * fz);
             blockV = q.seat ? 0 : q.v * heading;
             // coming the other way, or stopped facing the walker but about to (not resting, talking, sitting or queuing)
-            blockFacing = heading < -0.5 && !(q.pause > 0) && !q.conversation && !q.waiting && !q.seat;
+            blockFacing = heading < -0.5 && !(q.pause > 0) && !q.conversation && !q.playerConversation && !q.waiting && !q.seat;
             blockKind = q.v >= 0.3 ? 0 : sameQueue(p, q) ? 1 : q.waiting || (q.node && curbProgress(q) <= KERB + 0.5) ? 3 : 0;
             blockWide = false;
           }
@@ -1136,6 +1155,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
 
   const walkedNodes = [];
   function walk(p, dt) {
+    if (holdPedestrianConversation(p)) return;
     const avoiding = clock < p.avoidUntil;
     const diving = clock - p.diveStart < PEDESTRIAN_DIVE_DURATION;
     const dodging = p.dodge !== 0 || p.dodgeTarget !== 0;
@@ -1346,7 +1366,8 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     meetingCells.clear();
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (!p.placed || p.node || p.seat || !(p.route?.edge || p.route?.chain) || p.conversation || clock < p.chatUntil || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
+      if (!p.placed || p.node || p.seat || !(p.route?.edge || p.route?.chain) || p.conversation || p.playerConversation
+        || clock < p.chatUntil || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
       const ix = Math.floor(p.x * 0.5), iz = Math.floor(p.z * 0.5);
       let partner = null;
       for (let dx = -1; dx <= 1 && !partner; dx++) {
@@ -1355,7 +1376,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
           if (!list) continue;
           for (let k = 0; k < list.length; k++) {
             const q = list[k];
-            if (q.conversation || clock < q.chatUntil || p.route.block !== q.route.block) continue;
+            if (q.conversation || clock < q.chatUntil || q.playerConversation || p.route.block !== q.route.block) continue;
             const mdx = p.x - q.x, mdz = p.z - q.z;
             const distSq = mdx * mdx + mdz * mdz;
             if (distSq < 0.5625 || distSq > 4 || Math.random() > 0.15) continue;
@@ -1415,6 +1436,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     const vx = player.vx * 1.1 + player.fz * side * push, vz = player.vz * 1.1 - player.fx * side * push;
     const vy = Math.min(6.5, 1.2 + speed * 0.28);
     p.hitAt = clock;
+    endPlayerConversation(p);
     if (p.seat) releaseSeat(p); // (thrown from the seat as posed there)
     if (p.ragdoll && p.rig.rag) p.rig.kickRagdoll(vx * 0.6, vy * 0.5, vz * 0.6);
     else {
@@ -1437,6 +1459,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       const dx = p.x - x, dz = p.z - z;
       if (dx * dx + dz * dz > r * r || y - groundHeight(p.x, p.z) > 1.9) continue;
       p.hitAt = clock;
+      endPlayerConversation(p);
       if (p.seat) releaseSeat(p);
       const s = Math.min(1, speed / 12);
       if (p.ragdoll && p.rig.rag) p.rig.kickRagdoll(vx * 0.3, 1, vz * 0.3);
@@ -1557,10 +1580,11 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       fx += p.uz * lateral;
       fz -= p.ux * lateral;
     }
+    const conversationHeading = pedestrianConversationHeading(p, player);
     const heading = diving ? p.diveHeading : clock < p.chatUntil ? Math.atan2(p.chatX - p.x, p.chatZ - p.z)
-      : partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
+      : conversationHeading ?? (partner ? Math.atan2(partner.x - p.x, partner.z - p.z)
       : Math.abs(sideStep) > 0.01 ? Math.atan2(p.uz * Math.sign(sideStep), -p.ux * Math.sign(sideStep))
-      : Math.atan2(fx, fz);
+      : Math.atan2(fx, fz));
     // Lamp: an umbrella up in the rain (not running), near the camera only
     const hold = LIFE.rain && p.umbrella && p.speed < 2.4 && !diving && distSq < UMBRELLA_RANGE * UMBRELLA_RANGE ? 1 : 0;
     p.hold = clamp(p.hold + clamp(hold - p.hold, -dt * 2, dt * 2), 0, 1);
@@ -1585,6 +1609,9 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     hasView = view;
     mode = activeMode;
     frame++;
+    if (jump || activeMode !== 'person' || !player.active) {
+      for (const p of peds) if (p.playerConversation) endPlayerConversation(p);
+    }
     // (anywhere on the town's ground: it runs well below the old street level at 0 by the river)
     pedRange = player.active && (activeMode === 'car' || activeMode === 'cyclist')
       ? Math.sqrt(player.vx * player.vx + player.vz * player.vz) * PED_LOOKAHEAD + player.halfL + 6 : 0;
@@ -1679,7 +1706,8 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       sitCheck = clock + 0.5;
       for (let k = 0; k < 2; k++) {
         const p = peds[Math.floor(Math.random() * NUM_PEDS)];
-        if (!p.placed || p.seat || p.ragdoll || p.node || clock - p.diveStart < PEDESTRIAN_DIVE_DURATION || nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE)) continue;
+        if (!p.placed || p.seat || p.ragdoll || p.node || p.playerConversation
+          || clock - p.diveStart < PEDESTRIAN_DIVE_DURATION || nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE)) continue;
         if (!sitDown(p, PLACE_MIN * PLACE_MIN, PLACE_MAX * PLACE_MAX, true)) continue;
         if (p.dog) { dogs.release(p.dog); p.dog = null; }
       }
@@ -1832,7 +1860,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   }
 
   return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setHitListener(fn) { onHit = fn; }, knockBy, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
-    talkable, holdForTalk, releaseTalk };
+    talkable, holdForTalk, releaseTalk, beginPlayerConversation, endPlayerConversation };
 }
 
 export { createPedestrianSystem, setSitSpots };

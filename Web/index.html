@@ -397,6 +397,23 @@
     </nav>
   </footer>
 
+  <!-- NPC conversation: a quiet HUD card that appears only while speaking to a pedestrian. -->
+  <section id="npc-dialogue-panel" class="panel npc-dialogue" role="dialog" aria-modal="false"
+    aria-labelledby="npc-dialogue-speaker" aria-describedby="npc-dialogue-line" tabindex="-1" hidden>
+    <div class="npc-dialogue-heading">
+      <span id="npc-dialogue-speaker" class="npc-dialogue-speaker">Pedestrian</span>
+      <button id="npc-dialogue-close" class="npc-dialogue-close" type="button" aria-label="Close conversation"
+        aria-keyshortcuts="Escape" title="Close conversation (Escape)">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        <span>Close</span>
+      </button>
+    </div>
+    <p id="npc-dialogue-line" class="npc-dialogue-line" aria-live="polite"></p>
+    <div class="npc-dialogue-footer">
+      <span>Use Stop talking or press Escape.</span>
+    </div>
+  </section>
+
   <!-- Bottom-Right: Speed Cluster & Camera Switcher -->
   <div class="hud hud-bottom-right">
     <section id="hud-cluster" class="panel cluster" aria-label="Vehicle telemetry and camera">

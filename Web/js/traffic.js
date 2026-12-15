@@ -4675,6 +4675,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     peds: pedestrianSystem.peds,
     // the player talking with someone on the sidewalk (street-talk.js, pedestrian-system.js talkable)
     pedTalk: { find: pedestrianSystem.talkable, hold: pedestrianSystem.holdForTalk, release: pedestrianSystem.releaseTalk },
+    beginPlayerConversation: pedestrianSystem.beginPlayerConversation,
+    endPlayerConversation: pedestrianSystem.endPlayerConversation,
     setCrowdBusy: pedestrianSystem.setBusy,
     setTrafficShare,
     setNotice(fn) { onNotice = fn; },
