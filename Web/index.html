@@ -178,7 +178,7 @@
   </section>
   <div id="diag-shrine-prompt" class="hud" hidden>
     <div id="shrine-trial-start"><kbd>U</kbd> <span>Start Diag Shrine Trial</span></div>
-    <button type="button" id="shrine-restart-open"><kbd>I</kbd> Restart trial</button>
+    <button type="button" id="shrine-restart-open"><kbd>O</kbd> Restart trial</button>
   </div>
   <section id="shrine-restart-dialog" class="shrine-restart-dialog" role="alertdialog" aria-modal="true" aria-labelledby="shrine-restart-title" aria-describedby="shrine-restart-description" hidden>
     <div class="shrine-restart-panel">
@@ -380,8 +380,8 @@
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
       </button>
-      <button id="btn-foam-blaster" class="tool-btn" type="button" aria-label="Nerf Blaster" aria-keyshortcuts="P" aria-pressed="false" title="Equip foam blaster on foot [P]">
-        <span class="foam-icon" aria-hidden="true"></span><span class="tool-label">Nerf Blaster</span><kbd data-key="KeyP">P</kbd>
+      <button id="btn-foam-blaster" class="tool-btn" type="button" aria-label="Nerf Blaster" aria-keyshortcuts="C" aria-pressed="false" title="Equip foam blaster on foot [P]">
+        <span class="foam-icon" aria-hidden="true"></span><span class="tool-label">Nerf Blaster</span><kbd data-key="KeyC">C</kbd>
       </button>
       <button id="btn-mural-quest" class="tool-btn" type="button" popovertarget="mural-quest" aria-label="Mural Detective" title="Mural Detective">
         <svg class="icon" aria-hidden="true"><use href="#i-notebook"/></svg><span class="tool-label">Mural Detective</span>
@@ -657,8 +657,8 @@
       <button id="mode-squirrel" class="mode-btn" data-mode="squirrel" type="button" title="Squirrel on the Diag">
         <svg class="icon" aria-hidden="true"><use href="#i-squirrel"/></svg><span class="mode-label">Squirrel</span>
       </button>
-      <button id="mode-eagle" class="mode-btn" data-mode="eagle" type="button" title="Bird Mode [J]">
-        <svg class="icon" aria-hidden="true"><use href="#i-eagle"/></svg><span class="mode-label">Bird</span><kbd data-key="KeyJ">J</kbd>
+      <button id="mode-eagle" class="mode-btn" data-mode="eagle" type="button" title="Bird Mode [`]">
+        <svg class="icon" aria-hidden="true"><use href="#i-eagle"/></svg><span class="mode-label">Bird</span><kbd data-key="Backquote">`</kbd>
       </button>
       <kbd class="pad-only" data-pad="RB" aria-hidden="true"></kbd>
     </nav>
@@ -910,7 +910,7 @@
       <span class="foam-magazine" aria-hidden="true"></span>
     </div>
     <button type="button" class="foam-reload">Reload <kbd>R</kbd></button>
-    <small><span class="foam-keyboard">WASD to move · </span>Drag to aim · Click or tap to fire <kbd>J</kbd></small>
+    <small><span class="foam-keyboard">WASD to move · </span>Drag to aim · Click or tap to fire <kbd>/</kbd></small>
     <span class="foam-status" role="status"></span>
   </section>
   <dialog id="delivery-phone" aria-labelledby="delivery-heading">

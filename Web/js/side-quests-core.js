@@ -39,7 +39,7 @@ export const QUESTS = [
   },
   {
     id: 'photo-tour', title: 'Photo Tour', giver: 'union', needs: 'camera',
-    intro: 'Take photos of three Ann Arbor landmarks with your disposable camera (U to use it).',
+    intro: 'Take photos of three Ann Arbor landmarks with your disposable camera (\\ to use it).',
     steps: [
       { kind: 'photo', places: ['burton', 'hill', 'stadium'], text: 'Photograph Burton Tower, Hill Auditorium and the Big House' }
     ],

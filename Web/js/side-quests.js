@@ -1,7 +1,7 @@
 // Side quests and the inventory, in the city (made in main.js, like golf and fishing). The rules are
 // side-quests-core.js's; this draws them: a maize beacon where a quest is given, the things to collect floating and
 // turning where they lie, a blue beam over where the tracked quest wants you next, a tracker under the toolbar
-// (the quest, its step, and how far and which way), the journal (J) and the bag (I), and U to use an item.
+// (the quest, its step, and how far and which way), the journal (;) and the bag ('), and \\ to use an item (keys moved off J, I and U in student-features, where other features use them).
 // Kept with Lamp's save() as 'sideQuests'.
 import * as THREE from 'three/webgpu';
 import { hot, save, load } from '../lamp-game.js';
@@ -233,13 +233,13 @@ export class SideQuests {
 
   onKey(e) {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || this.blocked(e)) return;
-    if (e.code === 'KeyJ') {
+    if (e.code === 'Semicolon') {
       // at a giver, J takes the first quest it can give; elsewhere it opens and closes the journal
       this.offers = this.book.offersAt(this.here());
       const offer = this.offers.find((o) => !o.locked);
       if (offer && !this.journalOpen) { this.accept(offer.quest.id); this.openJournal(); } else this.toggleJournal();
-    } else if (e.code === 'KeyI') this.toggleBag();
-    else if (e.code === 'KeyU') this.useItem();
+    } else if (e.code === 'Quote') this.toggleBag();
+    else if (e.code === 'Backslash') this.useItem();
     // (Escape that closes a panel does only that: not a flyover's end or a popover's close as well)
     else if (e.code === 'Escape' && !this.elPanel.hidden) { this.closePanels(); e.stopImmediatePropagation(); }
   }
@@ -289,15 +289,15 @@ export class SideQuests {
     if (offer) {
       body = `<div class="sq-kicker">New quest</div><div class="sq-title">${esc(offer.quest.title)}</div>` +
         (offer.locked ? `<div class="sq-step sq-locked">${esc(offer.locked)}</div>`
-          : `<button class="sq-btn sq-primary" data-act="accept" data-id="${offer.quest.id}"><kbd>J</kbd> Accept</button>`);
+          : `<button class="sq-btn sq-primary" data-act="accept" data-id="${offer.quest.id}"><kbd>;</kbd> Accept</button>`);
     } else if (a) {
       const q = this.book.quest(a.id), s = q.steps[a.step];
       body = `<div class="sq-kicker">Quest · ${esc(this.book.progress(a))}</div><div class="sq-title">${esc(q.title)}</div><div class="sq-step">${esc(s.text)}</div>`;
       if (t) { body += '<div class="sq-where"><span class="sq-arrow">↑</span><span class="sq-where-text"></span></div>'; where = t; }
     }
     const item = this.usable();
-    const foot = `<div class="sq-buttons"><button class="sq-btn" data-act="journal"><kbd>J</kbd> Quests</button><button class="sq-btn" data-act="bag"><kbd>I</kbd> Bag</button>` +
-      `${item ? `<span class="sq-use"><kbd>U</kbd> ${ITEMS[item].icon}</span>` : ''}<span class="sq-points">${this.book.points} pts</span></div>`;
+    const foot = `<div class="sq-buttons"><button class="sq-btn" data-act="journal"><kbd>;</kbd> Quests</button><button class="sq-btn" data-act="bag"><kbd>'</kbd> Bag</button>` +
+      `${item ? `<span class="sq-use"><kbd>\\</kbd> ${ITEMS[item].icon}</span>` : ''}<span class="sq-points">${this.book.points} pts</span></div>`;
     // (built again only when what it says changes, not as the player moves: a button pressed as it's redrawn would be
     // lost. The distance and the arrow are set in place, so the arrow turns smoothly)
     const html = body + foot;
@@ -338,8 +338,8 @@ export class SideQuests {
   closePanels() { this.elPanel.hidden = true; this.panel = null; }
 
   head(title, other) {
-    return `<div class="sq-head"><div class="sq-tabs"><button class="sq-tab${title === 'journal' ? ' on' : ''}" data-act="journal"><kbd>J</kbd> Quests</button>` +
-      `<button class="sq-tab${title === 'bag' ? ' on' : ''}" data-act="bag"><kbd>I</kbd> Bag</button></div>` +
+    return `<div class="sq-head"><div class="sq-tabs"><button class="sq-tab${title === 'journal' ? ' on' : ''}" data-act="journal"><kbd>;</kbd> Quests</button>` +
+      `<button class="sq-tab${title === 'bag' ? ' on' : ''}" data-act="bag"><kbd>'</kbd> Bag</button></div>` +
       `<span class="sq-points">${this.book.points} pts</span><button class="sq-close" data-act="close" aria-label="Close">×</button></div>${other}`;
   }
 
@@ -379,7 +379,7 @@ export class SideQuests {
       html += `<div class="sq-row${it.use ? ' usable' : ''}${k === pick ? ' on' : ''}"${it.use ? ` data-act="select" data-id="${k}"` : ''}>` +
         `<span class="sq-icon">${it.icon}</span><div><div class="sq-title">${esc(it.name)} <span class="sq-count">×${n}</span></div>` +
         `<div class="sq-step">${esc(it.about)}</div></div>` +
-        (it.use ? `<button class="sq-btn sq-primary" data-act="use" data-id="${k}">${k === pick ? '<kbd>U</kbd> ' : ''}${it.use === 'drink' ? 'Drink' : 'Use'}</button>` : '') + '</div>';
+        (it.use ? `<button class="sq-btn sq-primary" data-act="use" data-id="${k}">${k === pick ? '<kbd>\\</kbd> ' : ''}${it.use === 'drink' ? 'Drink' : 'Use'}</button>` : '') + '</div>';
     }
     this.setPanel(this.head('bag', `<div class="sq-list">${html}</div>`));
   }

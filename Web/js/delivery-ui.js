@@ -12,7 +12,7 @@ export function createDeliveryUI({ scene, cm, map, groundHeight }) {
     <h2 class="delivery-objective"></h2>
     <p class="delivery-result" role="status" aria-live="polite"></p>
     <p class="delivery-description"></p><p class="delivery-progress"></p><p class="delivery-hint"></p>
-    <div class="delivery-actions"><button type="button" data-delivery="action">Start delivery [P]</button>
+    <div class="delivery-actions"><button type="button" data-delivery="action">Start delivery []]</button>
     <button type="button" data-delivery="cancel" hidden>Cancel</button>
     <button type="button" data-delivery="find">Find pickup on map</button></div>
     <small>Car, bike or foot · Orders end on reload</small>`;
@@ -106,7 +106,7 @@ export function createDeliveryUI({ scene, cm, map, groundHeight }) {
       put(description, details);
       put(result, '');
     }
-    put(action, r ? 'Dismiss result [P]' : active ? 'Deliver order [P]' : 'Start delivery [P]');
+    put(action, r ? 'Dismiss result []]' : active ? 'Deliver order []]' : 'Start delivery []]');
     action.disabled = !r && !!reason;
     cancel.hidden = !active;
     put(find, active ? 'Find destination on map' : 'Find pickup on map');
@@ -126,7 +126,7 @@ export function createDeliveryUI({ scene, cm, map, groundHeight }) {
     map.showDeliveryRoute();
   };
   const onKey = e => {
-    if (e.code !== 'KeyP' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || player().interactionBlocked) return;
+    if (e.code !== 'BracketRight' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || player().interactionBlocked) return;
     e.preventDefault(); act();
   };
   const onVisibility = () => system.setVisible(!document.hidden);

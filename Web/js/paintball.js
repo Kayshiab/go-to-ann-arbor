@@ -112,7 +112,7 @@ export class FoamBlaster {
     this.placeReticle();
     this.prefetchSurfaces();
     this.refresh();
-    this.status.textContent = 'Foam blaster equipped. Move with WASD, drag to aim and click or press J to fire.';
+    this.status.textContent = 'Foam blaster equipped. Move with WASD, drag to aim and click or press / to fire.';
   }
 
   stow() {

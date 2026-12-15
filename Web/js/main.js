@@ -1617,7 +1617,7 @@ async function initApp() {
   const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {
     onStateChange: updateSoundButton, captions
   });
-  // side quests and the bag: J the journal, I the bag, U to use what's in it (side-quests.js)
+  // side quests and the bag: ; the journal, ' the bag, \\ to use what's in it (side-quests.js)
   const sideQuests = new SideQuests({ scene, cm: controllerManager, camera: keptCamera, groundHeight, notice: (t, secs) => showNotice(t, secs),
     chime: (pos) => { if (pos) audioSystem.cue('buschime', pos, 0.8); },
     // (the map's made further on: until then, its keys aren't ours either)
@@ -2066,7 +2066,7 @@ async function initApp() {
   const controlHints = {
     person: [{ keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], does: 'Move' }, { keys: ['ShiftLeft'], does: 'Sprint' },
       { pad: [STICK.LEFT], does: 'Walk' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump', booberSkip: true },
-      { keys: ['Mouse'], pad: [STICK.RIGHT], does: 'Look' }, { keys: ['KeyP'], does: 'Character' }, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' },
+      { keys: ['Mouse'], pad: [STICK.RIGHT], does: 'Look' }, { keys: ['Comma'], does: 'Character' }, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' },
       { keys: ['KeyI'], pad: [BUTTON.DOWN], does: 'Inventory' },
       { keys: ['KeyQ'], does: 'Gun' }, { keys: ['KeyE'], does: 'Shoot / Work' },
       { keys: ['KeyO'], does: 'Fight' }, { keys: ['LMB'], does: 'Punch' }, { keys: ['RMB'], does: 'Kick' }, { keys: ['KeyB'], does: 'Block', unarmed: true },
@@ -5085,12 +5085,7 @@ async function initApp() {
       if (e.code === 'Space') e.preventDefault();
       return;
     }
-    // the Diag shrine's trial (diag-shrine.js): U switches weapon or starts it, except as the squirrel, where U buries an acorn
-    if (e.code === 'KeyU' && !acorns.active) {
-      if (!shrineTrial.cycleWeapon()) enterShrineTrial();
-      return;
-    }
-      if (e.code === 'KeyK') {
+      if (e.code === 'KeyK' && !missions?.fighting) {
         toggleCaptions();
         return;
       }
@@ -5109,6 +5104,10 @@ async function initApp() {
         npcInteraction.endConversation();
         return;
       }
+    // One key, one job. The merged student features (student-features) each brought their own keys and many collided;
+    // where two still share a key it is by context: Y and U are the squirrel's while one is out, U is the shrine's
+    // near the Diag shrine, E works the bank door before the gun.
+    const onFoot = controllerManager.activeMode === 'person';
     switch (e.code) {
       case 'KeyP':
         if (!offer.open) phone.show();
@@ -5128,20 +5127,26 @@ async function initApp() {
       case 'Digit5':
         travelBy('kayak');
         break;
+      case 'Digit6':
+        spawnFiretruck();
+        break;
+      case 'Backquote':
+        travelBy('eagle');
+        break;
+      // Y: the squirrel eats an acorn; in a Night Run, run it again; otherwise the racetrack
       case 'KeyY':
-        travelBy('track');
+        if (acorns.active) acorns.eat();
+        else if (nightRun.active) { if (!nightRun.skipReveal()) nightRun.retry(); }
+        else travelBy('track');
         break;
       case 'KeyT':
         if (racetrack.active) backOnTrack();
         break;
+      // U: the squirrel buries or digs up an acorn; at the Diag shrine, its trial; otherwise the wardrobe
       case 'KeyU':
-        document.getElementById('btn-wardrobe')?.click();
-        break;
-      case 'KeyJ':
-        travelBy('eagle');
-        break;
-      case 'Digit6':
-        spawnFiretruck();
+        if (acorns.active) acorns.buryOrDig();
+        else if (onFoot && (shrineTrial.active || canUseShrine())) { if (!shrineTrial.cycleWeapon()) enterShrineTrial(); }
+        else document.getElementById('btn-wardrobe')?.click();
         break;
       case 'Digit7':
         selectCamera('chase', true);
@@ -5158,17 +5163,22 @@ async function initApp() {
       case 'KeyI':
         openDiagDialog('inventory');
         break;
+      case 'BracketLeft':
+        paintball.toggleInventory(undefined, controllerManager);
+        break;
+      // E: the bank's door and safe first (bank-robbery.js), else on foot the gun (gun.js), or a shift's work (jobs.js)
       case 'KeyE':
-        if (handleBankAction(0, 'press')) e.preventDefault();
+        if (handleBankAction(0, 'press')) { e.preventDefault(); break; }
+        if (onFoot && !gun?.fire()) jobs?.toggle();
         break;
       case 'KeyF':
         getInOrOut(false);
         break;
       case 'KeyJ':
-        document.getElementById('btn-quests')?.click();
+        if (!missions?.fighting) document.getElementById('btn-quests')?.click();
         break;
-      case 'KeyP':
-        if (controllerManager.activeMode === 'person') {
+      case 'Comma':
+        if (onFoot) {
           const c = controllerManager.nextCharacter();
           showNotice(`${c.name}: ${c.help}`, 4);
         }
@@ -5176,7 +5186,7 @@ async function initApp() {
       case 'KeyZ':
         controllerManager.shootTongue();
         break;
-      case 'KeyU':
+      case 'Period':
         ufo.summon();
         break;
       case 'KeyV':
@@ -5185,16 +5195,13 @@ async function initApp() {
       case 'KeyH':
         if (hudToggleBtn) hudToggleBtn.click();
         break;
-      case 'KeyI':
-        paintball.toggleInventory(undefined, controllerManager);
-        break;
       case 'KeyN':
         audioSystem.setEnabled(!audioSystem.enabled);
         break;
-      case 'KeyP':
-        foamBlaster.toggle();
+      case 'KeyC':
+        if (onFoot) foamBlaster.toggle();
         break;
-      case 'KeyJ':
+      case 'Slash':
         foamBlaster.fire();
         break;
       case 'KeyR':
@@ -5203,21 +5210,14 @@ async function initApp() {
         carRadio.tune(e.shiftKey ? -1 : 1);
         break;
       case 'KeyB':
-        if (controllerManager.activeMode === 'person') {
+        if (onFoot) {
           if (!combatPlayer.rig.trialWeapon) combat.block(true);
         } else audioSystem.honk(controllerManager.getActiveEntity());
-        break;
-      // Diag Squirrel's acorns (acorn-play.js): Y eats one, U buries one or digs one up, on foot
-      case 'KeyY':
-        acorns.eat();
-        break;
-      case 'KeyU':
-        acorns.buryOrDig();
         break;
       case 'KeyG': {
         if (golf.active) { golf.quit(); break; }
         const p = controllerManager.entities.person;
-        if (controllerManager.activeMode === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute &&
+        if (onFoot && !p.sitting && !p.swing && !p.fallen && !p.chute &&
             !p.onBus && !fishing.active) {
           const tee = teeToPlay(p);
           if (tee >= 0) { golf.teeMenu(tee); break; }
@@ -5229,17 +5229,11 @@ async function initApp() {
       case 'KeyL':
         toggleSiren();
         break;
-      // on foot: the gun (gun.js), and E to fire it, or with it away to work a shift (jobs.js)
       case 'KeyQ':
-        gun?.toggle();
+        if (onFoot) gun?.toggle();
         break;
-      case 'KeyE':
-        if (!gun?.fire()) jobs?.toggle();
-        break;
-      case 'KeyY':
-        if (nightRun.active && !nightRun.skipReveal()) nightRun.retry();
-        break;
-      case 'KeyI':
+      // O: a fight (combat.js), or at the shrine the trial's restart
+      case 'KeyO':
         if (canRestartShrine()) openShrineRestart();
         else combat.instigate();
         break;

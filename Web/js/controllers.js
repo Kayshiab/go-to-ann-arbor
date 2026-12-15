@@ -4694,7 +4694,7 @@ class ThirdPersonControllerManager {
     return true;
   }
 
-  // On to the next character (P). Changed high in the air to one who can't fly, they're given the parachute, open.
+  // On to the next character (the comma key). Changed high in the air to one who can't fly, they're given the parachute, open.
   nextCharacter() {
     const p = this.entities.person;
     const c = this.character.next(p.position);
