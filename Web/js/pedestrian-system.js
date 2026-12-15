@@ -128,6 +128,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   let pedCursor = 0;
   let mode = ''; // the player's way of getting about (update's activeMode)
   const playerConversationApi = createPedestrianConversationApi(() => ({ mode, player, clock, diveDuration: PEDESTRIAN_DIVE_DURATION }));
+  let raceExcluded = () => false;
   let frame = 0;
   // How many are out: the share of busy sidewalks around (crowdShare), the hour and weather (busy, from the sky
   // the player picked) and what the frame rate allows (perf), checked every couple of seconds
@@ -1425,6 +1426,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   const HIT_SPEED = 2.5;
   let onHit = null;
   function strike(p, player) {
+    if (raceExcluded(p.x, p.z)) return;
     if (clock - p.hitAt < 0.35) return;
     const speed2 = player.vx * player.vx + player.vz * player.vz;
     if (speed2 < HIT_SPEED * HIT_SPEED) return;
@@ -1510,7 +1512,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   // A limp body tumbles until it lies still, then a few seconds on the person gets up from where they fell (through
   // the dive's push-up) and steps back to their way; one thrown far off it out of sight just goes home
   function renderRagdoll(p, dt) {
-    const draw = !hasView || visible(p.x, p.z, 7);
+    const draw = !raceExcluded(p.x, p.z) && (!hasView || visible(p.x, p.z, 7));
     const rig = p.rig;
     // (once at rest the body's own clock stops, so the time it has lain there is counted here)
     if (!rig.rag.done) rig.rag.done = rig.stepRagdoll(dt, ragGround, p, draw);
@@ -1553,7 +1555,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
 
   // Lamp: seated, posed once when first seen (perch), drawn as it was posed after that
   function renderSitter(p) {
-    const draw = !hasView || visible(p.x, p.z, 7);
+    const draw = !raceExcluded(p.x, p.z) && (!hasView || visible(p.x, p.z, 7));
     if (!draw) return;
     const seat = p.seat;
     if (!p.posed) {
@@ -1573,7 +1575,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
   // solve their bone transforms and are drawn, the far ones with the light LOD. Walkers also begin turning towards
   // the next leg of their route over its last metre so the body rounds corners instead of swinging about on the spot.
   function renderPed(p, dt) {
-    const draw = !hasView || visible(p.x, p.z, 7);
+    const draw = !raceExcluded(p.x, p.z) && (!hasView || visible(p.x, p.z, 7));
     const diveTime = clock - p.diveStart;
     const diving = diveTime < PEDESTRIAN_DIVE_DURATION;
     const dx = p.x - focusX, dz = p.z - focusZ;
@@ -1820,6 +1822,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     if (player.active && activeMode === 'person' && !player.entity.fallen) {
       const pe = player.entity.position;
       near(pe.x, pe.z, (q) => {
+        if (raceExcluded(q.x, q.z)) return;
         const dx = q.x - pe.x, dz = q.z - pe.z, d = Math.hypot(dx, dz), min = BUMP_R + 0.32;
         if (d >= min || d < 1e-4) return;
         const o = min - d, nx = dx / d, nz = dz / d;
@@ -1880,7 +1883,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     p.socialTime = Math.max(p.socialTime, clock + 20);
   }
 
-  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setHitListener(fn) { onHit = fn; }, knockBy, applyWaterForce, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
+  return { peds, meshes: [...pedCrowd.meshes, umbrellas.mesh, ...(dogs ? dogs.meshes : [])], update, setBusy, stats, setRailCrossings, setRaceExclusion(fn) { raceExcluded = typeof fn === 'function' ? fn : () => false; }, setHitListener(fn) { onHit = fn; }, knockBy, applyWaterForce, onRiderHit: (x, z, speed) => onHit?.(x, z, speed),
     talkable, holdForTalk, releaseTalk, beginPlayerConversation, endPlayerConversation };
 }
 

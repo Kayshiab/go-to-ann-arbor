@@ -1971,6 +1971,62 @@ body.touch-enabled .pop-item { min-height: 44px; }
 }
 .ufo-fade.show { opacity: 1; }
 
+/* Racing zones: the course invitation doubles as the personal, browser-local result board. */
+.race-hud {
+  position: fixed; z-index: 55; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  max-width: min(92vw, 720px); padding: 10px 18px; border: 1px solid rgba(105, 216, 247, .6); border-radius: 12px;
+  background: rgba(8, 21, 33, .88); color: #f6fbff; text-align: center; font: 700 16px/1.35 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; box-shadow: 0 8px 28px rgba(0, 0, 0, .3); pointer-events: none;
+}
+.race-hud.hidden { display: none; }
+.race-rival-marker {
+  position: fixed; z-index: 56; display: flex; align-items: center; gap: 5px; transform: translate(-50%, -50%);
+  padding: 5px 9px; border: 2px solid #111923; border-radius: 999px; background: #ffcb05; color: #111923;
+  font: 900 12px/1 system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap;
+  box-shadow: 0 2px 12px #0009, 0 0 14px #ffcb0580; pointer-events: none;
+}
+.race-rival-marker.hidden { display: none; }
+.race-rival-arrow { display: inline-block; font-size: 16px; line-height: 1; transform-origin: center; }
+.race-rival-marker.offscreen { border-color: #fff; }
+.race-rival-icon { font-size: 23px; line-height: .9; }
+.race-dialog {
+  position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  overflow: auto; background: rgba(4, 11, 18, .72); backdrop-filter: blur(5px); color: #f4f7fb; font-family: system-ui, sans-serif;
+}
+.race-dialog.hidden { display: none; }
+.race-card {
+  position: relative; width: min(100%, 480px); max-height: min(90vh, 720px); overflow: auto; padding: 28px;
+  border: 1px solid rgba(255, 203, 5, .42); border-radius: 20px; background: linear-gradient(160deg, #182432, #101720 72%);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .5);
+}
+.race-close { position: absolute; top: 12px; right: 15px; width: 38px; height: 38px; border: 0; border-radius: 50%; background: #ffffff14; color: #fff; font-size: 26px; cursor: pointer; }
+.race-kicker { margin: 0 0 7px; color: #ffcb05; font-size: 11px; font-weight: 800; letter-spacing: .16em; }
+.race-card h2 { margin: 0 38px 9px 0; font-size: clamp(22px, 5vw, 30px); line-height: 1.12; }
+.race-summary { margin: 0 0 20px; color: #c2ccd7; line-height: 1.45; }
+.race-fields { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; margin: 18px 0; }
+.race-fields select { min-width: 150px; padding: 10px 12px; border: 1px solid #586778; border-radius: 9px; background: #111b25; color: #fff; font: inherit; }
+.race-actions { display: flex; gap: 10px; }
+.race-actions button { flex: 1; min-height: 44px; padding: 10px 16px; border: 1px solid #718093; border-radius: 10px; background: #263444; color: #fff; font: 700 14px system-ui, sans-serif; cursor: pointer; }
+.race-actions .race-start { border-color: #ffcb05; background: #ffcb05; color: #171b20; }
+.race-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.race-board { margin-top: 22px; border-top: 1px solid #ffffff20; padding-top: 14px; }
+.race-board h3 { margin: 0 0 9px; font-size: 15px; }
+.race-board ol { display: grid; gap: 7px; padding: 0; margin: 0; list-style: none; color: #d5dde5; font-variant-numeric: tabular-nums; }
+.race-board li span { float: right; color: #9eacba; font-size: 12px; }
+.race-board .race-empty { color: #9eacba; }
+.race-podium { grid-column: 1 / -1; display: flex; align-items: end; justify-content: center; gap: 18px; min-height: 175px; padding: 15px 8px 0; }
+.podium-person { position: relative; display: flex; width: 120px; flex-direction: column; align-items: center; gap: 5px; text-align: center; }
+.podium-person > span { font-size: 38px; line-height: 1; }
+.podium-person small { color: #d0d9e1; font-variant-numeric: tabular-nums; }
+.podium-step { display: grid; place-items: center; width: 96px; margin-top: 5px; border-radius: 8px 8px 0 0; background: #26394a; color: #fff; font-size: 24px; font-style: normal; font-weight: 800; }
+.podium-step.first { height: 56px; background: #9a7415; }
+.podium-step.second { height: 38px; }
+body.racing #mode-switch { filter: grayscale(.55); }
+@media (max-width: 520px) {
+  .race-card { padding: 24px 20px; }
+  .race-hud { font-size: 13px; padding: 8px 11px; }
+}
+
 /* Recording mode: the button turns red with the time running while a video records */
 #btn-record[aria-pressed="true"] { color: #ff4d4d; background: rgba(255, 60, 60, 0.14); }
 #btn-record[aria-pressed="true"] .icon { animation: rec-pulse 1.2s ease-in-out infinite; }

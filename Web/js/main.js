@@ -66,6 +66,7 @@ import { createUfo } from './ufo.js';
 import { CourierPlay } from './courier-play.js';
 import { FoamBlaster } from './paintball.js';
 import { SideQuests } from './side-quests.js';
+import { RacingZones } from './racing-zones.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -173,6 +174,7 @@ const TREE_DATA = ['js/tree-geodata.js', 'js/tree-geodata.bin.gz', 'js/tree-plac
 
 async function initApp() {
   let delivery = null;
+  let racingZones = null;
   // where an uncaught error came from, for the log (Lamp's loop rethrows it, so the log's own line names only the loop)
   if (!window.__stackLogged) {
     window.__stackLogged = true;
@@ -2136,6 +2138,10 @@ async function initApp() {
     if (paintball.players.has(controllerManager) && mode !== 'person') { showNotice('Leave paintball before changing modes', 2); return; }
     // (held in the UFO's beam, the player stays on foot)
     if (controllerManager.entities.person.beamed) return;
+    if (racingZones && ['countdown', 'racing'].includes(racingZones.state) && mode !== controllerManager.activeMode) {
+      showNotice('Finish or forfeit the race before changing mode', 2.2);
+      return;
+    }
     // (a landmark's flyover doesn't follow the player into another vehicle)
     endChampionFlyover();
     selectingMode = true;
@@ -2181,6 +2187,10 @@ async function initApp() {
     if (mode === 'car' && onScooter()) { scooterToCar(); return; }
     if (paintball.players.has(cm) && mode !== 'person') { showNotice('Leave paintball before changing modes', 2); return; }
     if (cm.entities.person.beamed) return;
+    if (racingZones && ['countdown', 'racing'].includes(racingZones.state) && mode !== cm.activeMode) {
+      showNotice('Finish or forfeit the race before changing mode', 2.2);
+      return;
+    }
     if (mode === 'car' && GROUND_KINDS.has(cm.entities.car.machine) && !airportPart.made.groundHeld) retakeGround();
     if (mode === cm.activeMode || !cm.entities[mode]) { selectMode(mode); return; }
     // out of a car on the move or the helicopter in the air: on foot as F does it (thrown out, or a jump); into
@@ -2246,6 +2256,7 @@ async function initApp() {
     hunt?.stop();
     foamBlaster.reset();
     delivery?.reset();
+    racingZones?.forfeit('Resetting the game forfeited the race.');
     const cm = controllerManager;
     const p = cm.entities.person;
     landmarkTour.reset();
@@ -3384,6 +3395,7 @@ async function initApp() {
   let arrival = null;
   function teleportTo(x, z, heading = Math.PI, lookUp) {
     delivery?.cancel('Delivery canceled: you teleported');
+    racingZones?.forfeit('Teleporting forfeited the race.');
     arrival = null;
     endChampionFlyover();
     const destination = controllerManager.teleportActiveTo(x, z, heading);
@@ -3450,6 +3462,18 @@ async function initApp() {
   });
 
   const muralQuest = createMuralQuest({ controller: controllerManager, map: mapSystem, previews: muralsPart.made.previews });
+  racingZones = new RacingZones({
+    scene,
+    controllerManager,
+    ground: (x, z) => groundHeight(x, z),
+    notice: showNotice,
+    audio: audioSystem,
+    roadNetwork: trafficSystem.network,
+    resetCamera: () => cameraSystem.resetForTeleport(),
+    modeChanged: (active) => trafficSystem.setRaceExclusion(active ? (x, z) => racingZones?.isOnTrack(x, z) : null)
+  });
+  mapSystem.raceRoute = null;
+  mapSystem.raceRival = null;
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.backpackQuest = quest;
@@ -4182,6 +4206,9 @@ async function initApp() {
         controllerManager.applyFiretruckRecoil(car, recoil, dt);
       } else firetruckWater.reset();
     }
+    racingZones?.update(dt, cameraSystem.camera);
+    mapSystem.raceRoute = racingZones?.raceRoute || null;
+    mapSystem.raceRival = racingZones?.npc ? { x: racingZones.npc.position.x, z: racingZones.npc.position.z } : null;
     {
       const cm = controllerManager, look = cm.carLook;
       const mode = cm.activeMode, inCar = mode === 'car' && !cm.entities.car.bike;

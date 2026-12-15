@@ -727,6 +727,7 @@ class ThirdPersonControllerManager {
 
   setMode(mode) {
     if (!this.entities[mode]) return;
+    if (this.raceModeLocked && mode !== this.activeMode) return;
     const person = this.entities.person;
     if (person.onBus && mode !== 'person') this.getOffBus(this.traffic?.leaveBus());
     // On foot from inside something: out beside it
@@ -3348,6 +3349,7 @@ class ThirdPersonControllerManager {
   }
 
   update(dt, elapsed, focusPos = null) {
+    if (this.raceFrozen) for (const action of ['forward', 'backward', 'left', 'right', 'up', 'down', 'boost']) this.keys[action] = false;
     const heli = this.entities.helicopter;
     // the rotors turn while it's flown or still coming down on its own, and wind down once it stands empty on its floor
     const flying = this.activeMode === 'helicopter' || heli.coasting

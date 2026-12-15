@@ -1811,6 +1811,22 @@ class CityMapSystem {
 
     if (r === this) this.drawDeliveryObjective(ctx, toX, toY, w, h, true);
 
+    // The active time trial's route, drawn above the street layer while the map remains open.
+    if (r.raceRoute?.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = '#39d3ff'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.shadowColor = 'rgba(57,211,255,.75)'; ctx.shadowBlur = 5;
+      ctx.beginPath();
+      r.raceRoute.forEach((p, i) => { const x = toX(p.x), y = toY(p.z); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      ctx.stroke(); ctx.restore();
+    }
+    if (r.raceRival) {
+      const x = toX(r.raceRival.x), y = toY(r.raceRival.z);
+      ctx.save(); ctx.fillStyle = '#ff5638'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+      ctx.shadowColor = '#ff5638'; ctx.shadowBlur = 7;
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+
     // Landmark blips
     for (const lm of LANDMARKS) {
       const lx = toX(lm.x);
