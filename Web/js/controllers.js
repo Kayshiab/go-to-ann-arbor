@@ -3247,7 +3247,7 @@ class ThirdPersonControllerManager {
         h.updateMatrixWorld(true);
         placeEarbuds(p.earbuds, p.rig, this.earbuds && !h.isMesh); // not under a helmet
         if (p.cap) { p.cap.removeFromParent(); p.cap = null; }
-      } else if (!p.riding && !p.onBus && (this.activeMode === 'person' || dx * dx + dz * dz <= maxDistSq)) {
+      } else if (!p.riding && !p.onBus && !p.squirrel && (this.activeMode === 'person' || dx * dx + dz * dz <= maxDistSq)) {
         p._charHidden = false;
         if (p.mesh) p.mesh.visible = true;
         const groundY = this.personFloor(p.position.x, p.position.z);
@@ -3286,6 +3286,10 @@ class ThirdPersonControllerManager {
       this.character.update(dt, p, !p._charHidden && this.activeMode === 'person' && !p.riding && !p.onBus, !!this.keys.power);
       if (this.character.breathing) this.scorch(p);
     }
+
+    // Diag Squirrel (acorn-play.js): the squirrel drawn where the player is, as the person would be (hidden above, by
+    // p.squirrel), once they've moved this frame
+    if (p?.squirrelBody && this.activeMode === 'person') p.squirrelBody.place(p, dt);
 
     const b = this.entities.cyclist;
     if (b) {
@@ -4108,11 +4112,12 @@ class ThirdPersonControllerManager {
     if (p.chute) { this.updateChute(dt); return; }
     // the walking camera, eased back from the fall's framing; with the player down on the ground (a splat, knocked
     // flat) it rises and looks down at them instead of ahead over their head
+    // (Diag Squirrel, acorn-play.js: the squirrel's own, low framing: p.walkCam)
     if (!p.onBus) {
-      const down = !!p.fallen, e = Math.min(1, dt * 4);
-      p.chaseDistance += ((down ? 5.2 : WALK_CAMERA.d) - p.chaseDistance) * e;
-      p.chaseHeight += ((down ? 3 : WALK_CAMERA.h) - p.chaseHeight) * e;
-      p.cameraTargetOffset.y += ((down ? -1.3 : WALK_CAMERA.y) - p.cameraTargetOffset.y) * e;
+      const down = !!p.fallen, e = Math.min(1, dt * 4), w = p.walkCam || WALK_CAMERA;
+      p.chaseDistance += ((down ? 5.2 : w.d) - p.chaseDistance) * e;
+      p.chaseHeight += ((down ? 3 : w.h) - p.chaseHeight) * e;
+      p.cameraTargetOffset.y += ((down ? -1.3 : w.y) - p.cameraTargetOffset.y) * e;
     }
     if (p.fallen) {
       if (p.fallen.getUp < 0) {
@@ -4131,11 +4136,14 @@ class ThirdPersonControllerManager {
       p.position.y = this.personFloor(p.position.x, p.position.z);
       return;
     }
+    // Diag Squirrel (acorn-play.js): up a tree's trunk, climbing it rather than walking
+    if (p.climbing) { this.climbStep(p, dt); return; }
     // in water over their head they swim: slower, turning slower, held at the surface; out where it's shallow again
     const swimming = !!p.swimming;
     // (a coffee from the bag quickens the walk for a while: side-quests.js sets walkBoost)
-    const maxSpeed = swimming ? 2.6 : p.flying ? FLIGHT.speed : this.character.current.run || 8.2 * (this.walkBoost || 1);
-    const turnRate = swimming ? 1.7 : 2.6;
+    // (Diag Squirrel, acorn-play.js: a squirrel runs faster and turns quicker, and an eaten acorn's boost on top)
+    const maxSpeed = Math.min(p.speedCap || Infinity, (swimming ? 2.6 : p.flying ? FLIGHT.speed : this.character.current.run || 8.2 * (this.walkBoost || 1)) * (p.speedScale || 1) * (p.boost > 0 ? p.boostScale || 1 : 1));
+    const turnRate = (swimming ? 1.7 : 2.6) * (p.speedScale ? 1.4 : 1);
 
     // Flying off a swing (leaveSwing), they carry its speed until they land.
     if (p.launched && !p.jumping) p.launched = false;
@@ -4164,7 +4172,27 @@ class ThirdPersonControllerManager {
     p.position.x = nextX;
     p.position.z = nextZ;
     this.resolveHorizontalCollision(p.position, 0.48, null, p);
-    // Walking into a parked car, leaning on it: it's pushed (pushParked).
+    // Diag Squirrel's invisible walls (acorn-play.js): kept in the box, and the speed lost against it below as against
+    // a wall
+    if (p.bounds) {
+      p.position.x = Math.min(p.bounds.maxX, Math.max(p.bounds.minX, p.position.x));
+      p.position.z = Math.min(p.bounds.maxZ, Math.max(p.bounds.minZ, p.position.z));
+    }
+    // and the trees' trunks solid at their real girth for it (their colliders are a thin fixed box: a squirrel against
+    // a thick trunk would be inside its bark): p.solidTrunks = [{ x, z, r }], pushed out to the bark plus p.trunkGap
+    if (p.solidTrunks) {
+      const gap = p.trunkGap || 0.4;
+      for (const t of p.solidTrunks) {
+        const dx = p.position.x - t.x, dz = p.position.z - t.z, min = t.r + gap;
+        if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+        const d = Math.hypot(dx, dz);
+        if (d >= min) continue;
+        const k = d > 1e-4 ? min / d : 0;
+        p.position.x = t.x + (d > 1e-4 ? dx * k : min);
+        p.position.z = t.z + (d > 1e-4 ? dz * k : 0);
+      }
+    }
+    // walking into a parked car, leaning on it: it's pushed (pushParked)
     if (this.parkedCars && !p.jumping && (this.keys.forward || 0) > 0.3) this.pushParked(p, sinH, cosH, dt);
 
     if (Math.abs(p.position.x - nextX) > 1e-6 || Math.abs(p.position.z - nextZ) > 1e-6) {
@@ -4362,6 +4390,44 @@ class ThirdPersonControllerManager {
       }
     }
     return c;
+  }
+
+  // Diag Squirrel (acorn-play.js): the squirrel up a trunk, p.climbing = { x, z, r, angle, y, top }. Forward climbs,
+  // back comes down, the turn keys go round the trunk; it clings facing the trunk, belly to the bark. At the foot,
+  // still coming down, it steps off onto the ground; jump (Space) leaps off (leaveTrunk)
+  climbStep(p, dt) {
+    const c = p.climbing, k = this.keys;
+    if (k.up) { this.leaveTrunk(p, true); return; }
+    const speed = Math.min(4, 3 * (p.boost > 0 ? p.boostScale || 1 : 1)); // m/s up or down the trunk
+    const up = (k.forward || 0) - (k.backward || 0);
+    c.angle += ((k.right || 0) - (k.left || 0)) * 1.8 * dt;
+    const out = c.r + 0.08;
+    p.position.x = c.x + Math.cos(c.angle) * out;
+    p.position.z = c.z + Math.sin(c.angle) * out;
+    const floor = this.getGroundHeight(p.position.x, p.position.z, 'person');
+    c.y = Math.min(c.top, Math.max(floor, c.y + up * speed * dt));
+    if (c.y <= floor + 0.02 && up < 0) { this.leaveTrunk(p, false); return; }
+    p.position.y = c.y;
+    p.heading = Math.atan2(c.x - p.position.x, c.z - p.position.z); // facing the trunk
+    p.speed = up * speed;
+    p.verticalVel = 0;
+    p.jumping = false;
+    p.grounded = false;
+  }
+
+  // off the trunk: a step back onto the ground at its foot, or (leaping) a jump out from it, landing as a jump does
+  leaveTrunk(p, leap) {
+    const c = p.climbing;
+    if (!c) return;
+    p.climbing = null;
+    const out = c.r + 0.9;
+    p.position.x = c.x + Math.cos(c.angle) * out;
+    p.position.z = c.z + Math.sin(c.angle) * out;
+    p.heading = Math.atan2(p.position.x - c.x, p.position.z - c.z); // facing away from it
+    p.speed = leap ? 2 : 0;
+    p.verticalVel = leap ? 3 : 0;
+    p.jumping = p.position.y > this.getGroundHeight(p.position.x, p.position.z, 'person') + 0.3;
+    p.grounded = !p.jumping;
   }
 
   updateCar(dt) {
