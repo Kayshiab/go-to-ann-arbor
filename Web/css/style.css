@@ -4000,3 +4000,27 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
 .hud-minimized .basketball-hud { display: none; }
 @media (pointer: coarse) { .basketball-hud { top: 100px; right: 12px; width: min(270px, calc(100vw - 32px)); padding: 10px; } .basketball-hud button { min-height: 44px; } }
 @media (max-height: 600px) { .basketball-hud { left: 12px; right: auto; top: 90px; width: 250px; padding: 9px; } .basketball-message { margin-bottom: 6px; } }
+
+/* student-features: the merged features share the screen. The top-left column (location, quest cards, the pizza
+   run, the game day, the guides) stacks and scrolls instead of piling up, and stops above the minimap; the top-right
+   toolbar wraps onto a second row instead of running off the left edge. */
+.hud-top-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(440px, calc(100vw - 2 * var(--edge, 20px)));
+  max-height: calc(100vh - 2 * var(--edge, 20px) - 250px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.hud-top-left > * { flex: none; margin-top: 0; }
+#delivery-panel { position: static; top: auto; left: auto; }
+.hud-top-right { max-width: calc(100vw - 2 * var(--edge, 20px) - 460px); }
+.hud-top-right .toolbar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: var(--bar-h); row-gap: 2px; padding-block: 3px; }
+.hud-top-right > .sq-hud { position: static; top: auto; right: auto; margin: 8px auto 0 0; }
+/* student-features: the mode bar has ten ways to get around now, so it gives up its key hints, then its labels,
+   before it would run under the minimap or the speed cluster */
+@media (max-width: 1700px) { .mode-btn kbd { display: none; } }
+@media (max-width: 1400px) { .mode-label { display: none; } .mode-btn { padding: 0 12px; } }

@@ -5428,7 +5428,15 @@ async function initApp() {
   // drawn unculled only while it's taken (compileAsync reads them at once, then waits for the GPU's compile)
   // (`detached`: objects made only to compile, in no scene: the cars a player might take, controllers.js)
   // (`unshadowed`: the shaders as split screen draws them, without the sun's shadows: see warmSplit)
-  async function compileLater(jobs, { detached = false, what = 'far parts', unshadowed = false } = {}) {
+  // (one compileLater at a time: the student features add their own background compiles, and two of them at once
+  // could each finish the renderer's one precompilation state while the other was still inside it)
+  let compileQueue = Promise.resolve();
+  function compileLater(jobs, options) {
+    const run = compileQueue.then(() => compileLaterNow(jobs, options));
+    compileQueue = run.catch(() => {});
+    return run;
+  }
+  async function compileLaterNow(jobs, { detached = false, what = 'far parts', unshadowed = false } = {}) {
     const began = performance.now();
     let count = 0;
     // one of each material and geometry layout (as warmAhead does): the objects that share one share its shader
@@ -6505,9 +6513,10 @@ async function initApp() {
         // Lamp's preview draws no frames on a screen, so a fade would never finish there: it goes at once.
         if (loadingOverlay && window.lampPreview) loadingOverlay.style.transition = 'none';
         if (loadingOverlay) loadingOverlay.classList.add('hidden');
-        featureGuide.welcome();
-        // the campus tour's popup, once the city's on screen (not after a change of code, nor in split screen)
-        if (!split.drawn) tour?.offer();
+        const guided = featureGuide.welcome();
+        // the walking tour's popup, once the city's on screen (not after a change of code, nor in split screen,
+        // nor on the first visit, when the feature guide has the screen)
+        if (!guided && !split.drawn) tour?.offer();
         warm.compiled = true;
         // every kind of car ready to get into, compiled a few seconds into play (compileLater)
         const carsReady = compileLater([controllerManager.carsToPrepare()], { detached: true, what: 'cars to get into' });

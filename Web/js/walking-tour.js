@@ -65,11 +65,11 @@ export class CampusTour {
     if (this.running || this.done) return;
     const resuming = this.next > 0;
     this.mode = 'offer';
-    this.openCard('Campus tour', resuming ? 'Pick up the campus tour?' : 'Take the campus tour?',
+    this.openCard('Walking tour', resuming ? 'Pick up the walking tour?' : 'Take the walking tour?',
       resuming
         ? `You were on your way to stop ${this.next + 1} of ${this.stops.length}, ${this.stops[this.next].title}. Walk on from where you left off.`
         : `Walk ${this.stops.length} stops from the Michigan Union to the Michigan Theater, on foot, with the story behind each. ` +
-          'You can start or stop it any time from the flag button at the top right.',
+          'You can start or stop it any time from the Walking tour button at the top right.',
       resuming ? 'Resume tour' : 'Start tour', 'Not now');
   }
 
@@ -233,8 +233,8 @@ export class CampusTour {
   }
 
   buttonLabel() {
-    if (this.running) return 'Stop tour';
-    return this.next > 0 ? 'Resume tour' : 'Tour';
+    if (this.running) return 'Stop walking tour';
+    return this.next > 0 ? 'Resume walking tour' : 'Walking tour';
   }
 
   updateButton() {

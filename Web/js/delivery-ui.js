@@ -16,7 +16,8 @@ export function createDeliveryUI({ scene, cm, map, groundHeight }) {
     <button type="button" data-delivery="cancel" hidden>Cancel</button>
     <button type="button" data-delivery="find">Find pickup on map</button></div>
     <small>Car, bike or foot · Orders end on reload</small>`;
-  document.body.appendChild(root);
+  // (in the top-left column with the other features' cards, student-features)
+  (document.querySelector('.hud-top-left') || document.body).appendChild(root);
   const description = root.querySelector('.delivery-description');
   const eyebrow = root.querySelector('.delivery-eyebrow');
   const objective = root.querySelector('.delivery-objective'), progress = root.querySelector('.delivery-progress');

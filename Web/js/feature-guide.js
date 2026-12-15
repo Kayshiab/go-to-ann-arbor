@@ -88,8 +88,11 @@ export function setupFeatureGuide() {
   }, { ...options, capture: true });
 
   return {
+    /** Opens the guide on a first visit. Returns whether it opened, so the game shows one welcome popup at a time. */
     welcome() {
-      if (!events.signal.aborted && !load(seenKey) && launcher.getClientRects().length) show(0);
+      if (events.signal.aborted || load(seenKey) || !launcher.getClientRects().length) return false;
+      show(0);
+      return true;
     },
     dispose() {
       close(false);

@@ -251,7 +251,8 @@ export class SideQuests {
     this.elTracker = document.createElement('div');
     this.elTracker.className = 'panel sq-tracker';
     this.elHud.appendChild(this.elTracker);
-    document.body.appendChild(this.elHud);
+    // (under the top-right toolbar, so the toolbar can wrap without covering it: student-features)
+    (document.querySelector('.hud-top-right') || document.body).appendChild(this.elHud);
     this.elTracker.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
