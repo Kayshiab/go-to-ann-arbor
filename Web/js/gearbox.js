@@ -7,7 +7,7 @@ export const BUS_RATIOS = [320, 205, 145, 108, 82];
 // the fastest cars' (the V8s', the supercar's and the sports car's: audio-sources.js FAST) seven speeds, the top one
 // tall enough that the revs still climb past 160 mph, to about 6,200 at 100 m/s (225 mph)
 export const FAST_RATIOS = [460, 290, 200, 148, 112, 86, 62];
-const FAST_KINDS = new Set(['muscle', 'gt', 'supercar', 'sports']);
+const FAST_KINDS = new Set(['muscle', 'gt', 'supercar', 'sports', 'aventador', 'gt3rs', 'r8spyder']);
 export const carRatios = (kind) => FAST_KINDS.has(kind) ? FAST_RATIOS : CAR_RATIOS;
 
 export function newGearState() {

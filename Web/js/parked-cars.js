@@ -29,7 +29,7 @@ const CELL = 250, STREAM_R = 550, LET_GO = 750;
 const LAWN_Y = LIFT.lawn + 0.004; // Lamp: the driveways' height (city-grid.js, LAWN_Y + 0.004)
 import { LIFT } from './ground-lifts.js';
 
-const MASS = { muscle: 1600, supercar: 1500, roadster: 1050, coupe: 1450, gt: 1800, sedan: 1600, suv: 2100, minivan: 2000, pickup: 2400, van: 2700, sports: 1450, evsedan: 1850, evhatch: 2100, wedgetruck: 3100, evsuv: 2700, evpickup: 3000 };
+const MASS = { muscle: 1600, supercar: 1500, aventador: 1575, gt3rs: 1450, r8spyder: 1695, roadster: 1050, coupe: 1450, gt: 1800, sedan: 1600, suv: 2100, minivan: 2000, pickup: 2400, van: 2700, sports: 1450, evsedan: 1850, evhatch: 2100, wedgetruck: 3100, evsuv: 2700, evpickup: 3000 };
 // (Lamp: three electric sedans, two electric hatchbacks and the odd wedge truck in every 40)
 const RARE = ['muscle', 'roadster', 'muscle', 'roadster', 'supercar', 'gt'];
 const KINDS = ['sedan', 'evsedan', 'suv', 'sedan', 'suv', 'minivan', 'evhatch', 'pickup', 'sedan', 'suv', 'van', 'sedan', 'suv', 'pickup', 'sports',

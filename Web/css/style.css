@@ -2477,3 +2477,26 @@ body.touch-enabled .sq-hud kbd, body.touch-enabled .sq-panel kbd { display: none
 @media (max-width: 1050px) {
   #delivery-phone { right: var(--edge); }
 }
+
+/* The racetrack's lap clock (racetrack.js), top centre while driving it */
+.hud-top-center {
+  top: max(var(--edge), env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+}
+html.mac-window .hud-top-center { top: 58px; }
+.hud-lap {
+  min-width: 190px;
+  padding: 10px 16px 12px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.hud-lap[hidden] { display: none; }
+.lap-now { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.lap-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.75; }
+#lap-time { font-size: 26px; font-weight: 700; }
+.lap-row { display: flex; justify-content: space-between; font-size: 13px; opacity: 0.85; margin-top: 2px; }
+.lap-delta { font-size: 15px; font-weight: 700; text-align: right; min-height: 0; }
+.lap-delta.faster { color: #4ade80; }
+.lap-delta.slower { color: #f87171; }

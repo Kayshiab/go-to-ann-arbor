@@ -545,6 +545,95 @@ BODY_SPECS.supercar = {
   rearWiper: false
 };
 
+// Lamp: the garage's three (main.js pickCar), each in its own shape over the rare ones': a V12 wedge (the supercar's
+// layout longer, wider and lower still, the cabin pushed right forward under a flat screen, knife-slim lamps over big
+// intakes), a track-bred rear-engined coupe (one long arc of roof down to the engine lid, upright round-ish lamps on
+// the fenders, and a tall swan-neck wing: `wing`) and a mid-engined V10 with its roof off (`open`: just the screen
+// and its frame, the cockpit, seats and the two humps behind them showing; a contrast blade down each side: `blade`)
+BODY_SPECS.aventador = Object.assign({}, BODY_SPECS.supercar, {
+  name: 'aventador',
+  zFront: 2.42,
+  zRear: -2.36,
+  wheelRadius: 0.37,
+  wheelZ: 1.38,
+  wheelX: 0.9,
+  archFlare: 0.08,
+  halfWidth: [[2.42, 0.9], [1.38, 1.0], [0.2, 0.98], [-1.38, 1.04], [-2.36, 0.98]],
+  sill: [[2.42, 0.13], [1.2, 0.12], [-1.2, 0.13], [-2.36, 0.2]],
+  shoulder: [[2.42, 0.36], [1.7, 0.47], [1.38, 0.51], [0, 0.53], [-1.38, 0.63], [-2.36, 0.6]],
+  edge: [[2.3, 0.44], [1.75, 0.64], [1.38, 0.77], [1.0, 0.71], [0.7, 0.69], [-0.8, 0.82], [-1.5, 0.9], [-2.0, 0.87], [-2.28, 0.8]],
+  nose: { halfWidth: [0.4, 0.56, 2.2], edge: [0.2, 0.36, 2.2], crown: [0.2, 0.008, 2], sill: [0.2, 0.16, 2], shoulder: [0.26, 0.32, 2.2] },
+  cabin: Object.assign({}, BODY_SPECS.supercar.cabin, {
+    cowl: 0.85,
+    roofFront: 0.02,
+    roofRear: -0.7,
+    deck: -2.05,
+    roofY: [[0.02, 1.06], [-0.32, 1.09], [-0.7, 1.05]],
+    rail: [0.55, 0.48],
+    glassEnd: -1.0
+  }),
+  doors: [0.85, -0.7],
+  handles: [-0.55],
+  headlight: [0.66, 0.43, 0.22, 0.018],
+  taillight: [0.6, 0.66, 0.38, 0.02],
+  intake: [0.28, 0.78, 0.1]
+});
+
+BODY_SPECS.gt3rs = Object.assign({}, BODY_SPECS.sports, {
+  name: 'gt3rs',
+  zFront: 2.2,
+  zRear: -2.36,
+  wheelRadius: 0.36,
+  wheelZ: 1.24,
+  wheelX: 0.84,
+  archFlare: 0.07,
+  halfWidth: [[2.2, 0.86], [1.24, 0.95], [0, 0.93], [-1.24, 0.99], [-2.36, 0.93]],
+  shoulder: [[2.2, 0.56], [1.6, 0.64], [1.24, 0.67], [0, 0.66], [-1.24, 0.72], [-2.36, 0.7]],
+  edge: [[2.08, 0.62], [1.5, 0.72], [0.8, 0.78], [0.3, 0.8], [-0.6, 0.82], [-1.3, 0.86], [-1.9, 0.86], [-2.28, 0.84]],
+  cabin: Object.assign({}, BODY_SPECS.sports.cabin, {
+    cowl: 0.5,
+    roofFront: -0.18,
+    roofRear: -0.78,
+    deck: -1.95,
+    roofY: [[-0.18, 1.29], [-0.48, 1.31], [-0.78, 1.28]],
+    rail: [0.6, 0.54],
+    roofRound: 5,
+    glassEnd: -1.55
+  }),
+  doors: [0.45, -0.75],
+  handles: [-0.6],
+  headlight: [0.64, 0.64, 0.11, 0.07],
+  taillight: [0.62, 0.8, 0.34, 0.022],
+  // the wing: its blade's middle (z, y), half its span, its chord and its endplates' height
+  wing: { z: -2.0, y: 1.42, half: 0.84, chord: 0.34, plate: 0.2 }
+});
+
+BODY_SPECS.r8spyder = Object.assign({}, BODY_SPECS.supercar, {
+  name: 'r8spyder',
+  zFront: 2.2,
+  zRear: -2.24,
+  wheelX: 0.86,
+  halfWidth: [[2.2, 0.9], [1.33, 0.96], [0.2, 0.95], [-1.33, 0.99], [-2.24, 0.94]],
+  shoulder: [[2.2, 0.42], [1.6, 0.52], [1.33, 0.55], [0, 0.57], [-1.33, 0.66], [-2.24, 0.64]],
+  edge: [[2.08, 0.52], [1.65, 0.66], [1.33, 0.75], [1.0, 0.72], [0.6, 0.73], [-0.6, 0.84], [-1.3, 0.9], [-1.9, 0.9], [-2.18, 0.86]],
+  cabin: Object.assign({}, BODY_SPECS.supercar.cabin, {
+    cowl: 0.7,
+    roofFront: 0.02,
+    roofRear: -0.6,
+    deck: -1.45,
+    roofY: [[0.02, 1.13], [-0.3, 1.15], [-0.6, 1.12]],
+    glassEnd: -0.9
+  }),
+  doors: [0.7, -0.7],
+  handles: [-0.55],
+  headlight: [0.64, 0.5, 0.2, 0.03],
+  taillight: [0.6, 0.72, 0.3, 0.03],
+  grille: [0.42, 0.16, 0.05],
+  // roof off: the cockpit open back to `rear`; the blade: [front, back, bottom, top] down each side behind the doors
+  open: { rear: -0.95 },
+  blade: [-0.55, -0.92, 0.24, 0.56]
+});
+
 BODY_SPECS.roadster = {
   name: 'roadster',
   zFront: 1.98,
@@ -1232,7 +1321,10 @@ function cabinStations(spec, detail) {
 function buildCarCabin(spec, detail = 1) {
   if (spec.cargo) return buildCargoCabin(spec, detail);
   const L = carLayout(spec);
-  const sections = cabinStations(spec, detail).map((z) => cabinSection(L.cabin(z), detail, spec.cabin.roofRound));
+  // (roof off: only the windscreen, up to a slim header just behind its top)
+  let zs = cabinStations(spec, detail);
+  if (spec.open) zs = [...zs.filter((z) => z > spec.cabin.roofFront), spec.cabin.roofFront, spec.cabin.roofFront - 0.06];
+  const sections = zs.map((z) => cabinSection(L.cabin(z), detail, spec.cabin.roofRound));
   return part(new LoftGeometry(sections, { closed: false }), CAR_PARTS.WINDOW);
 }
 
@@ -1447,6 +1539,11 @@ function buildSteerableWheelGeo(spec, side) {
   return mergeGeometries(buildWheelParts(spec, side, false));
 }
 
+// Lamp: the tyre alone, for a wheel whose rim is built in its own parts (garage-details.js)
+function buildTyreGeo(spec, side) {
+  return buildWheelParts(spec, side, false)[0];
+}
+
 function buildMirrors(spec) {
   const L = carLayout(spec);
   const z = spec.cabin.cowl - 0.17;
@@ -1545,6 +1642,39 @@ function buildBedCover(spec) {
   return [part(new LoftGeometry(sections, { closed: false, capStart: false, capEnd: true }), CAR_PARTS.TRIM)];
 }
 
+// Lamp: a swan-neck rear wing (spec.wing): a blade tipped up at the back between two endplates, hung from two
+// uprights standing on the engine lid
+function buildWing(spec) {
+  const w = spec.wing;
+  const base = bodyProfile(spec)(w.z).yT;
+  const list = [part(new THREE.BoxGeometry(w.half * 2, 0.035, w.chord).rotateX(0.12).translate(0, w.y, w.z - 0.04), CAR_PARTS.TRIM)];
+  for (const side of [-1, 1]) {
+    list.push(part(new THREE.BoxGeometry(0.02, w.plate, w.chord + 0.08).translate(side * (w.half + 0.01), w.y - w.plate * 0.3, w.z - 0.04), CAR_PARTS.TRIM));
+    const h = w.y - base;
+    list.push(part(new THREE.BoxGeometry(0.03, h, 0.1).translate(side * w.half * 0.55, base + h / 2, w.z + 0.02), CAR_PARTS.TRIM));
+  }
+  return list;
+}
+
+// Lamp: the open cockpit of a car with its roof off (spec.open): a dark tub over the body's top from the screen back,
+// two seat backs, and a body-coloured hump behind each
+function buildCockpit(spec) {
+  const body = bodyProfile(spec);
+  const zF = spec.cabin.roofFront - 0.04, zR = spec.open.rear;
+  const sections = [0, 0.33, 0.66, 1].map((t) => {
+    const z = lerp(zF, zR, t), s = body(z), x = s.xE - 0.07, y = s.yT + 0.006;
+    return [new THREE.Vector3(x, y, z), new THREE.Vector3(-x, y, z)];
+  });
+  const list = [part(new LoftGeometry(sections, { closed: false }), CAR_PARTS.TRIM)];
+  for (const side of [-1, 1]) {
+    const seatZ = zR + 0.28, seatY = body(seatZ).yT;
+    list.push(part(new THREE.BoxGeometry(0.44, 0.5, 0.09).rotateX(-0.25).translate(side * 0.3, seatY + 0.12, seatZ), CAR_PARTS.TRIM));
+    const humpZ = zR - 0.3;
+    list.push(part(roundedBox(0.18, 0.1, 0.55, 0.08, 0.02).translate(side * 0.3, body(humpZ).yT + 0.03, humpZ), CAR_PARTS.BODY));
+  }
+  return list;
+}
+
 // Bumpers are part of the body loft (the raked nose & tail): body-coloured fascias, like modern cars'
 function buildCarGeometry(spec, includeWheels = true) {
   const parts = [buildCarBody(spec, 1), buildCarCabin(spec, 1), ...buildMirrors(spec)];
@@ -1557,6 +1687,9 @@ function buildCarGeometry(spec, includeWheels = true) {
   if (spec.rails) parts.push(...buildRoofRails(spec));
   if (spec.bedCover) parts.push(...buildBedCover(spec));
   if (spec.sign) parts.push(...buildTaxiSign(spec));
+  if (spec.wing) parts.push(...buildWing(spec));
+  if (spec.open) parts.push(...buildCockpit(spec));
+  if (spec.blade) for (const side of [-1, 1]) parts.push(part(buildCarSidePatch(spec, side, spec.blade[1], spec.blade[0], spec.blade[2], spec.blade[3], 0.004), CAR_PARTS.TRIM));
   return mergeGeometries(parts);
 }
 
@@ -1724,8 +1857,19 @@ const ANN_ARBOR_PAINT = {
   coupe: [[0xc8102e, 1], [0xf2f3f4, 0], [0x121417, 1], [0x1e5bd8, 1], [0xc3c8cd, 1], [0x5c6066, 1], [0xe0601b, 1],
     [0x00274c, 1], [0xf2c230, 0], [0x2f6b3a, 1], [0x6a1420, 1]],
   // the grand tourers in their deep, quiet colours: racing green, silver, black, midnight blue, deep red, white
-  gt: [[0x1f4a32, 1], [0xbfc4c9, 1], [0x111214, 1], [0x1b2a4a, 1], [0x6a1420, 1], [0xf2f3f4, 0]]
+  gt: [[0x1f4a32, 1], [0xbfc4c9, 1], [0x111214, 1], [0x1b2a4a, 1], [0x6a1420, 1], [0xf2f3f4, 0]],
+  // the garage's three, in their signature colours: a bright green, a bright blue, a red (and others for a parked one)
+  aventador: [[0x8fd21e, 1], [0xf26a1b, 1], [0xffcb05, 0], [0x121417, 1]],
+  gt3rs: [[0x2f7fd8, 1], [0xf2f3f4, 0], [0x7fbf2a, 1], [0xf26a1b, 1]],
+  r8spyder: [[0xc8102e, 1], [0xf5c400, 0], [0x5c6066, 1], [0xf2f3f4, 0]]
 };
+// Lamp: the cars the garage offers (main.js pickCar): their name, kind and look
+const GARAGE_CARS = [
+  { id: 'aventador', name: 'Lamborghini Aventador', sub: 'V12 · 217 mph', kind: 'aventador', hex: 0x8fd21e, style: carStyleCode({ metallic: 1, wheel: 1 }) },
+  { id: 'gt3rs', name: 'Porsche 911 GT3 RS', sub: 'Flat-six · big wing', kind: 'gt3rs', hex: 0x2f7fd8, style: carStyleCode({ metallic: 1, wheel: 2 }) },
+  { id: 'r8spyder', name: 'Audi R8 Spyder', sub: 'V10 · roof off', kind: 'r8spyder', hex: 0xc8102e, style: carStyleCode({ metallic: 1, wheel: 3 }) },
+  { id: 'own', name: 'Your Go Blue car', sub: 'The maize sports car you start in', kind: 'sports', hex: 0xffcb05, style: 0 }
+];
 // One of them for car number i (or a hash 0..1 times 1000), with its own trim, wheels and plate
 function annArborCar(kind, i) {
   const list = ANN_ARBOR_PAINT[kind] || ANN_ARBOR_PAINT.sedan;
@@ -2615,12 +2759,14 @@ function createLoftedCarMaterial(spec, fixedColorHex = null, { slot = null, styl
 export {
   CAR_PARTS,
   BODY_SPECS,
+  GARAGE_CARS,
   kindNow,
   carLayout,
   carBodyHalfWidthAt,
   carTipZ,
   buildCarSidePatch,
   buildSteerableWheelGeo,
+  buildTyreGeo,
   buildCarGeometry,
   buildCarProxyGeometry,
   createLoftedCarMaterial,

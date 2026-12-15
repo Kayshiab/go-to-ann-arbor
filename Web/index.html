@@ -105,6 +105,7 @@
       <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.6"/><circle cx="18.5" cy="16.5" r="3.6"/><path d="M5.5 16.5 9.3 9.6h6.3M11.6 16.5 9.3 9.6M11.6 16.5l4-6.9M5.5 16.5h6.1M15.6 9.6l2.9 6.9M15.6 9.6 14.8 7h2.4M8 8.4h2.8"/></symbol>
       <symbol id="i-scooter" viewBox="0 0 24 24"><circle cx="5.5" cy="17.5" r="2.6"/><circle cx="18.5" cy="17.5" r="2.6"/><path d="M8.1 17.5h7.8M15.9 17.5 13.4 4.5h-2.6M13.4 4.5h2.4"/></symbol>
       <symbol id="i-heli" viewBox="0 0 24 24"><path d="M3.5 4h15M11 4v3.2"/><path d="M6 12.2a5 5 0 0 1 5-5h1.6a4.4 4.4 0 0 1 4.4 4.4V15H8.8A2.8 2.8 0 0 1 6 12.2z"/><path d="M17 11h4.2M21.2 8.8v4.4M7 19h10.5M9.5 15v4M15 15v4"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V3.5M5 4h13.5l-2.6 4.2 2.6 4.3H5"/><path d="M9.5 4v8.5M14 4v8.5M5 8.2h13"/></symbol>
       <symbol id="i-kayak" viewBox="0 0 24 24"><path d="M2.5 15.5c3 1.6 6.2 2.2 9.5 2.2s6.5-.6 9.5-2.2c-3-1.4-6.2-2-9.5-2s-6.5.6-9.5 2z"/><path d="M5 5.5 19 20M4 4.5l2.2.4.4 2.2M20 21l-2.2-.4-.4-2.2"/></symbol>
       <symbol id="i-golden" viewBox="0 0 24 24"><path d="M3 17.5h18M7 17.5a5 5 0 0 1 10 0M12 5v3M5.6 9.6l2 1.6M18.4 9.6l-2 1.6M7.5 21h9"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5"/></symbol>
@@ -168,6 +169,16 @@
     </div>
   </header>
 
+  <!-- Top-Centre: the racetrack's lap clock (racetrack.js) -->
+  <div class="hud hud-top-center">
+    <div id="hud-lap" class="panel hud-lap" hidden aria-live="off">
+      <div class="lap-now"><span class="lap-label">Lap <b id="lap-n">–</b></span><span id="lap-time">To the line</span></div>
+      <div class="lap-row"><span>Last</span><span id="lap-last">–:––.–––</span></div>
+      <div class="lap-row"><span>Best</span><span id="lap-best">–:––.–––</span></div>
+      <div id="lap-delta" class="lap-delta"></div>
+    </div>
+  </div>
+
   <!-- Top-Right Toolbar: Time of Day, Teleport, Map & Clean View -->
   <div class="hud hud-top-right">
     <div id="hud-toolbar" class="panel toolbar">
@@ -199,6 +210,9 @@
       </button>
       <button id="btn-quests" class="tool-btn" type="button" popovertarget="quests-popover" title="Quests [J]">
         <svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span class="tool-label">Quests</span><kbd data-key="KeyJ">J</kbd>
+      </button>
+      <button id="btn-garage" class="tool-btn" type="button" popovertarget="garage-popover" title="Pick a car from the garage">
+        <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="tool-label">Garage</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
@@ -260,6 +274,15 @@
     </div>
     <p id="mural-quest-download-status" role="status" hidden></p>
   </section>
+
+  <!-- Garage: the car to drive, swapped in where the player is (main.js pickCar) -->
+  <div id="garage-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Pick a car">
+    <div class="pop-title">Garage</div>
+    <button class="pop-item tp-btn" data-garage="aventador" type="button"><span class="pop-name">Lamborghini Aventador</span><span class="pop-sub">V12 · 217 mph</span></button>
+    <button class="pop-item tp-btn" data-garage="gt3rs" type="button"><span class="pop-name">Porsche 911 GT3 RS</span><span class="pop-sub">Flat-six · big wing</span></button>
+    <button class="pop-item tp-btn" data-garage="r8spyder" type="button"><span class="pop-name">Audi R8 Spyder</span><span class="pop-sub">V10 · roof off</span></button>
+    <button class="pop-item tp-btn" data-garage="own" type="button"><span class="pop-name">Your Go Blue car</span><span class="pop-sub">The maize sports car you start in</span></button>
+  </div>
 
   <!-- Reset: everything back where a first play starts -->
   <form id="hunt-setup" class="popover hunt-card" popover data-anchor="hud-toolbar" data-side="below">
@@ -388,6 +411,9 @@
       <button id="mode-firetruck" class="mode-btn" data-firetruck type="button" title="Firetruck [6]">
         <svg class="icon" aria-hidden="true"><use href="#i-firetruck"/></svg><span class="mode-label">Firetruck</span><kbd data-key="Digit6">6</kbd>
       </button>
+      <button id="mode-track" class="mode-btn" data-mode="track" type="button" title="Racetrack: Monaco [Y]">
+        <svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span class="mode-label">Race</span><kbd data-key="KeyY">Y</kbd>
+      </button>
       <kbd class="pad-only" data-pad="RB" aria-hidden="true"></kbd>
     </nav>
     <!-- On a touch screen: one bar of three choosers (how you travel, the view, the music), each opening its list -->
@@ -506,6 +532,7 @@
     <button class="pop-item pop-mode" data-mode="helicopter" type="button"><svg class="icon" aria-hidden="true"><use href="#i-heli"/></svg><span class="pop-name">Fly</span></button>
     <button class="pop-item pop-mode" data-mode="kayak" type="button"><svg class="icon" aria-hidden="true"><use href="#i-kayak"/></svg><span class="pop-name">Paddle</span></button>
     <button class="pop-item pop-firetruck" data-firetruck type="button"><svg class="icon" aria-hidden="true"><use href="#i-firetruck"/></svg><span class="pop-name">Firetruck</span><kbd data-key="Digit6">6</kbd></button>
+    <button class="pop-item pop-mode" data-mode="track" type="button"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span class="pop-name">Race</span></button>
   </div>
   <div id="radio-popover" class="popover" popover data-side="above" aria-label="Radio stations"></div>
 

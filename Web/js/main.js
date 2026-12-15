@@ -26,6 +26,8 @@ import { buildMurals } from './murals.js';
 import { buildRailways } from './railways.js';
 import { pumpSpots, canopyFootprints, insideCanopy } from './gas-stations.js';
 import { buildParkedCars } from './parked-cars.js';
+import { GARAGE_CARS } from './cars.js';
+import { createRacetrack, lapTime } from './racetrack.js';
 import { buildCityBlocks } from './buildings.js';
 import { setDistricts, setNeighborhoods } from './districts.js';
 import { setRoofShapes, setBuildingLooks } from './houses.js';
@@ -1162,6 +1164,10 @@ async function initApp() {
   controllerManager.parking = parkingPart.made;
   controllerManager.bikeRacks = racksPart.made;
   controllerManager.pools = poolsPart.made;
+  // the racetrack (racetrack.js): the Circuit de Monaco, far off past the countryside, built the first time it's driven
+  const racetrack = createRacetrack();
+  scene.add(racetrack.group);
+  controllerManager.racetrack = racetrack;
   controllerManager.scooters = scootersPart.made;
   controllerManager.airport = airportPart.made;
   // (its fuel truck's and tugs' boxes among the town's, as they're driven off and left: airport.js placeGround)
@@ -1315,6 +1321,7 @@ async function initApp() {
   } catch { /* Missing or unavailable storage leaves the player in their default outfit. */ }
 
   function savePlayerState() {
+    if (racetrack.active) return; // (on the racetrack, the town's place is the one kept)
     try {
       // one sitting down is kept where they stood to sit
       const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, entity]) => [mode, entity.sitting || entity.swing ? {
@@ -1801,8 +1808,9 @@ async function initApp() {
   const npcDialogueClose = document.getElementById('npc-dialogue-close');
   const gamepadControls = new GamepadControls(controllerManager, cameraSystem, {
     onCycleMode: (step) => {
-      const modes = ['person', 'car', 'scooter', 'cyclist', 'helicopter', 'kayak'];
-      travelBy(modes[(modes.indexOf(shownMode()) + step + modes.length) % modes.length]);
+      const modes = ['person', 'car', 'scooter', 'cyclist', 'helicopter', 'kayak', 'track'];
+      const now = racetrack.active ? 'track' : shownMode();
+      travelBy(modes[(modes.indexOf(now) + step + modes.length) % modes.length]);
     },
     onCycleCamera: cycleCamera,
     onGetInOut: getInOrOut,
@@ -1879,6 +1887,8 @@ async function initApp() {
   controlHints.train = [{ keys: ['KeyW'], pad: [TRIGGER.RT], does: 'Throttle' }, { keys: ['KeyS'], pad: [TRIGGER.LT], does: 'Brake · Back up' },
     { keys: ['Space'], pad: [BUTTON.A], does: 'Emergency brake' }, { keys: ['KeyB'], pad: [BUTTON.B], does: 'Horn' }, orbit,
     { keys: ['KeyX'], pad: [BUTTON.LSTICK], does: 'Look back' }];
+  // On the racetrack: the car's, and back onto the track
+  controlHints.track = [...controlHints.car.filter((h) => !h.boat && !h.siren), { keys: ['KeyT'], does: 'Back on track' }];
   // Getting in and out, in every mode
   for (const [mode, hints] of Object.entries(controlHints)) {
     hints.push({ keys: ['KeyF'], pad: [BUTTON.X], does: mode === 'person' ? '' : 'Get out', getOut: mode !== 'person', getIn: mode === 'person' });
@@ -2088,6 +2098,7 @@ async function initApp() {
     if (mode === 'helicopter' && controllerManager.entities.helicopter.craft === 'plane') mode = 'plane';
     if (mode === 'kayak' && controllerManager.entities.kayak.boat === 'motorboat') mode = 'motorboat';
     if (mode === 'car' && controllerManager.entities.car.train) mode = 'train';
+    if (mode === 'car' && racetrack.active) mode = 'track';
     if (mode === 'person' && golf.active) mode = 'golf';
     if (mode === 'person' && fishing.active) mode = 'fishing';
     if (mode === 'person' && paintball.players.has(controllerManager)) mode = 'paintball';
@@ -2177,12 +2188,13 @@ async function initApp() {
   function showMode(mode) {
     touchControls.setMode(controllerManager.activeMode);
     gamepadControls.reset();
-    // (a scooter rides as a car, but lights its own button: shownMode)
-    const shown = shownMode(mode);
+    // (on the racetrack, its button's lit, whatever the player's in; a scooter rides as a car, but lights its own button: shownMode)
+    const shown = racetrack.active ? 'track' : shownMode(mode);
     modeButtons.forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-mode') === shown);
     });
     document.body.dataset.mode = mode;
+    document.body.classList.toggle('on-track', racetrack.active);
     placeModeIndicator();
     // the touch bar's first button shows how the player travels now, its list which one
     const modeIcon = document.querySelector(`#mode-switch [data-mode="${shown}"] use`)?.getAttribute('href');
@@ -2206,6 +2218,9 @@ async function initApp() {
       showNotice('Finish or forfeit the race before changing mode', 2.2);
       return;
     }
+    // the racetrack is a mode of its own: there in the car, and away from it back to the town
+    if (mode === 'track') { goToTrack(); return; }
+    if (racetrack.active) { leaveTrack(mode); return; }
     if (mode === 'car' && GROUND_KINDS.has(cm.entities.car.machine) && !airportPart.made.groundHeld) retakeGround();
     if (mode === cm.activeMode || !cm.entities[mode]) { selectMode(mode); return; }
     // out of a car on the move or the helicopter in the air: on foot as F does it (thrown out, or a jump); into
@@ -2265,6 +2280,134 @@ async function initApp() {
     showNotice('Firetruck ready');
     log(`[firetruck] deployed from ${was}`);
   }
+  // The garage (index.html #garage-popover): the car picked is swapped in for the one the player has, where the player
+  // is: driving, it's the car under them; on foot, it's brought round to them and they get in; on the bike, in the
+  // helicopter or the kayak, they go to the car as 2 does. A machine, a special vehicle, a semi, a train or a car on a
+  // trailer or the tow truck's lift isn't swapped: those are left as the game leaves them, by taking another car first
+  function pickCar(id) {
+    const cm = controllerManager, car = cm.entities.car;
+    const pick = GARAGE_CARS.find((c) => c.id === id);
+    if (!pick) return;
+    if (car.machine || car.special || car.rig === 'semi' || car.train || car.trailer || car.lifted) {
+      showNotice(`Take an ordinary car first: the ${car.label} stays as it is`, 3);
+      return;
+    }
+    cm.restyleCar({ kind: pick.kind, hex: pick.hex, style: pick.style, nos: true });
+    cm.stopCar(car);
+    if (cm.activeMode === 'person') {
+      const p = cm.entities.person;
+      car.position.set(p.position.x, cm.getGroundHeight(p.position.x, p.position.z, 'car'), p.position.z);
+      car.heading = p.heading;
+      car.prevX = car.position.x;
+      car.prevZ = car.position.z;
+      car.mesh.position.copy(car.position);
+      car.mesh.rotation.y = car.heading;
+    }
+    if (cm.activeMode !== 'car') { if (racetrack.active) goToTrack(); else travelBy('car'); }
+    showMode(cm.activeMode);
+    savePlayerState();
+    log(`[garage] picked the ${pick.name}`);
+  }
+
+  // The racetrack (racetrack.js): the player's car on the grid at Monaco, the clock waiting for the line; taken again
+  // there, it's a fresh start. A machine, special vehicle, semi, train or car on a trailer or lift is left in town for
+  // the player's own car. Leaving for another mode, the car goes back where it was taken from (2) or that mode's start
+  let trackReturn = null, trackLoading = false;
+  async function goToTrack() {
+    const cm = controllerManager;
+    if (trackLoading) return;
+    if (!racetrack.built) {
+      trackLoading = true;
+      showNotice('Laying out Monaco…', 5);
+      try {
+        const bytes = await asset('data/monaco.json');
+        if (!bytes) { showNotice('The racetrack could not be loaded', 3); return; }
+        racetrack.build(JSON.parse(new TextDecoder().decode(bytes)), groundHeight(90000, 0) + 1);
+      } finally { trackLoading = false; }
+    }
+    const car = cm.entities.car;
+    if (!racetrack.active) {
+      trackReturn = cm.activeMode === 'car' ? { x: car.position.x, z: car.position.z, heading: car.heading } : null;
+      savePlayerState();
+    }
+    if (car.machine || car.special || car.rig === 'semi' || car.train || car.trailer || car.lifted) {
+      const own = GARAGE_CARS.find((c) => c.id === 'own');
+      cm.restyleCar({ kind: own.kind, hex: own.hex, style: own.style, nos: true });
+    }
+    endChampionFlyover();
+    racetrack.active = true;
+    racetrack.group.visible = true;
+    if (cm.activeMode !== 'car') selectMode('car'); else showMode('car');
+    const s = racetrack.start();
+    cm.teleportActiveTo(s.x, s.z, s.heading);
+    cm.stopCar(car);
+    racetrack.restart();
+    touchControls.reset();
+    gamepadControls.reset();
+    cameraSystem.resetForTeleport();
+    selectCamera('chase', true);
+    showNotice('Circuit de Monaco: cross the line to start the clock', 3);
+    log(`[track] on the grid at Monaco: car ${car.position.x.toFixed(1)}, ${car.position.y.toFixed(2)}, ${car.position.z.toFixed(1)}; road ${racetrack.top(car.position.x, car.position.z)?.toFixed(2)}; base ${groundHeight(90000, 0)}`);
+  }
+  function leaveTrack(mode) {
+    const cm = controllerManager, back = trackReturn;
+    racetrack.active = false;
+    racetrack.group.visible = false;
+    trackReturn = null;
+    elLap.hidden = true;
+    selectMode(mode);
+    if (mode === 'car' && back) {
+      cm.teleportActiveTo(back.x, back.z, back.heading);
+      touchControls.reset();
+      gamepadControls.reset();
+      cameraSystem.resetForTeleport();
+      selectCamera('chase', true);
+      savePlayerState();
+    } else goToStart(mode);
+  }
+  // T on the racetrack: back on it where it's nearest, facing along it
+  function backOnTrack() {
+    const cm = controllerManager, ent = cm.getActiveEntity();
+    const at = racetrack.nearest(ent.position.x, ent.position.z, ent);
+    cm.teleportActiveTo(at.x, at.z, at.heading);
+    if (cm.activeMode === 'car') cm.stopCar(ent);
+    cameraSystem.resetForTeleport();
+  }
+  // the lap's clock over the view (index.html #hud-lap)
+  const elLap = document.getElementById('hud-lap');
+  const elLapN = document.getElementById('lap-n'), elLapTime = document.getElementById('lap-time');
+  const elLapLast = document.getElementById('lap-last'), elLapBest = document.getElementById('lap-best'), elLapDelta = document.getElementById('lap-delta');
+  let lapDeltaFor = 0;
+  const signed = (d) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(3)}`;
+  function updateTrack(dt) {
+    const cm = controllerManager, car = cm.entities.car, driving = cm.activeMode === 'car';
+    const kind = cm.carLook?.kind;
+    const ev = racetrack.update(dt, car, kind, driving);
+    elLap.hidden = !driving;
+    if (!driving) return;
+    const lap = racetrack.lap, best = racetrack.best(kind);
+    if (ev?.type === 'start') showNotice('Go!', 1.2);
+    if (ev?.type === 'lap') {
+      showNotice(`Lap ${lap.n}: ${lapTime(ev.time)}${ev.best ? ' · best!' : ''}`, 3);
+      log(`[track] lap ${lap.n} ${lapTime(ev.time)}${ev.best ? ' (best)' : ''}`);
+    }
+    if ((ev?.type === 'lap' || ev?.type === 'sector') && ev.delta != null) {
+      elLapDelta.textContent = `${ev.type === 'sector' ? `S${ev.n} ` : 'Lap '}${signed(ev.delta)}`;
+      elLapDelta.className = 'lap-delta ' + (ev.delta <= 0 ? 'faster' : 'slower');
+      lapDeltaFor = 4;
+    }
+    lapDeltaFor -= dt;
+    if (lapDeltaFor <= 0 && elLapDelta.textContent) { elLapDelta.textContent = ''; elLapDelta.className = 'lap-delta'; }
+    elLapN.textContent = lap.armed ? String(lap.n + 1) : '–';
+    elLapTime.textContent = lap.armed ? lapTime(lap.t) : 'To the line';
+    elLapLast.textContent = lapTime(lap.last);
+    elLapBest.textContent = lapTime(best?.time);
+  }
+  document.querySelectorAll('[data-garage]').forEach((btn) => btn.addEventListener('click', () => {
+    pickCar(btn.dataset.garage);
+    document.getElementById('garage-popover')?.hidePopover?.();
+  }));
+
   // Reset game: every way of getting around back at its own start, the player in their own car on Main St, the time
   // back to now and what earlier plays left behind (parked cars swapped) forgotten
   function resetGame() {
@@ -3665,6 +3808,12 @@ async function initApp() {
       case 'Digit5':
         travelBy('kayak');
         break;
+      case 'KeyY':
+        travelBy('track');
+        break;
+      case 'KeyT':
+        if (racetrack.active) backOnTrack();
+        break;
       case 'Digit6':
         spawnFiretruck();
         break;
@@ -4249,6 +4398,7 @@ async function initApp() {
     racingZones?.update(dt, cameraSystem.camera);
     mapSystem.raceRoute = racingZones?.raceRoute || null;
     mapSystem.raceRival = racingZones?.npc ? { x: racingZones.npc.position.x, z: racingZones.npc.position.z } : null;
+    if (racetrack.active) updateTrack(dt);
     {
       const cm = controllerManager, look = cm.carLook;
       const mode = cm.activeMode, inCar = mode === 'car' && !cm.entities.car.bike;
@@ -4713,7 +4863,7 @@ async function initApp() {
       const where = cameraSystem.getActivePreset().category === 'follow' ? activeEnt.position : cameraSystem.currentPos;
       updateChampion(now, where);
       if (arrival && Math.hypot(where.x - arrival.x, where.z - arrival.z) > 25) arrival = null;
-      renderLocation(getLocationLabel(where.x, where.z, arrival?.id), busLine());
+      renderLocation(racetrack.active ? racetrack.placeLabel(where.x, where.z, activeEnt) : getLocationLabel(where.x, where.z, arrival?.id), racetrack.active ? null : busLine());
       // (no notice coming onto the Border to Border Trail: the place name up top already says so)
     }
   };

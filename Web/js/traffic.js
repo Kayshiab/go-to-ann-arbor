@@ -114,6 +114,9 @@ const CAR_KINDS = {
   // the rare ones (cars.js): the muscle coupe's big V8 heard deep, as the SUVs' are
   muscle: { half: 2.42, halfWidth: 0.93, axle: 1.42, halfL: 2.4, mass: 1600, engine: 'suv' },
   supercar: { half: 2.28, halfWidth: 0.98, axle: 1.33, halfL: 2.27, mass: 1500, engine: 'sedan' },
+  aventador: { half: 2.39, halfWidth: 1.04, axle: 1.38, halfL: 2.39, mass: 1575, engine: 'sedan' },
+  gt3rs: { half: 2.28, halfWidth: 0.99, axle: 1.24, halfL: 2.28, mass: 1450, engine: 'sedan' },
+  r8spyder: { half: 2.22, halfWidth: 0.99, axle: 1.33, halfL: 2.22, mass: 1695, engine: 'sedan' },
   roadster: { half: 2.0, halfWidth: 0.86, axle: 1.18, halfL: 1.98, mass: 1050, engine: 'sedan' },
   coupe: { half: 2.12, halfWidth: 0.9, axle: 1.32, halfL: 2.12, mass: 1450, engine: 'sedan' },
   gt: { half: 2.47, halfWidth: 0.96, axle: 1.5, halfL: 2.45, mass: 1800, engine: 'suv' },

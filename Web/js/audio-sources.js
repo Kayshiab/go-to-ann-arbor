@@ -15,6 +15,7 @@ const ELECTRIC = new Set(['evsedan', 'evhatch', 'evsuv', 'evpickup', 'wedgetruck
 const BIG = new Set(['suv', 'wagon', 'pickup', 'van']);
 // and the fast cars their own engines (audio-synthesis.js): a lopey cross-plane V8, a high-revving exotic, a turbo four
 const FAST = { muscle: 'v8', gt: 'v8', supercar: 'exotic', sports: 'exotic', coupe: 'turbo4',
+  aventador: 'exotic', gt3rs: 'exotic', r8spyder: 'exotic',
   // (and the trail buggy its rorty turbo four behind the seats, special-vehicles.js)
   buggy: 'turbo4' };
 const carVoice = (kind, engine) => ELECTRIC.has(kind) ? 'electric' : FAST[kind] || engine;

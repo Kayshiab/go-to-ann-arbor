@@ -1115,6 +1115,7 @@ class CityMapSystem {
       this.hunt.start(p.x, p.z);
       return;
     }
+    if (this.controllerManager.racetrack?.active) return; // (the racetrack's map is only to look at)
     let wPos = this.clampToTown(this.screenToWorld(mx, my, w, h));
     // a fishing spot's sign tapped: right onto the spot (main.js stands you there on foot, facing the water)
     const r = 12 / this.viewZoom;
@@ -1727,6 +1728,15 @@ class CityMapSystem {
     }
 
     const ent = r.controllerManager.getActiveEntity();
+    // on the racetrack (racetrack.js), far from the town: the whole lap, and where the player is on it
+    const track = r.controllerManager.racetrack;
+    if (track?.active) {
+      track.drawMap(ctx, w, h, dpr, ent);
+      const label = track.placeLabel(ent.position.x, ent.position.z, ent).split(' · ').pop();
+      if (r.elMiniStreet && label !== r.miniStreetText) { r.miniStreetText = label; r.elMiniStreet.textContent = label; }
+      r.miniCache = null;
+      return;
+    }
     const px = ent.position.x;
     const pz = ent.position.z;
     // Ground-level radar shows ~800 m of the city; it zooms out as the camera climbs (helicopter)
@@ -1916,6 +1926,14 @@ class CityMapSystem {
     const v = new MapView(this.viewCenterX, this.viewCenterZ, this.viewZoom, w, h, dpr);
 
     const ent = this.controllerManager.getActiveEntity();
+    const track = this.controllerManager.racetrack;
+    if (track?.active) {
+      const text = `You are at ${track.placeLabel(ent.position.x, ent.position.z, ent)}`;
+      if (this.elPlayerInfo && text !== this.playerInfoText) { this.playerInfoText = text; this.elPlayerInfo.textContent = text; }
+      track.drawMap(ctx, w, h, dpr, ent, true);
+      this.fullStaticKey = '';
+      return;
+    }
     if (this.elPlayerInfo) {
       const text = `You are at ${getLocationLabel(ent.position.x, ent.position.z)}`;
       if (text !== this.playerInfoText) {

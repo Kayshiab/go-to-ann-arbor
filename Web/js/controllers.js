@@ -1,4 +1,5 @@
 import { BIKE_OFF_DV, carBikeGroup, bikeOnCar } from './car-bikes.js';
+import { hasDetails, garageDetails, garageWheel, garageCaliper } from './garage-details.js';
 import { carCargoGroup } from './car-cargo.js';
 import { carDecorGroup, TREE_OFF_DV } from './holidays.js';
 import { createBoatWake } from './boat-wake.js';
@@ -111,7 +112,7 @@ const OWN_CAR = { kind: 'sports', hex: 0xffcb05, style: 0, nos: true };
 // creeping under a gas station's canopy (`nos.pump`, set by main.js)
 // Lamp: a car into a wall faster than this (m/s into it, about 25 mph) is a big hit: smashWall
 const WALL_SMASH = 11;
-const NOS_KINDS = new Set(['sports', 'coupe', 'gt', 'muscle', 'supercar', 'roadster', 'sportbike', 'adventure']);
+const NOS_KINDS = new Set(['sports', 'coupe', 'gt', 'muscle', 'supercar', 'roadster', 'sportbike', 'adventure', 'aventador', 'gt3rs', 'r8spyder']);
 // On a motorbike the flame is a single one from its can ([x, y, z, rise]: motorcycles.js draws the can there), and the
 // nitrous lifts the front into a wheelie (wheelie)
 const BIKE_NOS_TIPS = { sportbike: [[-0.17, 0.627, -0.585, 0.59]], adventure: [[-0.222, 0.94, -0.745, 0.62]] };
@@ -123,6 +124,9 @@ const NOS = { pull: 0.6, top: 0.25, seconds: 6, refill: 120, pump: 1 };
 const POPS = {
   muscle: { n: 3, chance: 0.9, size: 0.75, rowdy: true }, coupe: { n: 3, chance: 0.85, size: 0.62, rowdy: true },
   supercar: { n: 3, chance: 0.9, size: 0.68, rowdy: true },
+  // (the garage's three: the V12 and the V10 rowdy, the flat-six crisp)
+  aventador: { n: 3, chance: 0.95, size: 0.8, rowdy: true }, r8spyder: { n: 3, chance: 0.9, size: 0.7, rowdy: true },
+  gt3rs: { n: 2, chance: 0.75, size: 0.5, rowdy: false },
   sports: { n: 2, chance: 0.65, size: 0.45, rowdy: false }, gt: { n: 2, chance: 0.55, size: 0.4, rowdy: false },
   roadster: { n: 2, chance: 0.5, size: 0.38, rowdy: false },
   // (and from the sport bike's can)
@@ -177,6 +181,11 @@ const CAR_HANDLING = {
   // `planted`: how much steadier it is at freeway speed, its steering calmer and its tires holding harder)
   muscle: { mass: 1700, speed: 73.8, acceleration: 8.2, powerSpeed: 24, drag: 0.00032, brake: 9.5, grip: 8.5, cornering: 9.5, wheelbase: 2.84, steer: 10, roll: 0.016, pitch: 0.03, loose: 0.55 }, // 165 mph and 60 in 4.4 s
   supercar: { mass: 1550, speed: 94, acceleration: 12.5, powerSpeed: 25, drag: 0.0002, brake: 13, grip: 16, cornering: 18, wheelbase: 2.65, steer: 16, roll: 0.006, pitch: 0.014, aero: 0.45 }, // 210 mph and 60 in 2.4 s
+  // the garage's three (cars.js GARAGE_CARS): the V12 wedge, the fastest flat out; the track coupe, the stickiest in a
+  // bend with the most downforce from its wing; the open V10, all-wheel drive and quick off the line
+  aventador: { mass: 1575, speed: 97, acceleration: 13.2, powerSpeed: 26, drag: 0.00019, brake: 13.2, grip: 16, cornering: 18, wheelbase: 2.7, steer: 15, roll: 0.006, pitch: 0.014, aero: 0.4 }, // 217 mph and 60 in 2.8 s
+  gt3rs: { mass: 1450, speed: 82, acceleration: 11.5, powerSpeed: 24, drag: 0.00026, brake: 14, grip: 18, cornering: 20, wheelbase: 2.46, steer: 18, roll: 0.005, pitch: 0.012, aero: 0.8 }, // 184 mph and 60 in 3.0 s
+  r8spyder: { mass: 1695, speed: 88, acceleration: 12.4, powerSpeed: 25, drag: 0.00023, brake: 13, grip: 15, cornering: 17, wheelbase: 2.65, steer: 15, roll: 0.007, pitch: 0.015, aero: 0.35, dirt: 0.5 }, // 197 mph and 60 in 3.1 s
   // a hot hatch, quick and nimble; a grand tourer, fast and heavy, planted rather than nimble
   // (the hot hatch all-wheel drive and rally-bred: dirt, gravel and snow take far less of its grip)
   coupe: { mass: 1450, speed: 69.3, acceleration: 7.2, powerSpeed: 22, drag: 0.00033, brake: 12, grip: 12, cornering: 14, wheelbase: 2.64, steer: 14, roll: 0.011, pitch: 0.02, dirt: 0.3 }, // a hot hatch: 155 mph and 60 in 4.3 s
@@ -871,6 +880,7 @@ class ThirdPersonControllerManager {
   // Find a fully clear arrival before moving the player. Sequential collision pushes can leave a player trapped
   // between overlapping buildings, so test whole candidate footprints instead; retain the old position if none fits.
   findTeleportPosition(x, z, heading, altitude, atY) {
+    if (this.racetrack?.holds(x, z)) return { x, z }; // (on the racetrack, past the town's edges: racetrack.js)
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
     const heli = this.activeMode === 'helicopter';
     const radius = heli ? 4.5 : this.activeMode === 'person' ? 0.48 : 0.65;
@@ -1003,6 +1013,9 @@ class ThirdPersonControllerManager {
     carBodyMesh.castShadow = true;
     carBodyMesh.receiveShadow = true;
     chassisPivot.add(carBodyMesh);
+    // Lamp: the garage's cars in close detail: carbon aero, exhaust tips, and wheels built in parts (garage-details.js)
+    const detailed = hasDetails(look.kind);
+    if (detailed) chassisPivot.add(garageDetails(look.kind, spec));
 
     // 3. The Michigan license plate on the raked rear bumper, tilted to follow the fascia (Michigan issues no front plate)
     const nyPlateTex = own ? (this._goBluPlate ??= createGoBluePlateTexture()) : null;
@@ -1033,10 +1046,11 @@ class ThirdPersonControllerManager {
     for (const wc of wheelCoords) {
       const steerPivot = new THREE.Group();
       steerPivot.position.set(wc.side * spec.wheelX, spec.wheelRadius, wc.z);
-      const tire = new THREE.Mesh(wc.side < 0 ? leftWheelGeo : rightWheelGeo, taxiWheelMat);
+      const tire = detailed ? garageWheel(look.kind, spec, wc.side, taxiWheelMat) : new THREE.Mesh(wc.side < 0 ? leftWheelGeo : rightWheelGeo, taxiWheelMat);
       tire.castShadow = true;
       tire.receiveShadow = true;
       steerPivot.add(tire);
+      if (detailed) steerPivot.add(garageCaliper(look.kind, spec, wc.side));
       root.add(steerPivot);
       wheels.push({ steerPivot, tire, isFront: wc.isFront });
     }
@@ -1086,7 +1100,7 @@ class ThirdPersonControllerManager {
     if (nosFlames) chassisPivot.add(nosFlames);
     if (!root.parent) this.scene.add(root);
 
-    const kindName = { sedan: 'Sedan', suv: 'SUV', minivan: 'Minivan', pickup: 'Pickup', van: 'Van', wagon: 'Wagon', sports: 'Sports Car', muscle: 'Muscle Car', supercar: 'Supercar', roadster: 'Roadster', coupe: 'Hot Hatch', gt: 'Grand Tourer', evsedan: 'EV Sport Sedan', evhatch: 'EV Hatch', wedgetruck: 'Wedge Truck', evsuv: 'EV SUV', evpickup: 'EV Pickup' };
+    const kindName = { sedan: 'Sedan', suv: 'SUV', minivan: 'Minivan', pickup: 'Pickup', van: 'Van', wagon: 'Wagon', sports: 'Sports Car', muscle: 'Muscle Car', supercar: 'Supercar', aventador: 'Aventador', gt3rs: 'GT3 RS', r8spyder: 'R8 Spyder', roadster: 'Roadster', coupe: 'Hot Hatch', gt: 'Grand Tourer', evsedan: 'EV Sport Sedan', evhatch: 'EV Hatch', wedgetruck: 'Wedge Truck', evsuv: 'EV SUV', evpickup: 'EV Pickup' };
     return {
       type: 'car',
       // (a cruiser says so: 'Police SUV'; the ambulance van is the ambulance)
@@ -2444,6 +2458,9 @@ class ThirdPersonControllerManager {
   }
 
   getGroundHeight(x, z, mode = 'person', y) {
+    // on the racetrack, far off past the countryside: its road and its own ground (racetrack.js)
+    const raced = this.racetrack?.top(x, z);
+    if (raced != null) return raced;
     // Lamp: the ground's own height there (terrain.js), with what's laid on it, and up on a road work's dirt pile
     // (road-work.js pileTop), which is driven and walked over like a ramp
     // and on the airport's pavement, laid over the town's lawn (airport.js PAVE)
@@ -2701,6 +2718,8 @@ class ThirdPersonControllerManager {
   // `gathered`: colliders already gathered for this frame ({ list, gx, gz, r }, updateCar), used while they still
   // cover the reach around pos
   resolveHorizontalCollision(pos, radius, carEntity = null, entity = carEntity, gathered = null) {
+    // on the racetrack: kept inside its armco, and nothing of the town's (racetrack.js)
+    if (this.racetrack?.holds(pos.x, pos.z)) { this.racetrack.keepOn(pos, radius, carEntity, entity, this); return; }
     // The detailed town (the helicopter may roam out over the countryside around it)
     const mode = entity?.type || this.activeMode;
     const heli = mode === 'helicopter';
