@@ -55,6 +55,7 @@ import { QuestSystem } from './quests.js';
 import { StreetTalk } from './street-talk.js';
 import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
 import { createUfo } from './ufo.js';
+import { CourierPlay } from './courier-play.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -1319,6 +1320,10 @@ async function initApp() {
     placeName: (x, z) => getLocationLabel(x, z).split(' · ')[0]
   });
   window.ufo = ufo;
+  // Campus Courier: on foot at the Teleport menu's Michigan Union spot, Start deliveries (courier-play.js); the round
+  // runs in any mode
+  const courier = new CourierPlay({ cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
+    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -1799,7 +1804,8 @@ async function initApp() {
     const action = diag.actionAt(p);
     if (action) return action;
     const c = cm.enterOrExit(parkedCars, trafficSystem, true);
-    if (!c) return '';
+    // (the courier's start and stop only where nothing else is in reach: everything above comes first)
+    if (!c) return p.sitting ? '' : courier.words(courier.actionAt(p.position.x, p.position.z));
     if (c.sit) return 'Sit';
     if (c.swing) return 'Swing';
     if (c.rack || c.mode === 'cyclist') return 'Ride';
@@ -2067,6 +2073,7 @@ async function initApp() {
     if (golf.active) golf.quit();
     if (fishing.active) fishing.quit();
     talk.stop();
+    courier.quit(null);
     p.fallen = null;
     // (and the computer judged afresh: see watchWork)
     save('slowWork', null);
@@ -2462,6 +2469,13 @@ async function initApp() {
         showNotice('Postcard collected');
         return;
       }
+    }
+    // Campus Courier: on foot with nothing to get into, sit on or board in reach, F starts a round at the Union's
+    // dispatch point or stops the one running (a tee, a fishing spot, a bus and a vehicle all come first, above)
+    if (was === 'person' && !atWheel && !p.fallen && !p.chute && !p.sitting && !p.swing && !cm.enterOrExit(parkedCars, trafficSystem, true)) {
+      const act = courier.actionAt(p.position.x, p.position.z);
+      if (act === 'start') { courier.start(); return; }
+      if (act === 'stop') { courier.quit(); return; }
     }
     const onto = was === 'kayak' ? cm.trailerToLoad() : null;
     const choice = atWheel ? { mode: 'car', bus: true } : cm.enterOrExit(parkedCars, trafficSystem);
@@ -3884,6 +3898,7 @@ async function initApp() {
     talk.update(dt);
     campusTour.update();
     ufo.update(dt);
+    courier.update(dt);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -4371,7 +4386,7 @@ async function initApp() {
     return { version: 2, activeMode: controllerManager.activeMode, entities, camera: cameraSystem.activePresetId,
              zoom: cameraSystem.zoomMultiplier, time: lightingSystem.activePresetId,
              map: mapSystem.isFullMapOpen, hudHidden: document.body.classList.contains('hud-minimized'),
-             split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(), campusTour: campusTour.snapshot(),
+             split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(), campusTour: campusTour.snapshot(), courier: courier.snapshot(),
              // (a train the player has: where on its line, and how fast it's going)
              train: controllerManager.entities.car.train ? { ...controllerManager.carLook, v: controllerManager.entities.car.train.v } : null };
   }
@@ -4395,6 +4410,8 @@ async function initApp() {
     if (state.golf && controllerManager.activeMode === 'person') golf.restore(state.golf);
     if (state.fishing && controllerManager.activeMode === 'person') fishing.restore(state.fishing);
     if (state.campusTour) campusTour.restore(state.campusTour);
+    // (a delivery round runs in any mode, so it's taken up whatever the player is in)
+    if (state.courier) courier.restore(state.courier);
     if (state.split) { split.on = state.split.on === true; split.offered = state.split.offered === true; split.kept = state.split.second; }
   }
 
@@ -4425,7 +4442,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

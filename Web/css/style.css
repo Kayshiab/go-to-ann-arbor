@@ -1910,6 +1910,28 @@ body.split .split-divider {
 .golf-line.swinging .golf-meter { opacity: 1; }
 body.touch-enabled .golf-line { bottom: 150px; font-size: 15px; }
 
+/* Campus Courier (courier-play.js): golf's line for the parcel, where to, how far and the round's time; over it, for a
+   few seconds after each delivery, a card with the leg's time and a fact about the building; and a maize tag over the
+   stop the parcel is for */
+.courier-line { font-size: 19px; }
+.courier-card {
+  display: none; flex-direction: column; align-items: center; gap: 4px; max-width: 520px;
+  padding: 12px 20px; border-radius: 14px; background: rgba(12, 16, 22, 0.78); text-shadow: none;
+}
+.courier-card.show { display: flex; }
+.courier-card b { color: #ffcb05; font-size: 19px; }
+.courier-card span { font: 500 16px/1.35 system-ui, sans-serif; }
+.courier-tag {
+  position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; transform: translate(-50%, -100%);
+  display: none; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap;
+  color: #fff; font: 700 15px system-ui, -apple-system, sans-serif;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8), 0 0 8px rgba(0, 0, 0, 0.5);
+}
+.courier-tag svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
+body.touch-enabled .courier-card { max-width: 340px; }
+body.touch-enabled .courier-card b, body.touch-enabled .courier-line { font-size: 15px; }
+body.touch-enabled .courier-card span { font-size: 13px; }
+
 /* Lamp: chased by a cruiser (city-map.js setPursuer): the radar's edge flashes red and blue */
 #minimap-card.chased { animation: chase-flash 0.5s steps(1, end) infinite; }
 @keyframes chase-flash {
