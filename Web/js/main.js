@@ -76,7 +76,6 @@ import { QuestSystem as MissionQuests } from './quest-missions.js';
 import { CampusTour } from './walking-tour.js';
 import { TOUR_STOPS as WALK_TOUR_STOPS, TOUR_START as WALK_TOUR_START, DONE_CARD as WALK_DONE_CARD } from './tour-stops.js';
 import { FishingPlay } from './fishing-play.js';
-import { QuestSystem } from './quests.js';
 import { StreetTalk } from './street-talk.js';
 import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
 import { createUfo } from './ufo.js';
@@ -102,7 +101,6 @@ import { buildTrialEffects } from './trial-effects.js';
 import { TRIAL_WEAPONS } from './trial-weapons.js';
 import { RUN_SPEED, SPRINT_SPEED, resetSprint } from './sprint.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
-import { createQuestManager } from './quest-board.js';
 import { LightingSystem, sunTimes } from './lighting.js';
 import { createKnockdowns } from './knockdowns.js';
 import { createHydrantSpray } from './hydrant-spray.js';
@@ -343,7 +341,6 @@ async function initApp() {
   // Start-up phase timings (logged once as "[init] ...") to keep load-time regressions traceable
   // with ?memory in the address, each stage of the start logs what the city holds then (memory-report.js), to find the start's peak
   let scene = null;
-  let questManager = null;
   let initTimings = [];
   let initMark = performance.now();
   const markInit = (label) => {
@@ -1472,15 +1469,11 @@ async function initApp() {
   // golf on the courses: from a tee on foot, Play golf (golf-play.js)
   const golf = new GolfPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
-  // quests (quests.js): made once the maps are, below; until then there are none
+  // the Missions (quest-missions.js), listed in the quest journal: made once the maps are, below; until then there are none
   let missions = null;
   // fishing at the town's fishing spots: from one on foot, Fish (fishing-play.js)
   const fishing = new FishingPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs), splash: waterSplash,
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
-  // quests across town (quests.js, QUESTS.md), picked from the toolbar's list
-  const quests = new QuestSystem({ notice: (t, secs) => showNotice(t, secs), panel: document.getElementById('quest-card'), list: document.getElementById('quests-popover'),
-    setRoute: (to) => { mapSystem.waypoint = to; }, clearRoute: (to) => { if (mapSystem.waypoint === to) mapSystem.waypoint = null; } });
-  window.quests = quests;
   // the people on the street talk to the player on foot who comes near (street-talk.js)
   const talk = new StreetTalk({ cm: controllerManager, traffic: trafficSystem, camera: () => cameraSystem.camera,
     canvas: renderer.domElement, split: () => split.drawn, busy: () => golf.active || fishing.active || mapSystem.isFullMapOpen });
@@ -1590,11 +1583,15 @@ async function initApp() {
   const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {
     onStateChange: updateSoundButton, captions
   });
-  // side quests and the bag: ; the journal, ' the bag, \\ to use what's in it (side-quests.js)
+  // side quests and the inventory: J the journal, I the inventory, \\ to use what's in it (side-quests.js)
+  // the game's one quest journal (J) and inventory (I): its own quests, and the Missions listed with them
   const sideQuests = new SideQuests({ scene, cm: controllerManager, camera: keptCamera, groundHeight, notice: (t, secs) => showNotice(t, secs),
     chime: (pos) => { if (pos) audioSystem.cue('buschime', pos, 0.8); },
-    // (the map's made further on: until then, its keys aren't ours either)
-    blocked: (e) => { try { return isTypingInField(e) || mapSystem.isFullMapOpen; } catch { return true; } } });
+    // (the map's made further on: until then, its keys aren't ours either; nor J and I in a mission's fight)
+    blocked: (e) => { try { return isTypingInField(e) || mapSystem.isFullMapOpen || !!missions?.fighting || controllerManager.keysSuspended; } catch { return true; } },
+    pay: (n, why) => money?.pay(n, why), missions: () => missions,
+    route: (to) => { mapSystem.waypoint = { x: to.x, z: to.z, name: to.name }; } });
+  document.getElementById('btn-quests')?.addEventListener('click', () => sideQuests.toggleJournal());
   // a cone, drum or barricade the player runs into: a knock, a bang (road-work.js)
   roadWork.onHit = (it, speed, who) => {
     audioSystem.cue(it.kind === 'cone' ? 'thud' : 'crash', { x: it.x, y: it.g, z: it.z }, Math.min(1, (it.kind === 'cone' ? 0.25 : 0.4) + speed * 0.02));
@@ -1998,7 +1995,7 @@ async function initApp() {
     // the pad's down, as Y: a Night Run from the grid again
     onRetry: () => { if (!mapSystem.isFullMapOpen && nightRun.active && !nightRun.skipReveal()) nightRun.retry(); },
     // B, as B on the keyboard (not over the map): the horn, or the bicycle's bell
-    // (in a quest's fight B is the parry, not the horn: quests.js)
+    // (in a quest's fight B is the parry, not the horn: quest-missions.js)
     onHorn: () => { if (mapSystem.isFullMapOpen || missions?.parry()) return; audioSystem.honk(controllerManager.getActiveEntity()); },
     // the pad's up, as L: a cruiser's or the ambulance's lights and siren
     // (towing, the strobes wait for the pad's up to be let go of before it's held long enough to sling: a sling never
@@ -2937,7 +2934,6 @@ async function initApp() {
     hunt?.stop();
     foamBlaster.reset();
     racingZones?.forfeit('Resetting the game forfeited the race.');
-    questManager?.invalidatePhoto();
     robbery.reset();
     trafficSystem.updateRobbery(0, null);
     bankFeedback.fill(null);
@@ -4304,7 +4300,6 @@ async function initApp() {
         cameraSystem.releaseMouseLook();
         combat?.cancelInput();
         updateDiagPrompt('');
-        questManager?.close(false);
         golf.clearFastForwardHold();
         golf.clearLandingPreview();
         document.getElementById('fullmap-search')?.focus();
@@ -4778,17 +4773,8 @@ async function initApp() {
   phoneChip?.addEventListener('click', () => togglePhone());
   togglePhone(foodDelivery.state !== 'idle');
 
-  const questButton = document.getElementById('btn-quest');
-  const questPanel = document.getElementById('quest-panel');
   renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute('aria-label', '3D Interactive Go To Ann Arbor Viewport');
-  questManager = createQuestManager({
-    button: questButton,
-    panel: questPanel,
-    landmarks: LANDMARKS,
-    groundHeight,
-    announce: (message) => showNotice(message, 2.5)
-  });
 
   // a fishing spot gone to from the map (its sign, or found by name): on foot, on the spot, facing its water
   function toBasketballCourt(x, z) {
@@ -4924,7 +4910,6 @@ async function initApp() {
       hudToggleBtn.title = isMin ? 'Show the HUD [H]' : 'Clean view: hide the HUD [H]';
       if (isMin) {
         closePopovers();
-        questManager?.close(false);
         renderer.domElement.focus();
       }
       // closed or opened, by the player or for a touch screen: it stays as it is now
@@ -5082,9 +5067,6 @@ async function initApp() {
       case 'Digit0':
         selectCamera('mainStreet', true);
         break;
-      case 'KeyI':
-        openDiagDialog('inventory');
-        break;
       case 'BracketLeft':
         paintball.toggleInventory(undefined, controllerManager);
         break;
@@ -5095,9 +5077,6 @@ async function initApp() {
         break;
       case 'KeyF':
         getInOrOut(false);
-        break;
-      case 'KeyJ':
-        if (!missions?.fighting) document.getElementById('btn-quests')?.click();
         break;
       case 'Comma':
         if (onFoot) {
@@ -5930,7 +5909,6 @@ async function initApp() {
     golf.controllerPreview(f.pads[0]?.lt, golfBlocked || golf.dialog.open);
     golf.update(dt, golfBlocked);
     fishing.update(dt);
-    quests.update(controllerManager.getActiveEntity().position);
     talk.update(dt);
     ufo.update(dt);
     sideQuests.update(dt, now);
@@ -6054,7 +6032,6 @@ async function initApp() {
     }
     cameraSystem.update(dt, elapsed);
     foamBlaster.update(dt);
-    questManager?.update(controllerManager.getActiveEntity().position, cameraSystem.camera);
     golf.updateGrass();
     updateMouseLookHint();
     {
@@ -6356,7 +6333,6 @@ async function initApp() {
         renderer.render(room.scene, room.camera);
       } else waterView(elapsed).render();
     }
-    questManager?.captureRenderedFrame(renderer.domElement, cameraSystem.camera);
     gpuTime.end();
     if (postcard.pending && !mapCovers && !mapSystem.isFullMapOpen) {
       postcard.capture(renderer.domElement, cameraSystem.camera, split.drawn, playerOnFoot());
@@ -6641,7 +6617,6 @@ async function initApp() {
     stopFilling?.();
     stopFilling = fillWindow(renderer, (w, h) => { stage = { w, h }; fitCameras(); });
     const was = pendingRestore(); if (was) startFrom(was); else golf.resume(); // (a golf round saved at the last close)
-    quests.resume();
   // (on an Xbox too: the runtime's own steps, from 1920x1080, undid its smaller size and left it at 960x540 or full size)
   }, frame: guardedFrame, touch: false, keyboard: false, snapshot, sharp: XBOX || TIER.name !== 'phone', fill: FILLS,
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
@@ -6651,7 +6626,7 @@ async function initApp() {
       combatDamage.classList.remove('flash'); combatDamage.style.removeProperty('--low-health-opacity');
       combatCombo.textContent = ''; combatCombo.classList.remove('pop');
       combat.reset(); combatKnockout.hidden = true; combatHud.hidden = true; combatRating.classList.remove('flash');
-      tour?.dispose(); basketball.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
+      tour?.dispose(); basketball.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
       stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       controllerManager.disposeWardrobeHat(); controllerManager.eagle?.dispose(); cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); reflectionView?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });

@@ -601,6 +601,15 @@ export class QuestSystem {
   }
 
   // the Quests panel: each quest, its type under its name, its place and how it stands; a pick follows it
+  // a mission's line in the quest journal (side-quests.js, where the missions are listed in student-features): its
+  // type, where it is and how it stands, and whether it can be started now
+  describe(q) {
+    const st = this.active?.id === q.id ? 'active' : this.status[q.id];
+    const medal = st === 'won' && this.medals[q.id] ? ` · ${this.medals[q.id].name} ${raceTime(this.medals[q.id].time)}` : '';
+    return { status: st, type: QUEST_TYPES[q.type], startable: this.canStart(q),
+      text: `${q.place} · ${STATUS_WORDS[st]}${medal}${st === 'lost' && q.retry !== false ? ' · try again' : ''}` };
+  }
+
   renderList() {
     if (!this.list) return;
     const rows = this.quests.map((q) => {

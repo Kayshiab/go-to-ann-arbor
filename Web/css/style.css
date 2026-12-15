@@ -575,37 +575,6 @@ html.flat-glass .panel, html.flat-glass .popover {
   left: max(var(--edge), env(safe-area-inset-left));
 }
 
-/* The quest being played (quests.js), under the street signs */
-.quest-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: max-content;
-  margin-top: 10px;
-  padding: 9px 10px 9px 14px;
-  color: #fff;
-}
-.quest-card.hidden { display: none; }
-.quest-title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #ffcb05;
-}
-.quest-step { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.quest-quit {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  cursor: pointer;
-}
-
 /* Delivery phone: offers require a choice before becoming active stops. */
 .delivery-card { margin-top: 12px; padding: 8px; width: 310px; max-width: calc(100vw - 2 * var(--edge));
   font-size: 13px; border: 2px solid #343b45; border-radius: 26px; background: #111820; color: #f5f5f4;
@@ -3027,59 +2996,7 @@ body.touch-enabled .nightrun-clock { font-size: 34px; }
 body.touch-enabled .nightrun-card { left: 50%; transform: translateX(-50%); width: 260px; }
 body.touch-enabled .nightrun-banner b { font-size: 34px; }
 
-/* Optional landmark quests: the small-goal panel beneath the toolbar */
 .toolbar-stack { position: relative; }
-.quest-tool-icon { width: 18px; flex: none; color: var(--taxi); font-size: 21px; line-height: 1; text-align: center; }
-.quest-panel {
-  position: absolute;
-  z-index: 12;
-  top: calc(100% + 8px);
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: min(360px, calc(100vw - 24px));
-  max-height: 70vh;
-  overflow: auto;
-  padding: 18px;
-  color: var(--text);
-}
-.quest-panel[hidden] { display: none; }
-body.hud-minimized .quest-panel { display: none; }
-.quest-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.quest-panel-head h2 { color: var(--text); font-size: 17px; font-weight: 700; line-height: 1.2; }
-.quest-score { color: var(--taxi); font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
-.quest-close {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  border-radius: 9px;
-  color: var(--text-2);
-  font-size: 24px;
-  line-height: 1;
-}
-.quest-close:hover { color: var(--text); background: var(--hover); }
-.quest-prompt { color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.45; }
-.quest-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.quest-action {
-  min-height: 38px;
-  padding: 0 13px;
-  border: 1px solid rgba(255, 203, 5, 0.42);
-  border-radius: 10px;
-  background: rgba(255, 203, 5, 0.12);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-}
-.quest-action:hover:not(:disabled) { background: rgba(255, 203, 5, 0.22); }
-.quest-action-secondary { border-color: var(--glass-border); background: rgba(255, 255, 255, 0.06); }
-.quest-action-secondary:hover:not(:disabled) { background: var(--hover); }
-.quest-action:disabled { cursor: default; opacity: 0.5; }
-.quest-action[hidden] { display: none; }
-.quest-status { min-height: 1.25em; color: var(--text-2); font-size: 12px; line-height: 1.4; }
-@media (max-height: 500px) { .quest-panel { max-height: 60vh; } }
 
 /* Lamp: chased by a cruiser (city-map.js setPursuer): the radar's edge flashes red and blue */
 #minimap-card.chased { animation: chase-flash 0.5s steps(1, end) infinite; }
@@ -3369,7 +3286,7 @@ html.mac-window .hud-top-center { top: 58px; }
 .lap-delta.slower { color: #f87171; }
 
 /* ------------------------------------------------------------------------------------------------------------------
-   Quests (quests.js): the card under the place name, the panel's rows, the quest's own dialog. Each quest's type is
+   Quests (quest-missions.js): the card under the place name, the panel's rows, the quest's own dialog. Each quest's type is
    a small uppercase label with a dot under its name, in the type's colour (--quest-color)
    ------------------------------------------------------------------------------------------------------------------ */
 .quest-card {
@@ -3434,7 +3351,7 @@ html.mac-window .hud-top-center { top: 58px; }
 .quest-dialog-close { margin-top: 6px; padding: 6px; font-size: 12px; color: var(--text-3); }
 .quest-dialog-close:hover { color: var(--text-2); }
 
-/* The quest's action front and centre (quests.js renderPrompt): shown only once the key will work, at full size,
+/* The quest's action front and centre (quest-missions.js renderPrompt): shown only once the key will work, at full size,
    with a quick fade in and nothing growing or popping */
 .quest-prompt {
   position: fixed;
@@ -3476,7 +3393,7 @@ html.mac-window .hud-top-center { top: 58px; }
 @keyframes qp-pulse { 50% { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 14px rgba(53, 224, 255, 0.8); } }
 @media (prefers-reduced-motion: reduce) { .quest-prompt .qp-key kbd { animation: none; } }
 
-/* A fight's hearts on the quest card (quests.js), and on a touch screen its punch and parry buttons */
+/* A fight's hearts on the quest card (quest-missions.js), and on a touch screen its punch and parry buttons */
 .quest-fight-pad {
   position: fixed;
   z-index: 30;
@@ -3587,7 +3504,7 @@ html.mac-window .hud-top-center { top: 58px; }
 }
 @media (prefers-reduced-motion: reduce) { .qf-flash.on { animation-duration: 0.01s; } }
 
-/* The quest's log (quests.js say): short lines under the quest card, each typing itself in, then fading */
+/* The quest's log (quest-missions.js say): short lines under the quest card, each typing itself in, then fading */
 .quest-log { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; max-width: 320px; pointer-events: none; }
 .quest-log-line {
   font-size: 12.5px;
@@ -3599,7 +3516,7 @@ html.mac-window .hud-top-center { top: 58px; }
 .quest-log-line::before { content: '› '; color: var(--text-3); }
 .quest-log-line.fade { opacity: 0; }
 
-/* A quest won (quests.js celebrate): QUEST COMPLETE in the middle of the screen over its name and type, with
+/* A quest won (quest-missions.js celebrate): QUEST COMPLETE in the middle of the screen over its name and type, with
    confetti; no input taken, gone on its own */
 .quest-celebrate { position: fixed; inset: 0; z-index: 45; pointer-events: none; display: flex; align-items: center; justify-content: center; }
 .quest-confetti { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -3941,3 +3858,6 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
    before it would run under the minimap or the speed cluster */
 @media (max-width: 1900px) { .mode-btn kbd { display: none; } }
 @media (max-width: 1600px) { .mode-label { display: none; } .mode-btn { padding: 0 12px; } }
+
+.sq-hud[hidden] { display: none; }
+.sq-type { margin-left: 4px; font-size: 11px; font-weight: 700; }

@@ -1,7 +1,9 @@
 // Side quests and the inventory, in the city (made in main.js, like golf and fishing). The rules are
 // side-quests-core.js's; this draws them: a maize beacon where a quest is given, the things to collect floating and
 // turning where they lie, a blue beam over where the tracked quest wants you next, a tracker under the toolbar
-// (the quest, its step, and how far and which way), the journal (;) and the bag ('), and \\ to use an item (keys moved off J, I and U in student-features, where other features use them).
+// (the quest, its step, and how far and which way), the journal (J) and the bag (I), and \\ to use an item.
+// In student-features this is the game's one quest journal: the Missions (quest-missions.js) are listed in it too, and
+// a quest's reward is cash in the wallet (money.js) rather than points.
 // Kept with Lamp's save() as 'sideQuests'.
 import * as THREE from 'three/webgpu';
 import { hot, save, load } from '../lamp-game.js';
@@ -35,8 +37,10 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export class SideQuests {
   // scene; cm: the controller manager (its active entity, and `walkBoost` for coffee); camera: the view, which the
   // tracker's arrow is turned to; groundHeight(x, z); notice(text, secs); chime(pos): a sound for a quest done;
-  // blocked(e): the keys aren't ours (typing, the full map)
-  constructor({ scene, cm, camera = null, groundHeight, notice, chime = () => {}, blocked = () => false }) {
+  // blocked(e): the keys aren't ours (typing, the full map); pay(n, why): a reward into the wallet; missions(): the
+  // Missions (quest-missions.js), once they're made, listed in the journal; route(to): the GPS route to { x, z, name }
+  constructor({ scene, cm, camera = null, groundHeight, notice, chime = () => {}, blocked = () => false,
+    pay = () => {}, missions = () => null, route = () => {} }) {
     this.scene = scene;
     this.cm = cm;
     this.camera = camera;
@@ -44,6 +48,9 @@ export class SideQuests {
     this.notice = notice;
     this.chime = chime;
     this.blocked = blocked;
+    this.pay = pay;
+    this.missions = missions;
+    this.route = route;
     this.places = questPlaces();
     // (a save that can't be read at all starts the quests over rather than stopping the city)
     try { this.book = QuestBook.fromJSON(this.places, load(SAVE_KEY)); } catch { this.book = new QuestBook(this.places); }
@@ -188,7 +195,8 @@ export class SideQuests {
       }
       else if (e.type === 'completed') {
         const got = Object.entries(e.reward.items || {}).map(([k, n]) => `${ITEMS[k].icon} ${ITEMS[k].name}${n > 1 ? ` ×${n}` : ''}`);
-        say(`Quest complete: ${e.quest.title} · +${e.reward.points || 0} pts${got.length ? ` · ${got.join(', ')}` : ''}`, 4);
+        if (e.reward.cash) this.pay(e.reward.cash, `quest: ${e.quest.title}`);
+        say(`Quest complete: ${e.quest.title}${e.reward.cash ? ` · +$${e.reward.cash}` : ''}${got.length ? ` · ${got.join(', ')}` : ''}`, 4);
         this.chime(this.cm.getActiveEntity()?.position);
       }
     }
@@ -233,12 +241,12 @@ export class SideQuests {
 
   onKey(e) {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || this.blocked(e)) return;
-    if (e.code === 'Semicolon') {
+    if (e.code === 'KeyJ') {
       // at a giver, J takes the first quest it can give; elsewhere it opens and closes the journal
       this.offers = this.book.offersAt(this.here());
       const offer = this.offers.find((o) => !o.locked);
       if (offer && !this.journalOpen) { this.accept(offer.quest.id); this.openJournal(); } else this.toggleJournal();
-    } else if (e.code === 'Quote') this.toggleBag();
+    } else if (e.code === 'KeyI') this.toggleBag();
     else if (e.code === 'Backslash') this.useItem();
     // (Escape that closes a panel does only that: not a flyover's end or a popover's close as well)
     else if (e.code === 'Escape' && !this.elPanel.hidden) { this.closePanels(); e.stopImmediatePropagation(); }
@@ -275,6 +283,9 @@ export class SideQuests {
       else if (act === 'select') { this.selected = id; this.drawBag(); }
       else if (act === 'bag') this.openBag();
       else if (act === 'journal') this.openJournal();
+      else if (act === 'mission') { this.closePanels(); this.missions()?.start(id); }
+      else if (act === 'mission-stop') { this.closePanels(); this.missions()?.stop(); }
+      else if (act === 'route' && this.places[id]) { this.route(this.places[id]); this.say(`Route set to the ${this.places[id].name}`, 2); }
     });
     // (clicks and the wheel on the panels stay on them, not the camera under them)
     for (const ev of ['pointerdown', 'wheel']) this.elPanel.addEventListener(ev, (e) => e.stopPropagation());
@@ -290,15 +301,17 @@ export class SideQuests {
     if (offer) {
       body = `<div class="sq-kicker">New quest</div><div class="sq-title">${esc(offer.quest.title)}</div>` +
         (offer.locked ? `<div class="sq-step sq-locked">${esc(offer.locked)}</div>`
-          : `<button class="sq-btn sq-primary" data-act="accept" data-id="${offer.quest.id}"><kbd>;</kbd> Accept</button>`);
+          : `<button class="sq-btn sq-primary" data-act="accept" data-id="${offer.quest.id}"><kbd>J</kbd> Accept</button>`);
     } else if (a) {
       const q = this.book.quest(a.id), s = q.steps[a.step];
       body = `<div class="sq-kicker">Quest · ${esc(this.book.progress(a))}</div><div class="sq-title">${esc(q.title)}</div><div class="sq-step">${esc(s.text)}</div>`;
       if (t) { body += '<div class="sq-where"><span class="sq-arrow">↑</span><span class="sq-where-text"></span></div>'; where = t; }
     }
     const item = this.usable();
-    const foot = `<div class="sq-buttons"><button class="sq-btn" data-act="journal"><kbd>;</kbd> Quests</button><button class="sq-btn" data-act="bag"><kbd>'</kbd> Bag</button>` +
-      `${item ? `<span class="sq-use"><kbd>\\</kbd> ${ITEMS[item].icon}</span>` : ''}<span class="sq-points">${this.book.points} pts</span></div>`;
+    // (the journal and bag have their own toolbar buttons, Quests and Inventory: the tracker shows only while there's
+    // something to track or take, and then says how to use what's usable)
+    const foot = item && body ? `<div class="sq-buttons"><span class="sq-use"><kbd>\\</kbd> ${ITEMS[item].icon} ${esc(ITEMS[item].name)}</span></div>` : '';
+    this.elHud.hidden = !body;
     // (built again only when what it says changes, not as the player moves: a button pressed as it's redrawn would be
     // lost. The distance and the arrow are set in place, so the arrow turns smoothly)
     const html = body + foot;
@@ -339,9 +352,9 @@ export class SideQuests {
   closePanels() { this.elPanel.hidden = true; this.panel = null; }
 
   head(title, other) {
-    return `<div class="sq-head"><div class="sq-tabs"><button class="sq-tab${title === 'journal' ? ' on' : ''}" data-act="journal"><kbd>;</kbd> Quests</button>` +
-      `<button class="sq-tab${title === 'bag' ? ' on' : ''}" data-act="bag"><kbd>'</kbd> Bag</button></div>` +
-      `<span class="sq-points">${this.book.points} pts</span><button class="sq-close" data-act="close" aria-label="Close">×</button></div>${other}`;
+    return `<div class="sq-head"><div class="sq-tabs"><button class="sq-tab${title === 'journal' ? ' on' : ''}" data-act="journal"><kbd>J</kbd> Quests</button>` +
+      `<button class="sq-tab${title === 'bag' ? ' on' : ''}" data-act="bag"><kbd>I</kbd> Inventory</button></div>` +
+      `<button class="sq-close" data-act="close" aria-label="Close">×</button></div>${other}`;
   }
 
   drawJournal() {
@@ -356,12 +369,34 @@ export class SideQuests {
       }
     }
     html += '<div class="sq-section">Active</div>';
-    if (!b.active.length) html += '<div class="sq-empty">No quests yet. Look for a maize beacon: at the District Library, Kerrytown, the Michigan Union and the Amtrak Station.</div>';
+    if (!b.active.length) html += '<div class="sq-empty">No quests yet. Take one from a maize beacon (listed below), or start a mission.</div>';
     for (const a of b.active) {
       const q = b.quest(a.id), s = q.steps[a.step], on = a.id === (b.tracked || b.active[0]?.id);
       html += `<div class="sq-row${on ? ' on' : ''}"><div><div class="sq-title">${esc(q.title)} <span class="sq-count">${esc(b.progress(a))}</span></div>` +
         `<div class="sq-step">${esc(s.text)}</div><div class="sq-reward">Reward: ${this.rewardText(q.reward)}</div></div>` +
         (on ? '<span class="sq-tracking">Tracking</span>' : `<button class="sq-btn" data-act="track" data-id="${a.id}">Track</button>`) + '</div>';
+    }
+    // the Missions (quest-missions.js): each its own play, started and stopped from here
+    const m = this.missions();
+    if (m) {
+      html += '<div class="sq-section">Missions</div>';
+      for (const q of m.quests) {
+        const d = m.describe(q), active = d.status === 'active';
+        html += `<div class="sq-row${active ? ' on' : ''}"><div><div class="sq-title">${esc(q.name)} <span class="sq-type" style="color:${d.type.color}">${esc(d.type.label)}</span></div>` +
+          `<div class="sq-step">${esc(d.text)}</div></div>` +
+          (active ? `<button class="sq-btn" data-act="mission-stop">Stop</button>`
+            : d.startable ? `<button class="sq-btn sq-primary" data-act="mission" data-id="${q.id}">Start</button>` : '') + '</div>';
+      }
+    }
+    // the quests still to take, and where: a route there from here
+    const here = new Set(this.offers.map((o) => o.quest.id));
+    const elsewhere = [...b.quests.values()].filter((q) => !b.isActive(q.id) && !b.isDone(q.id) && !here.has(q.id) && this.places[q.giver]);
+    if (elsewhere.length) {
+      html += '<div class="sq-section">To take</div>';
+      for (const q of elsewhere) {
+        html += `<div class="sq-row"><div><div class="sq-title">${esc(q.title)}</div><div class="sq-step">At the ${esc(this.places[q.giver].name)}'s maize beacon</div>` +
+          `<div class="sq-reward">Reward: ${this.rewardText(q.reward)}</div></div><button class="sq-btn" data-act="route" data-id="${q.giver}">Route</button></div>`;
+      }
     }
     if (b.completed.length) {
       html += '<div class="sq-section">Completed</div>';
@@ -389,7 +424,7 @@ export class SideQuests {
 
   rewardText(r) {
     const items = Object.entries(r.items || {}).map(([k, n]) => `${ITEMS[k].icon} ${esc(ITEMS[k].name)}${n > 1 ? ` ×${n}` : ''}`);
-    return [`${r.points || 0} pts`, ...items].join(' · ');
+    return [...(r.cash ? [`$${r.cash}`] : []), ...items].join(' · ');
   }
 }
 

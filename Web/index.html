@@ -208,15 +208,6 @@
   <!-- Top-Left: where the player is (the neighbourhood or place, and the street-name signs) -->
   <header class="hud hud-top-left">
     <div id="hud-location" class="location" aria-live="off"></div>
-    <div id="quest-card" class="quest-card panel hidden">
-      <div class="quest-text">
-        <div class="quest-title"></div>
-        <div class="quest-step"></div>
-      </div>
-      <button type="button" class="quest-quit" tabindex="-1" title="Quit quest" aria-label="Quit quest">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="#i-close"/></svg>
-      </button>
-    </div>
     <section id="game-day-hud" class="panel game-day-hud" aria-label="Michigan Game Day tailgate quest">
       <div class="game-day-heading"><strong>Michigan Game Day</strong><span id="game-day-count" aria-live="polite">0/3</span></div>
       <div id="game-day-phase" class="game-day-phase">Checking Ann Arbor time…</div>
@@ -301,9 +292,9 @@
         <button id="postcard-shutter" class="tool-btn" type="button">Take photo</button>
       </div>
     </section>
-    <!-- the quest being followed (quests.js): its name, its type in its colour, what to do now -->
+    <!-- the quest being followed (quest-missions.js): its name, its type in its colour, what to do now -->
     <div id="hud-quest" class="panel quest-card" aria-live="polite" hidden></div>
-    <!-- the quest's messages, a short log typed in under the card (quests.js say) -->
+    <!-- the quest's messages, a short log typed in under the card (quest-missions.js say) -->
     <div id="hud-quest-log" class="quest-log" aria-live="polite"></div>
     <!-- the campus tour: the next stop and how far it is (walking-tour.js) -->
     <div id="hud-tour-line" class="tour-line" aria-live="off" hidden></div>
@@ -364,14 +355,11 @@
       <button id="btn-diag-inventory" class="tool-btn" type="button" aria-haspopup="dialog" title="Inventory [I]">
         <span>Inventory</span><kbd aria-hidden="true">I</kbd>
       </button>
-      <button id="btn-quests" class="tool-btn" type="button" popovertarget="quests-popover" title="Quests [J]">
+      <button id="btn-quests" class="tool-btn" type="button" title="Quests and missions [J]" aria-keyshortcuts="J">
         <svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span class="tool-label">Quests</span><kbd data-key="KeyJ">J</kbd>
       </button>
       <button id="btn-garage" class="tool-btn" type="button" popovertarget="garage-popover" title="Pick a car from the garage">
         <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="tool-label">Garage</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
-      </button>
-      <button id="btn-missions" class="tool-btn" type="button" popovertarget="missions-popover" title="Missions">
-        <svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span class="tool-label">Missions</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
@@ -381,9 +369,6 @@
       </button>
       <button id="btn-mural-quest" class="tool-btn" type="button" popovertarget="mural-quest" aria-label="Mural Detective" title="Mural Detective">
         <svg class="icon" aria-hidden="true"><use href="#i-notebook"/></svg><span class="tool-label">Mural Detective</span>
-      </button>
-      <button id="btn-quest" class="tool-btn" type="button" title="Open quests" aria-controls="quest-panel" aria-expanded="false">
-        <span class="quest-tool-icon" aria-hidden="true">✦</span><span class="tool-label">Quest board</span>
       </button>
       <button id="btn-walk-tour" class="tool-btn" type="button" title="Walking tour" aria-label="Walking tour">
         <svg class="icon" aria-hidden="true"><use href="#i-tour"/></svg><span class="tool-label">Walking tour</span><span class="tour-done" aria-hidden="true" hidden>✓</span>
@@ -411,22 +396,6 @@
         <svg class="icon icon-hide" aria-hidden="true"><use href="#i-eye"/></svg><svg class="icon icon-show" aria-hidden="true"><use href="#i-eye-off"/></svg>
       </button>
     </div>
-    <section id="quest-panel" class="panel quest-panel" aria-labelledby="quest-heading" hidden inert>
-      <div class="quest-panel-head">
-        <h2 id="quest-heading" tabindex="-1">Quests</h2>
-        <button class="quest-close" type="button" data-quest-action="close" aria-label="Close quests">×</button>
-      </div>
-      <p class="quest-score" data-quest-score>Quest Score: 0</p>
-      <p class="quest-prompt" data-quest-prompt></p>
-      <div class="quest-actions">
-        <button class="quest-action" type="button" data-quest-action="get">Get quest</button>
-        <button class="quest-action" type="button" data-quest-action="photo">Take photo</button>
-        <button class="quest-action" type="button" data-quest-action="done">Mark done</button>
-        <button class="quest-action quest-action-secondary" type="button" data-quest-action="skip">Skip quest</button>
-        <button class="quest-action" type="button" data-quest-action="next">Another quest</button>
-      </div>
-      <p class="quest-status" data-quest-status role="status" aria-live="polite" aria-atomic="true"></p>
-    </section>
     </div>
   </div>
 
@@ -522,16 +491,9 @@
     <button class="pop-item tp-btn" data-quality="lighter" type="button" aria-pressed="false"><span class="pop-name">Lighter</span><span class="pop-sub">No sun shadows or glow, fewer cars, a nearer city</span></button>
   </div>
 
-  <!-- Quests (quests.js fills it) -->
-  <div id="missions-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Missions"></div>
 
-  <!-- Quests (quests.js): pick the one to follow -->
-  <div id="quests-popover" class="popover" popover data-side="below" data-anchor="hud-toolbar" aria-label="Quests">
-    <div class="pop-title">Quests</div>
-    <div id="quests-list"></div>
-  </div>
 
-  <!-- A quest's action front and centre near its glowing door: the interact key and what it does (quests.js) -->
+  <!-- A quest's action front and centre near its glowing door: the interact key and what it does (quest-missions.js) -->
   <button id="quest-prompt" class="quest-prompt" type="button" hidden></button>
   <!-- On a touch screen in a quest's fight: punch and parry (quest-fight.js) -->
   <div id="quest-fight-pad" class="quest-fight-pad" hidden>
@@ -539,7 +501,7 @@
     <button id="quest-fight-punch" class="qf-btn qf-punch" type="button">Punch</button>
   </div>
 
-  <!-- A quest's own card: the menu to order from, what was learned at the end (quests.js) -->
+  <!-- A quest's own card: the menu to order from, what was learned at the end (quest-missions.js) -->
   <div id="quest-dialog" class="panel quest-dialog" role="dialog" aria-label="Quest" hidden></div>
 
   <!-- Teleport Destinations (native popover: light-dismiss & Esc) -->

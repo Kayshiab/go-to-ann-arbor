@@ -26,7 +26,7 @@ export const QUESTS = [
         pickups: [{ id: 'book-diag', at: 'diag' }, { id: 'book-hill', at: 'hill' }, { id: 'book-nickels', at: 'nickels' }] },
       { kind: 'deliver', item: 'book', count: 3, to: 'library', text: 'Return the books to the District Library' }
     ],
-    reward: { points: 100, items: { camera: 1 } }
+    reward: { cash: 100, items: { camera: 1 } }
   },
   {
     id: 'market-run', title: 'Market Run', giver: 'kerrytown',
@@ -35,7 +35,7 @@ export const QUESTS = [
       { kind: 'collect', item: 'crate', text: 'Pick up a produce crate at the Farmers Market', pickups: [{ id: 'crate-market', at: 'market' }] },
       { kind: 'deliver', item: 'crate', count: 1, to: 'union', text: 'Deliver the crate to the Michigan Union' }
     ],
-    reward: { points: 75, items: { coffee: 2 } }
+    reward: { cash: 75, items: { coffee: 2 } }
   },
   {
     id: 'photo-tour', title: 'Photo Tour', giver: 'union', needs: 'camera',
@@ -43,7 +43,7 @@ export const QUESTS = [
     steps: [
       { kind: 'photo', places: ['burton', 'hill', 'stadium'], text: 'Photograph Burton Tower, Hill Auditorium and the Big House' }
     ],
-    reward: { points: 150, items: { pennant: 1 } }
+    reward: { cash: 150, items: { pennant: 1 } }
   },
   {
     id: 'river-walk', title: 'River Walk', giver: 'amtrak',
@@ -51,7 +51,7 @@ export const QUESTS = [
     steps: [
       { kind: 'visit', places: ['cascades', 'arb', 'gallup'], text: 'Visit the Argo Cascades, the Arb and Gallup Park' }
     ],
-    reward: { points: 100, items: { coffee: 1 } }
+    reward: { cash: 100, items: { coffee: 1 } }
   }
 ];
 
@@ -189,7 +189,7 @@ export class QuestBook {
     this.active = this.active.filter((o) => o !== a);
     if (!this.completed.includes(q.id)) {
       this.completed.push(q.id);
-      this.points += q.reward.points || 0;
+      this.points += q.reward.cash || 0; // (the cash quests have paid, kept as `points` so old saves still read)
       for (const [item, n] of Object.entries(q.reward.items || {})) this.add(item, n);
     }
     if (this.tracked === q.id) this.tracked = this.active[0]?.id || null;
