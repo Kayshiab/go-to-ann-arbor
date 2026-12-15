@@ -1,3 +1,4 @@
+import { queueCameraDrag, queueCameraWheel, updateCameraPointer, clearCameraPointer } from './camera-pointer-motion.js';
 import * as THREE from 'three/webgpu';
 import { TIER, XBOX } from './device-tier.js';
 import { groundHeight, riverbedHeight, stadiumGround, waterLevel, riverDepth } from './terrain.js';
@@ -125,12 +126,13 @@ class CameraSystem {
       if (pair) {
         const distance = Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y);
         if (previousDistance > 1 && distance > 1) {
-          this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier * previousDistance / distance));
+          this.pointerMotion ??= { yaw: 0, pitch: 0, zoom: 0 };
+          this.pointerMotion.zoom = Math.max(-0.45, Math.min(0.45, this.pointerMotion.zoom + Math.log(previousDistance / distance)));
         }
       } else {
-        this.orbitYawOffset -= dx * 0.0065;
-        this.pitchOrbit(dy * 0.005);
+        queueCameraDrag(this, dx, dy);
       }
+      this.pointerInputAt = performance.now();
       this.userOrbitTimer = 4.0;
     });
 
@@ -143,6 +145,7 @@ class CameraSystem {
       canvas.addEventListener(type, (e) => releasePointer(e.pointerId));
     }
     const clearPointers = () => {
+      clearCameraPointer(this);
       for (const id of pointers.keys()) releasePointer(id);
     };
     this._clearPointers = clearPointers;
@@ -153,7 +156,9 @@ class CameraSystem {
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + e.deltaY * 0.001));
+      queueCameraWheel(this, e, performance.now());
+      this.pointerInputAt = performance.now();
+      this.userOrbitTimer = 4.0;
     }, { passive: false });
   }
 
@@ -189,6 +194,7 @@ class CameraSystem {
   }
 
   resetOrbit() {
+    clearCameraPointer(this);
     this.orbitYawOffset = 0;
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1;
@@ -663,6 +669,7 @@ class CameraSystem {
   }
 
   update(dt, elapsed) {
+    updateCameraPointer(this, dt);
     const entity = this.controllerManager.getActiveEntity();
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;

@@ -3671,3 +3671,25 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
 }
 .golf-spin-zones { display: grid; grid-template-rows: repeat(3, 1fr); align-items: center; }
 .golf-spin-meter .golf-spin-result { grid-column: 1 / -1; margin: 0; }
+
+/* Court activity: a compact panel above the existing travel selector. */
+.basketball-hud { position: fixed; z-index: 40; right: 20px; top: 110px; width: min(300px, calc(100vw - 28px)); padding: 16px; border: 1px solid #ffffff30; border-radius: 18px; background: #15212beb; color: #f5f7f8; box-shadow: 0 8px 30px #0005; font: 14px system-ui, sans-serif; }
+.basketball-hud[hidden] { display: none; }
+.basketball-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; letter-spacing: 2px; font-weight: 750; color: #ffcf74; }
+.basketball-hud button, .basketball-hud summary { min-height: 40px; padding: 9px 12px; border: 1px solid #ffffff28; border-radius: 9px; background: #ffffff0d; color: inherit; font: 12px system-ui, sans-serif; cursor: pointer; touch-action: none; letter-spacing: normal; }
+.basketball-hud button:focus-visible, .basketball-hud summary:focus-visible { outline: 2px solid #ffcf74; outline-offset: 2px; }
+.basketball-hud button:disabled { opacity: 0.45; cursor: default; }
+.basketball-hud button:active { background: #ffffff30; }
+.basketball-stats { margin-top: 10px; font-variant-numeric: tabular-nums; }
+.basketball-message { margin: 7px 0 12px; min-height: 18px; color: #d0dce2; font-size: 12px; }
+.basketball-meter { height: 16px; background: #ffffff24; border-radius: 7px; position: relative; margin-bottom: 14px; overflow: hidden; }
+.basketball-meter span { position: absolute; left: 39%; width: 22%; height: 100%; background: #64c99a; }
+.basketball-meter i { position: absolute; top: 0; width: 4px; height: 100%; background: white; transform: translateX(-50%); }
+.basketball-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.basketball-actions [data-action="shoot"] { background: #eab45a; color: #17212a; font-weight: 700; }
+.basketball-actions details { position: relative; }
+.basketball-actions details[open] { display: flex; }
+.basketball-actions details button { margin-top: 6px; }
+.hud-minimized .basketball-hud { display: none; }
+@media (pointer: coarse) { .basketball-hud { top: 100px; right: 12px; width: min(270px, calc(100vw - 32px)); padding: 10px; } .basketball-hud button { min-height: 44px; } }
+@media (max-height: 600px) { .basketball-hud { left: 12px; right: auto; top: 90px; width: 250px; padding: 9px; } .basketball-message { margin-bottom: 6px; } }

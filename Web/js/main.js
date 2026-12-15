@@ -98,6 +98,7 @@ import { CricketPlay } from './cricket-play.js';
 import { NightRun, RUN_CAR } from './night-run.js';
 import { NIGHT_RUN as NIGHT_RUN_COURSE } from './night-run-course.js';
 import { AcornPlay, DIAG_START } from './acorn-play.js';
+import { BasketballPlay } from './basketball-play.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createBankHud, createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -557,7 +558,7 @@ async function initApp() {
     const made = buildStreetDetails(g, allColliders, streetFurniture, parkingPart.made.inside, draftedPart.made.yard || [], bleachersPart.made.colliders || []);
     await setOnTerrain(g.getObjectByName('StreetDetails'));
     return made;
-  }, { cull: setupSceneCulling, still: true }), { inputs: [heights, grid, outskirtsPart, landmarks, blocks, parkingPart, draftedPart, bleachersPart], from: [...TREE_DATA, 'data/street-furniture.json', 'js/street-details.js', 'js/tree-placements.js', 'js/drafted-yards.js', 'js/trees.js', 'js/champion-trees.js'] });
+  }, { cull: setupSceneCulling, still: true }), { inputs: [heights, grid, outskirtsPart, landmarks, blocks, parkingPart, draftedPart, bleachersPart], from: [...TREE_DATA, 'data/street-furniture.json', 'js/street-details.js', 'js/basketball-courts.js', 'js/tree-placements.js', 'js/drafted-yards.js', 'js/trees.js', 'js/champion-trees.js'] });
   const streetDetails = details.made;
   markInit('streetDetails');
   await showLoadingStage('Creating traffic and pedestrian routes...');
@@ -1551,6 +1552,18 @@ async function initApp() {
     onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // (Lamp: the functional test, diag-squirrel/test-squirrel.mjs, reaches the game through this, only with ?squirreltest)
   if (new URLSearchParams(location.search).has('squirreltest')) window.__diagSquirrel = { acorns, cm: controllerManager, travelBy: (m) => travelBy(m) };
+  const basketball = new BasketballPlay({ scene, cm: controllerManager, cameraSystem, furniture: streetFurniture,
+    notice: (t, secs) => showNotice(t, secs), soundOn: () => audioSystem.enabled,
+    unavailable: () => split.on || document.body.classList.contains('split'),
+    blocked: () => controllerManager.keysSuspended || document.hidden ||
+      !!document.querySelector('[popover]:popover-open') ||
+      !!document.activeElement?.matches('input, select, textarea, [contenteditable="true"], .pad-focus'),
+    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); }
+  });
+  // Searchable destinations make the existing mapped courts easy to visit on foot.
+  basketball.courts.forEach((c, i) => {
+    if (!LANDMARKS.some(l => l.id === c.id)) LANDMARKS.push({ id: c.id, name: `Basketball court ${i + 1}`, short: 'Basketball', art: 'basketball', x: c.cx, z: c.cz });
+  });
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -1781,6 +1794,7 @@ async function initApp() {
   // Crowd, tree and building-detail animation changes instance/pose buffers, not Object3D transforms.
   const dynamicRoots = [
     deliveryScene.group,
+    basketball.group,
     trafficSystem.group,
     highwayTraffic.group,
     railways.group.getObjectByName('Trains'),
@@ -2099,6 +2113,8 @@ async function initApp() {
     { keys: ['KeyY'], pad: [BUTTON.DOWN], does: 'Retry' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'End run' }];
   // In a quest's fight (quest-fight.js): punch and parry
   controlHints.fight = [{ keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], pad: [STICK.LEFT], does: 'Move' }, { keys: ['KeyJ'], pad: [BUTTON.X], does: 'Punch' }, { keys: ['KeyK'], pad: [BUTTON.B], does: 'Parry' }];
+  // Court actions replace jump and other reserved buttons only during shootaround.
+  controlHints.basketball = [{ keys: ['Space'], pad: [BUTTON.A], does: 'Hold · release shot' }, { keys: ['KeyQ'], pad: [BUTTON.B], does: 'Crossover' }, { keys: ['KeyE'], pad: [BUTTON.Y], does: 'Spin' }, { keys: ['ShiftLeft'], pad: [TRIGGER.LT], does: 'Step-back' }, { keys: ['KeyR'], pad: [BUTTON.LB], does: 'Recall' }, { keys: ['Tab'], pad: [BUTTON.RB], does: 'Target' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop' }];
   // On a playground swing: forward and back pump it, F jumps off
   controlHints.swing = [{ keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Pump' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Jump off' }];
   // Getting out of a car on the move or the helicopter in the air is a jump, and its hint says so
@@ -2301,6 +2317,7 @@ async function initApp() {
     if (p.onBus) return 'Get off';
     if (paintball.players.has(cm)) return paintball.phase === 'result' ? 'Return to free roam' : 'Leave paintball';
     if (paintball.isAtStage(cm)) return 'Join paintball';
+    if (basketball.active) return 'Stop basketball';
     if (golf.active) return 'Stop golfing';
     if (fishing.active) return 'Stop fishing';
     if (baseball.active || cricket.active) return 'Stop playing';
@@ -2493,6 +2510,7 @@ async function initApp() {
     if (mode === 'car' && controllerManager.entities.car.train) mode = 'train';
     if (mode === 'car' && racetrack.active) mode = 'track';
     if (mode === 'car' && nightRun.active) mode = 'nightrun';
+    if (mode === 'person' && basketball.active) mode = 'basketball';
     if (mode === 'person' && golf.active) mode = 'golf';
     if (mode === 'person' && fishing.active) mode = 'fishing';
     if (mode === 'person' && paintball.players.has(controllerManager)) mode = 'paintball';
@@ -2615,6 +2633,7 @@ async function initApp() {
       showNotice('Finish or forfeit the race before changing mode', 2.2);
       return;
     }
+    if (basketball.active) basketball.quit();
     // (a landmark's flyover doesn't follow the player into another vehicle)
     endChampionFlyover();
     selectingMode = true;
@@ -2640,6 +2659,7 @@ async function initApp() {
   let hunt;
   let selectingMode = false;
   controllerManager.onModeChange = (mode) => {
+    if (basketball.active && mode !== 'person') basketball.quit();
     hunt?.switched(mode);
     if (mode !== 'person' && booberRideState.phase === 'hailed') {
       if (booberBookedVehicle) trafficSystem.releaseBooberPickup(booberBookedVehicle);
@@ -2939,6 +2959,7 @@ async function initApp() {
     darts.close();
     // a round of golf or a line in the water ended now, not left to end on its own a frame later (and its saved round
     // with it)
+    if (basketball.active) basketball.quit();
     if (golf.active) golf.quit();
     if (fishing.active) fishing.quit();
     talk.stop();
@@ -3352,6 +3373,7 @@ async function initApp() {
     }
     // golf: from a tee, a round; while playing, stopped
     if (paintball.interact(cm, cameraSystem)) return;
+    if (was === 'person' && basketball.active) { basketball.quit(); return; }
     if (was === 'person' && golf.active) { if (allowGolf) golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
     if (was === 'person' && baseball.active) { baseball.quit(); return; }
@@ -4231,6 +4253,7 @@ async function initApp() {
   // the landmark last teleported to, and where the player landed for it (the teleport buttons, below)
   let arrival = null;
   function teleportTo(x, z, heading = Math.PI, lookUp, confirmed = false) {
+    if (basketball.active) basketball.quit();
     if (bankLobbies.get(0)) return null;
     if (!confirmed && !foodDelivery.confirmTeleport()) return null;
     const failedDeliveryRound = foodDelivery.failForTeleport();
@@ -4290,6 +4313,7 @@ async function initApp() {
       document.body.classList.toggle('delivery-map-open', open);
       if (open) for (const player of [0, 1]) clearBankAction(player);
       mapOpenedAt = open ? performance.now() : null;
+      basketball.cancelInput();
       suspendTravel(open);
       if (open) {
         updateDiagPrompt('');
@@ -4310,6 +4334,8 @@ async function initApp() {
       const landmark = LANDMARKS.find((l) => l.art === 'golf' && l.x === x && l.z === z);
       const golfDestination = toGolfCourse(landmark);
       if (golfDestination) return golfDestination;
+      const court = toBasketballCourt(x, z);
+      if (court) return court;
       const fishingDestination = toFishingSpot(x, z);
       return fishingDestination === undefined ? teleportTo(x, z) : fishingDestination;
     },
@@ -4587,6 +4613,13 @@ async function initApp() {
   });
 
   // a fishing spot gone to from the map (its sign, or found by name): on foot, on the spot, facing its water
+  function toBasketballCourt(x, z) {
+    const c = basketball.courts.find(c => Math.hypot(c.cx - x, c.cz - z) < 1);
+    if (!c) return null;
+    selectMode('person');
+    return teleportTo(c.cx, c.cz, Math.atan2(c.hoops[0].x - c.cx, c.hoops[0].z - c.cz), 0);
+  }
+
   function toFishingSpot(x, z) {
     const s = fishing.spotsHere().find((o) => Math.hypot(o.x - x, o.z - z) < 1);
     if (!s || controllerManager.activeMode === 'eagle') return undefined;
@@ -5708,6 +5741,7 @@ async function initApp() {
     if (tour.cardOpen && f.pads[0] && (f.pads[0].pressed & BUTTON.A)) tour.continue();
     else if (tour.cardOpen && f.pads[0] && (f.pads[0].pressed & BUTTON.B)) tour.dismiss();
     if (!split.drawn) tour.tick();
+    basketball.update(dt);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -6022,6 +6056,7 @@ async function initApp() {
         reportMemory(scene, renderer, log, TIER.name !== 'full');
       }
     }
+    basketball.afterCharacter();
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
     mark('culling');
@@ -6289,7 +6324,7 @@ async function initApp() {
     return { version: 2, robbery: robbery.snapshot(), activeMode: controllerManager.activeMode, entities, eagle: eagleSnapshot(), wardrobe: controllerManager.wardrobe, camera: cameraSystem.activePresetId,
              zoom: cameraSystem.zoomMultiplier, time: lightingSystem.activePresetId,
              map: mapSystem.isFullMapOpen, hudHidden: document.body.classList.contains('hud-minimized'),
-             split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(), campusTour: campusTour.snapshot(), courier: courier.snapshot(),
+             split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(), campusTour: campusTour.snapshot(), courier: courier.snapshot(), basketball: basketball.snapshot(),
              // (a train the player has: where on its line, and how fast it's going)
              train: controllerManager.entities.car.train ? { ...controllerManager.carLook, v: controllerManager.entities.car.train.v } : null };
   }
@@ -6321,6 +6356,7 @@ async function initApp() {
     if (state.campusTour) campusTour.restore(state.campusTour);
     // (a delivery round runs in any mode, so it's taken up whatever the player is in)
     if (state.courier) courier.restore(state.courier);
+    if (state.basketball && !state.split?.on) basketball.restore(state.basketball);
     if (state.split) { split.on = state.split.on === true; split.offered = state.split.offered === true; split.kept = state.split.second; }
   }
 
@@ -6360,7 +6396,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { tour?.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
+    dispose() { tour?.dispose(); basketball.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); questManager?.destroy(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();

@@ -1,6 +1,7 @@
 import { MICHIGAN_OUTFITS, MICHIGAN_HATS, createMichiganHat, disposeMichiganHat } from './michigan-gear.js';
 import { createEagle, eagleSpawn, placeEagle, updateEagle } from './eagle-flight.js';
 import { PLAYER_LOOK, CharacterAccessories } from './character-look.js';
+import { basketballMovement } from './basketball-movement.js';
 import { BIKE_OFF_DV, carBikeGroup, bikeOnCar } from './car-bikes.js';
 import { hasDetails, garageDetails, garageWheel, garageCaliper } from './garage-details.js';
 import { carCargoGroup } from './car-cargo.js';
@@ -400,8 +401,8 @@ function collisionBody(mode, radius, heading, margin = 0, box = null) {
     car, sin, cos, hx, hz, radius: radius + margin,
     extX: car ? Math.abs(cos) * hx + Math.abs(sin) * hz : radius + margin,
     extZ: car ? Math.abs(sin) * hx + Math.abs(cos) * hz : radius + margin,
-    bottom: mode === 'helicopter' ? -0.25 : 0,
-    top: mode === 'helicopter' ? 3.2 : car ? 1.8 : 1.9
+    bottom: mode === 'basketball' ? -radius : mode === 'helicopter' ? -0.25 : 0,
+    top: mode === 'basketball' ? radius : mode === 'helicopter' ? 3.2 : car ? 1.8 : 1.9
   };
 }
 
@@ -3419,7 +3420,11 @@ class ThirdPersonControllerManager {
         else if (p.chute) p.rig.skydive(dt, p.position.x, p.position.y + 0.5 + 0.45 * p.chute.open, p.position.z, p.heading, p.chute.flat || 0, p.chute.bank || 0, p.chute.track || 0, p.chute.open);
         else if (p.fallen?.getUp >= 0) p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, 0, true, DIVE_GET_UP + p.fallen.getUp);
         else if (p.swimming) p.rig.swim(dt, p.position.x, (waterLevel(p.position.x, p.position.z) ?? p.position.y + 1) + Math.min(0, p.position.y + 1 - (waterLevel(p.position.x, p.position.z) ?? p.position.y + 1)), p.position.z, p.heading, Math.min(1, Math.abs(p.speed) / 1.8));
-        else if (!p.fallen) p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, jumpAir);
+        else if (!p.fallen) {
+          p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, jumpAir);
+          if (p.basketball) p.rig.applyBasketballPose(p.basketball.body, p.basketball.hands, p.position, p.heading, dt, personGround, this);
+          else { p.rig.basketCrouch = 0; p.rig.basketFeet = null; p.rig.basketHands = null; }
+        }
         // in cricket whites while batting (cricket-play.js), else in their own clothes
         p.rig.setStyle(p.wicket ? PERSON_STYLE.WHITES : 0);
         p.crowd.begin();
@@ -4341,22 +4346,29 @@ class ThirdPersonControllerManager {
     const swimming = !!p.swimming;
     // (a coffee from the bag quickens the walk for a while: side-quests.js sets walkBoost)
     // (Diag Squirrel, acorn-play.js: a squirrel runs faster and turns quicker, and an eaten acorn's boost on top)
-    const maxSpeed = Math.min(p.speedCap || Infinity, (swimming ? 2.6 : p.flying ? FLIGHT.speed : this.character.current.run || 8.2 * (this.walkBoost || 1)) * (p.speedScale || 1) * (p.boost > 0 ? p.boostScale || 1 : 1));
+    // (on a basketball court, basketball.js: dribbling is slower, and a charged shot holds them still)
+    const basketball = p.basketball;
+    const maxSpeed = basketball
+      ? (swimming ? 2.6 : basketball.charging ? 0 : basketball.on?.move ? 1.2 : 3.8)
+      : Math.min(p.speedCap || Infinity, (swimming ? 2.6 : p.flying ? FLIGHT.speed : this.character.current.run || 8.2 * (this.walkBoost || 1)) * (p.speedScale || 1) * (p.boost > 0 ? p.boostScale || 1 : 1));
     const turnRate = (swimming ? 1.7 : 2.6) * (p.speedScale ? 1.4 : 1);
 
     // Flying off a swing (leaveSwing), they carry its speed until they land.
     if (p.launched && !p.jumping) p.launched = false;
-    const aimVelocity = this.aimWalkVelocity;
-    if (!aimVelocity) {
+    const aimVelocity = basketball ? null : this.aimWalkVelocity;
+    if (basketball) {
+      basketballMovement(p, this.keys, dt, maxSpeed);
+    } else if (!aimVelocity) {
       let targetSpeed = 0;
       if (this.keys.forward) targetSpeed = maxSpeed * this.keys.forward;
       else if (this.keys.backward) targetSpeed = -maxSpeed * 0.65 * this.keys.backward;
       if (this.keys.left) p.heading += turnRate * dt * this.keys.left;
       if (this.keys.right) p.heading -= turnRate * dt * this.keys.right;
       const accelerating = Math.abs(targetSpeed) > Math.abs(p.speed) && p.speed * targetSpeed >= 0;
-      const acceleration = accelerating ? 5.5 * Math.abs(targetSpeed) / maxSpeed : 12;
+      const acceleration = accelerating ? 5.5 * Math.abs(targetSpeed) / (maxSpeed || 1) : 12;
       if (!p.launched) p.speed += Math.max(-acceleration * dt, Math.min(acceleration * dt, targetSpeed - p.speed));
     }
+    if (!basketball) p.basketballTurnVelocity = 0;
 
     const heading = p.heading + (aimVelocity && this.keys.lookBack ? Math.PI : 0);
     const sinH = Math.sin(heading), cosH = Math.cos(heading);
@@ -4366,8 +4378,9 @@ class ThirdPersonControllerManager {
     }
     const prevX = p.prevX = p.position.x;
     const prevZ = p.prevZ = p.position.z;
-    const nextX = prevX + (aimVelocity ? aimVelocity.x : sinH * p.speed) * dt;
-    const nextZ = prevZ + (aimVelocity ? aimVelocity.y : cosH * p.speed) * dt;
+    const step = basketball?.stepVelocity;
+    const nextX = prevX + (aimVelocity ? aimVelocity.x : sinH * p.speed + (step?.vx || 0)) * dt;
+    const nextZ = prevZ + (aimVelocity ? aimVelocity.y : cosH * p.speed + (step?.vz || 0)) * dt;
     p.position.x = nextX;
     p.position.z = nextZ;
     this.resolveHorizontalCollision(p.position, 0.48, null, p);
@@ -4433,7 +4446,7 @@ class ThirdPersonControllerManager {
     const JumpLeadTime = 0.085;
     // on their feet (within the step the fall below allows for: running down a hill the body trails the ground a
     // little, eased down to it)
-    if (this.keys.up && p.position.y <= groundY + 0.3 && !p.jumping && !(p.jumpPrep > 0)) {
+    if (!p.basketball && this.keys.up && p.position.y <= groundY + 0.3 && !p.jumping && !(p.jumpPrep > 0)) {
       p.jumpPrep = JumpLeadTime;
     }
     if (p.jumpPrep > 0) {

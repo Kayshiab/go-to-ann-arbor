@@ -223,8 +223,8 @@ class GamepadControls {
     this.connected = connected;
     if (!pad) {
       this.finishBankAction('cancel');
-      return;
-    }
+      { const b = this.controller.entities?.person?.basketball; if (b?.padHeld) b.cancelInput(); return;
+    } }
 
     const pressed = buttons(pad);
     if (!pressed[2]) this.finishBankAction('release');
@@ -258,6 +258,7 @@ class GamepadControls {
     const away = this.supplied === undefined && (!this.focused || document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
     if (away || typing) {
       this.finishBankAction('cancel');
+      this.controller.entities?.person?.basketball?.cancelInput();
       this.suppressedButtons = pressed.slice();
       this.controller.clearGamepadInput();
       // in the map's search field the pad still has B (back to the map's cursor) and Menu (close the map)
@@ -276,6 +277,7 @@ class GamepadControls {
     if (this.enabled && !toggleMap && ((this._padFocus && inMenu(target)) || menu)) {
       this.finishBankAction('cancel');
       this.controller.clearGamepadInput();
+      this.controller.entities?.person?.basketball?.cancelInput();
       if (menu) this.toggleMenu();
       else this.menuInput(pad, (i) => menuEdges[i], pressed);
       // what's held as the toolbar is left does nothing until it's let go
@@ -303,19 +305,22 @@ class GamepadControls {
       this.callbacks.onMapInput?.({ move: stick(pad, 0), pan: stick(pad, 2), zoom, go, mark, clear, search: menu, imagery: previousMode }, dt);
       return;
     }
-    if (cycleMode) this.callbacks.onCycleMode?.(cycleMode);
+    const basketball = this.controller.entities?.person?.basketball;
+    if (basketball) basketball.gamepad({ shoot: !!held(0), crossover: !!menuEdges[1], spin: !!menuEdges[3],
+      stepback: !!menuEdges[6], recall: !!menuEdges[4], target: !!menuEdges[5] });
+    if (cycleMode && !basketball) this.callbacks.onCycleMode?.(cycleMode);
     if (revision !== this.revision) return;
     const inventoryUsed = inventory && this.callbacks.onInventory?.() === true;
     if (closeMap && this.callbacks.onBack?.()) { this.controller.clearGamepadInput(); return; }
     if (revision !== this.revision) return;
     if (getInOut && !this.startBankAction()) this.callbacks.onGetInOut?.();
     if (revision !== this.revision) return;
-    if (cycleCamera) this.callbacks.onCycleCamera?.(1);
+    if (cycleCamera && !basketball) this.callbacks.onCycleCamera?.(1);
     if (revision !== this.revision) return;
     // the right stick's click: in a car with nitrous, held, the nitrous (controllers.js); otherwise the camera recentred
     const bottle = this.controller.activeMode === 'car' && !!this.controller.entities?.car?.nos;
     if (recenter && !bottle) this.camera.resetOrbit();
-    if (horn) this.callbacks.onHorn?.();
+    if (horn && !basketball) this.callbacks.onHorn?.();
     if (siren) this.callbacks.onSiren?.();
     if (radio) this.callbacks.onRadio?.(radio);
     if (retry) this.callbacks.onRetry?.();

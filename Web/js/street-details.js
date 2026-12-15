@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { basketballLayout, hoopLayout } from './basketball-courts.js';
 import { Fn, float, color, positionWorld, uniform, mod, fract, step, smoothstep, mix, uv, fwidth, abs, min, max } from 'three/tsl';
 import { groundHeight, groundHeightNode, groundStreamCenter, deckTop, drawOver } from './terrain.js';
 import { TIER } from './device-tier.js';
@@ -1163,7 +1164,8 @@ function buildStreetDetails(scene, colliders = [], streetFurniture = null, inStr
     // baseline, bottom edge at 2.9 m, a border and shooting square painted on it; an orange rim at 10 ft (3.05 m) on a
     // bracket, and a white chain-diamond net hanging from it
     const hoop = (base, e) => {
-      const ap = base + e * 0.75, face = base - e * 1.22, back = face + e * 0.04;
+      const { face, rim: rc } = hoopLayout(base, e);
+      const ap = base + e * 0.75, back = face + e * 0.04;
       // the post, its bend over the baseline, and a brace
       pipe(ap, 0, 0, ap, 2.55, 0, 0.057, POLE);
       pipe(ap, 2.55, 0, ap - e * 0.35, 3.05, 0, 0.057, POLE);
@@ -1178,7 +1180,6 @@ function buildStreetDetails(scene, colliders = [], streetFurniture = null, inStr
       paint(3.94, 0, 0.05, 1.83); paint(2.925, 0, 0.05, 1.83); paint(3.435, 0.89, 1.07, 0.05); paint(3.435, -0.89, 1.07, 0.05);
       paint(3.48, 0, 0.05, 0.61); paint(3.075, 0, 0.05, 0.61); paint(3.2775, 0.28, 0.455, 0.05); paint(3.2775, -0.28, 0.455, 0.05);
       // the rim on its bracket
-      const rc = face - e * (0.15 + 0.2286);
       box(face - e * 0.08, 3.03, 0, 0.16, 0.05, 0.2, ORANGE);
       M.compose(T.set(rc, FURN_LAWN + 3.05, 0), Q.identity(), S.set(1, 1, 1)); shape(rimGeo, M, ORANGE);
       // the net: twelve cords round the rim, crossing in diamonds down to a narrower bottom
@@ -1236,11 +1237,10 @@ function buildStreetDetails(scene, colliders = [], streetFurniture = null, inStr
         line(-a, 0, -a + 0.3, 0); line(a, 0, a - 0.3, 0);
         net(b + 0.9, 1.07, 0.914);
       } else if (sport === 1) { // basketball: blacktop, white lines, a hoop at each end (one on a half court)
-        const full = L >= 20, s = Math.min(1, (L - 1) / (full ? 28 : 14), (W - 1) / 15);
-        const a = (full ? 14 : 7) * s, b = 7.5 * s, kw = 2.45 * s, kl = 5.8 * s, tp = 6.75 * s;
+        const { full, scale: s, halfLength: a, ends } = basketballLayout(L, W);
+        const b = 7.5 * s, kw = 2.45 * s, kl = 5.8 * s, tp = 6.75 * s;
         quad(-hl, hl, -hw, hw, FURN_LAWN + 0.02, 0x4b4d52);
         rect(-a, a, -b, b);
-        const ends = full ? [-1, 1] : [1];
         if (full) { line(0, -b, 0, b); arc(0, 0, 1.8 * s, 0, Math.PI * 2, 0xf2f2ee, 20); }
         for (const e of ends) {
           const base = e * a, k = base - e * kl;

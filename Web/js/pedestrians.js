@@ -2798,6 +2798,85 @@ class PersonRig {
     }
   }
 
+  // Basketball layers an athletic stance and keyed footwork over the locomotion solver.
+  // Existing foot contacts remain the ground reference; only the active move lifts a foot.
+  applyBasketballPose(body, hands, position, heading, dt, ground, owner) {
+    if (!body) return;
+    const s = this.s, a = this.pose, o = BONE.PELVIS * 8;
+    const alpha = 1 - Math.exp(-Math.min(dt, 0.1) * 22);
+    this.basketCrouch = (this.basketCrouch || 0) + (body.crouch - (this.basketCrouch || 0)) * alpha;
+    _qPelvis.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
+    _pelvis.copy(this.bind[BONE.PELVIS]).applyQuaternion(_qPelvis).multiplyScalar(s)
+      .add(_v.set(a[o + 4], a[o + 5], a[o + 6]));
+    _pelvis.y += ((body.hop || 0) - this.basketCrouch) * s;
+    _pelvis.x += Math.cos(heading) * body.hipX * s;
+    _pelvis.z -= Math.sin(heading) * body.hipX * s;
+    qY(_qPelvis, heading + body.turn + body.twist * 0.35).multiply(qX(_q, body.lean * 0.35));
+    this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
+    const facing = heading + body.turn, sn = Math.sin(facing), cs = Math.cos(facing);
+    const floor = ground(owner, position.x, position.z), air = Math.max(0, position.y - floor);
+    let plants = this.basketFeet;
+    if (!plants || Math.hypot(position.x - plants.x, position.z - plants.z) > 2) {
+      plants = this.basketFeet = { x: position.x, z: position.z, feet: [0, 1].map(i => {
+        const x = SIDES[i] * (0.17 + body.spread) * s, z = SIDES[i] * body.stagger * s;
+        return { x: position.x + cs * x + sn * z, z: position.z - sn * x + cs * z, yaw: facing, t: 1 };
+      }) };
+    }
+    const velocityX = (position.x - plants.x) / Math.max(dt, 1e-4), velocityZ = (position.z - plants.z) / Math.max(dt, 1e-4);
+    const speed = Math.min(5, Math.hypot(velocityX, velocityZ));
+    plants.x = position.x; plants.z = position.z;
+    const wanted = plants.feet.map((foot, i) => {
+      const x = (SIDES[i] * (0.17 + body.spread) + body.feet[i][0]) * s;
+      const z = (SIDES[i] * body.stagger + body.feet[i][2]) * s;
+      return { x: position.x + cs * x + sn * z, z: position.z - sn * x + cs * z };
+    });
+    // A foot stays at its world-space plant until the other is down. Short, low steps prevent skating/high kicks.
+    if (!plants.feet.some(f => f.t < 1) && air < 0.1) {
+      const errors = plants.feet.map((f, i) => Math.hypot(wanted[i].x - f.x, wanted[i].z - f.z));
+      const i = body.stepBack != null ? (body.stepBack < 0.5 ? body.leadFoot : 1 - body.leadFoot) : errors[0] > errors[1] ? 0 : 1;
+      if ((body.stepBack == null || body.stepBack > 0.2) && errors[i] > (body.turn ? 0.13 : 0.17) * s) {
+        const f = plants.feet[i]; f.t = 0; f.fromX = f.x; f.fromZ = f.z;
+        f.toX = wanted[i].x + Math.max(-0.22, Math.min(0.22, velocityX * 0.065));
+        f.toZ = wanted[i].z + Math.max(-0.22, Math.min(0.22, velocityZ * 0.065));
+        f.duration = Math.max(0.12, 0.22 - speed * 0.024); f.fromYaw = f.yaw; f.toYaw = facing;
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const foot = plants.feet[i];
+      if (foot.t < 1) {
+        foot.t = Math.min(1, foot.t + dt / foot.duration);
+        const t = foot.t * foot.t * (3 - 2 * foot.t);
+        foot.x = foot.fromX + (foot.toX - foot.fromX) * t; foot.z = foot.fromZ + (foot.toZ - foot.fromZ) * t;
+        const turn = Math.atan2(Math.sin(foot.toYaw - foot.fromYaw), Math.cos(foot.toYaw - foot.fromYaw));
+        foot.yaw = foot.fromYaw + turn * t;
+      }
+      const lift = Math.sin(Math.PI * foot.t) * (0.045 + Math.min(0.035, speed * 0.01)) * s;
+      _target.set(foot.x, ground(owner, foot.x, foot.z) + ANKLE_H * s + air * 0.9 + (body.hop || 0) * s + lift, foot.z);
+      this.jointFrom(BONE.PELVIS, LIMB.thigh[i], _qPelvis, _pelvis, _hip);
+      const ankle = this.solveLeg(i, _hip, _target, foot.yaw, _fwd.set(Math.sin(facing), 0, Math.cos(facing)));
+      this.writeFoot(i, ankle, qY(_qa, foot.yaw).multiply(qX(_q, -Math.sin(Math.PI * foot.t) * 0.08)), 0);
+    }
+    qY(_qChest, heading + body.turn + body.twist).multiply(qX(_q, body.lean));
+    this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest);
+    this.writeBone(BONE.CHEST, _qChest, _chest);
+    _qRoot.setFromAxisAngle(_v.set(0, 1, 0), heading + body.turn);
+    this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v);
+    this.writeBone(BONE.HEAD, _qRoot, _v);
+    this.headPosition = (this.headPosition || new THREE.Vector3()).copy(_v);
+    this.headQuaternion = (this.headQuaternion || new THREE.Quaternion()).copy(_qRoot);
+    if (!hands) return;
+    this.basketHands ??= hands.map(h => h.slice());
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) this.basketHands[i][j] += (hands[i][j] - this.basketHands[i][j]) * alpha;
+    _fwd.set(0, 0, 1).applyQuaternion(_qRoot);
+    for (let i = 0; i < 2; i++) {
+      this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+      _target.set(...this.basketHands[i]).multiplyScalar(s).applyQuaternion(_qRoot).add(position);
+      _pole.set(SIDES[i] * 0.65, -0.25, -0.25).applyQuaternion(_qRoot);
+      this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target,
+        UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _fwd, SIDES[i] * ARM_BIND_ABDUCTION);
+    }
+  }
+
   /**
    * On a motorbike, a scooter or a hoverboard: `p` (motorcycles.js' motoRiderPose) says, in `root`'s space (+Z
    * forward), where the hips, shoulders, hands and feet go, and whether they stand (on a deck, knees a little bent)
