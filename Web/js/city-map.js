@@ -1,3 +1,4 @@
+import { student } from './backpack-quest.js';
 import { GEO } from './city-geodata.js';
 import {
   ROADS,
@@ -680,6 +681,30 @@ function findRoute(fx, fz, tx, tz) {
 }
 
 // GPS route from the player to the waypoint (world points, `findRoute`): maize on a dark casing
+function drawBackpackQuest(ctx, quest, position, toX, toY, bounds) {
+  if (!quest) return;
+  const target = quest.destination;
+  if (target) {
+    drawRoute(ctx, [position, target], toX, toY, 3);
+    drawWaypoint(ctx, toX(target.x), toY(target.z), 5);
+  }
+  if (!quest.studentMarked) return;
+  let x = toX(student.x), y = toY(student.z);
+  if (bounds) {
+    const divisor = Math.max(1, Math.abs(x) / bounds.x, Math.abs(y) / bounds.y);
+    x /= divisor; y /= divisor;
+  }
+  ctx.save();
+  ctx.fillStyle = '#ffcb05';
+  ctx.strokeStyle = '#17202a';
+  ctx.lineWidth = 3;
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.strokeText('!', x, y - 5);
+  ctx.fillText('!', x, y - 5);
+  ctx.restore();
+}
+
 function drawRoute(ctx, pts, toX, toY, width, color = MAP.route) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -1641,14 +1666,18 @@ class CityMapSystem {
 
   // The GPS route along the streets for a player at (x, z) (`r`: this map, or another player's radar): found again
   // when the waypoint changes or the player has gone 15 m from where it was last found, from the player otherwise
-  routeFor(r, x, z) {
+  routeFor(r, x, z, waypoint) {
+    // Keep the final approach visible all the way to the handoff, even between junctions.
+    if (waypoint === this.delivery?.destination && Math.hypot(x - waypoint.x, z - waypoint.z) < 35) {
+      return [{ x, z }, waypoint];
+    }
     const c = r.route;
-    if (c && c.waypoint === this.waypoint && Math.hypot(x - c.x, z - c.z) < 15) {
+    if (c && c.waypoint === waypoint && Math.hypot(x - c.x, z - c.z) < 15) {
       c.pts[0].x = x;
       c.pts[0].z = z;
       return c.pts;
     }
-    r.route = { waypoint: this.waypoint, x, z, pts: findRoute(x, z, this.waypoint.x, this.waypoint.z) };
+    r.route = { waypoint, x, z, pts: findRoute(x, z, waypoint.x, waypoint.z) };
     return r.route.pts;
   }
 
@@ -1772,10 +1801,11 @@ class CityMapSystem {
     }
 
     // GPS route to the active waypoint
-    if (this.waypoint) {
-      const wx = toX(this.waypoint.x);
-      const wy = toY(this.waypoint.z);
-      drawRoute(ctx, this.routeFor(r, px, pz), toX, toY, 3);
+    const waypoint = (r === this && this.delivery?.destination) || this.waypoint;
+    if (waypoint) {
+      const wx = toX(waypoint.x);
+      const wy = toY(waypoint.z);
+      drawRoute(ctx, this.routeFor(r, px, pz, waypoint), toX, toY, 3);
       drawWaypoint(ctx, wx, wy, 4.5);
     }
 
@@ -1819,6 +1849,8 @@ class CityMapSystem {
       drawPoliceHeli(ctx, cx / k, cy / k, 4.2);
     }
 
+
+    drawBackpackQuest(ctx, this.backpackQuest, ent.position, toX, toY, { x: w * .44, y: h * .40 });
 
     // Camera FOV Cone & Player Arrow at center (0, 0)
     const look = r.cameraSystem.currentLookAt, from = r.cameraSystem.currentPos;
@@ -1938,16 +1970,18 @@ class CityMapSystem {
     }
 
     // GPS route on the full map
-    if (this.waypoint) {
-      const wx = toX(this.waypoint.x);
-      const wy = toY(this.waypoint.z);
-      drawRoute(ctx, this.routeFor(this, ent.position.x, ent.position.z), toX, toY, 4);
+    const waypoint = this.delivery?.destination || this.waypoint;
+    if (waypoint) {
+      const wx = toX(waypoint.x);
+      const wy = toY(waypoint.z);
+      drawRoute(ctx, this.routeFor(this, ent.position.x, ent.position.z, waypoint), toX, toY, 4);
       drawWaypoint(ctx, wx, wy, 7);
     }
 
 
     this.drawDeliveryObjective(ctx, toX, toY, v.w, v.h, false);
 
+    drawBackpackQuest(ctx, this.backpackQuest, ent.position, toX, toY);
     // Road work: an orange diamond at each closed block
     for (const site of this.workSites || []) {
       const sx = toX(site.x), sy = toY(site.z);

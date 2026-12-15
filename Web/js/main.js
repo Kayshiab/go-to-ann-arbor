@@ -37,7 +37,7 @@ import { buildTrafficControls } from './traffic-controls.js';
 import { buildPedSignals } from './ped-signals.js';
 import { buildMidblockBeacons } from './midblock-crossings.js';
 import { buildShopSigns } from './shop-signs.js';
-import { setShopTypes } from './shop-types.js';
+import { setShopTypes, signPlace } from './shop-types.js';
 import { createShopInteriors } from './shop-interiors.js';
 import { ThirdPersonControllerManager, TRAIN_STEP_DOWN } from './controllers.js';
 import { PERSON_STYLE } from './pedestrians.js';
@@ -51,6 +51,12 @@ import { multiRange, setMultiRangeRenderer } from './multi-range.js';
 import { TIER, XBOX, QUALITY_CHOOSABLE, qualityChoice, setQualityChoice } from './device-tier.js';
 import { FILLS, fillWindow, stageSize, RENDER_SCALE } from './stage.js';
 import { createDiagFeature, TALK, PICK_UP } from './diag-postcard.js';
+import { BackpackQuest } from './backpack-quest.js';
+import { buildBackpackScene } from './backpack-scene.js';
+import { DeliveryQuest, OrderState } from './delivery-quest.js';
+import { deliveryStores, customers } from './delivery-locations.js';
+import { buildDeliveryScene } from './delivery-scene.js';
+import { deliveryPhone } from './delivery-phone.js';
 import { GolfPlay } from './golf-play.js';
 import { FishingPlay } from './fishing-play.js';
 import { QuestSystem } from './quests.js';
@@ -1283,6 +1289,40 @@ async function initApp() {
   // a camera kept from an earlier run takes this tier's reach (the Xbox's is shorter: device-tier.js)
   if (keptCamera.far !== (TIER.far || 60000)) { keptCamera.far = TIER.far || 60000; keptCamera.updateProjectionMatrix(); }
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager, keptCamera);
+  const quest = new BackpackQuest();
+  const questScene = buildBackpackScene(scene);
+  const uberDelivery = new DeliveryQuest(deliveryStores(signPlace), customers);
+  const deliveryScene = buildDeliveryScene(scene);
+  const offer = document.getElementById('backpack-offer');
+  const answerOffer = () => {
+    quest.answer(offer.returnValue === 'yes');
+    questScene.pin.visible = quest.studentMarked;
+    questScene.bag.visible = quest.stage === 'searching';
+    controllerManager.keysSuspended = false;
+  };
+  const chooseAnswer = (event) => {
+    if (event.key !== '1' && event.key !== '2') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) offer.close(event.key === '1' ? 'yes' : 'no');
+  };
+  offer.addEventListener('keydown', chooseAnswer);
+  offer.addEventListener('close', answerOffer);
+  function interactWithStudentOrBag(position) {
+    quest.interact(position);
+    questScene.pin.visible = quest.studentMarked;
+    questScene.bag.visible = quest.stage === 'searching';
+    if (quest.stage === 'choosing') {
+      controllerManager.resetInput();
+      controllerManager.keysSuspended = true;
+      offer.returnValue = '';
+      offer.showModal();
+    } else if (quest.stage === 'carrying') {
+      showNotice('You picked up the backpack.', 4);
+    } else if (quest.stage === 'complete') {
+      showNotice('That’s my backpack! Thank you.', 5);
+    }
+  }
   // golf on the courses: from a tee on foot, Play golf (golf-play.js)
   const golf = new GolfPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
     soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
@@ -1532,6 +1572,7 @@ async function initApp() {
   // Initialize static world matrices once, including the chunks and shadow proxies created above.
   // Crowd, tree and building-detail animation changes instance/pose buffers, not Object3D transforms.
   const dynamicRoots = [
+    deliveryScene.group,
     trafficSystem.group,
     highwayTraffic.group,
     railways.group.getObjectByName('Trains'),
@@ -1825,6 +1866,8 @@ async function initApp() {
     }
     if (!p.sitting && teeToPlay(p) >= 0) return 'Play golf';
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
+    if (!p.sitting && uberDelivery.actionNear(p.position)) return uberDelivery.actionNear(p.position);
+    if (!p.sitting && quest.actionNear(p.position)) return quest.actionNear(p.position);
     if (trafficSystem.driveBus(p.position.x, p.position.z, 2.5, true)) return 'Drive the bus';
     if (trafficSystem.boardBus(p.position.x, p.position.z, 5, true)) return 'Board the bus';
     const action = diag.actionAt(p);
@@ -2127,6 +2170,9 @@ async function initApp() {
     const p = cm.entities.person;
     landmarkTour.reset();
     paintball.quitAll();
+    uberDelivery.reset();
+    deliveryScene.show(null);
+    phone.update();
     // a round of golf or a line in the water ended now, not left to end on its own a frame later (and its saved round
     // with it)
     if (golf.active) golf.quit();
@@ -2484,7 +2530,7 @@ async function initApp() {
 
   function getInOrOut() {
     if (mapSystem.isFullMapOpen || diagDialog.open) return;
-    if (npcInteraction.handleAction()) return;
+    if (npcInteraction.handleAction() || offer.open || phone.open) return;
     const cm = controllerManager;
     const was = cm.activeMode;
     cm.traffic = trafficSystem;
@@ -2500,6 +2546,15 @@ async function initApp() {
       if (tee >= 0) { golf.start(tee); return; }
       const spot = spotToFish(p);
       if (spot >= 0) { fishing.start(spot); return; }
+      const order = uberDelivery.active;
+      const result = uberDelivery.interact(p.position);
+      if (result) {
+        deliveryScene.show(order);
+        phone.update();
+        showNotice(result === OrderState.DELIVERY ? 'Deliver to ' + order.customer.name : 'Delivered to ' + order.customer.name, 4);
+        return;
+      }
+      if (quest.actionNear(p.position)) { interactWithStudentOrBag(p.position); return; }
     }
     // on a bench, a chair or the bleachers: up again; on a swing, a jump off it
     if (was === 'person' && p.sitting) { cm.standUp(); return; }
@@ -3311,6 +3366,13 @@ async function initApp() {
   const muralQuest = createMuralQuest({ controller: controllerManager, map: mapSystem, previews: muralsPart.made.previews });
   // the road work on the maps: the middle of each closed block
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
+  mapSystem.backpackQuest = quest;
+  mapSystem.delivery = uberDelivery;
+  const phone = deliveryPhone(uberDelivery, controllerManager, touchControls, gamepadControls, () => {
+    deliveryScene.show(uberDelivery.active);
+    phone.update();
+    showNotice('Pick up at ' + uberDelivery.destination.name, 4);
+  });
   mapSystem.workSites = (roadWork?.closures || []).map((e) => ({ x: e.sx + e.dx * e.len / 2, z: e.sz + e.dz * e.len / 2 }));
   delivery = createDeliveryUI({ scene, cm: controllerManager, map: mapSystem, groundHeight });
 
@@ -3440,13 +3502,16 @@ async function initApp() {
   window.addEventListener('keydown', (e) => {
     // (with the full map over the city its keys are the map's; a held key's repeats and Cmd, Ctrl or Option with a key
     // are left alone, so holding V doesn't race through the cameras or Cmd+1 change vehicle)
-    if (isTypingInField(e) || mapSystem.isFullMapOpen || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.code === 'Escape' && npcInteraction.activeConversation) {
-      e.preventDefault();
-      npcInteraction.endConversation();
-      return;
-    }
+      if (isTypingInField(e) || mapSystem.isFullMapOpen || phone.open || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'Escape' && npcInteraction.activeConversation) {
+        e.preventDefault();
+        npcInteraction.endConversation();
+        return;
+      }
     switch (e.code) {
+      case 'KeyP':
+        if (!offer.open) phone.show();
+        break;
       case 'Digit1':
         travelBy('person');
         break;
@@ -3997,9 +4062,11 @@ async function initApp() {
     skidEffects.update(dt, controllerManager.entities.car, controllerManager.activeMode === 'car', cameraSystem.camera);
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
-    if (!mapSystem.isFullMapOpen && !diagDialog.open) championPad(f.pads[0]);
-    gamepadControls.supply(f.pads[0]);
-    gamepadControls.update(dt);
+      if (!phone.open) {
+        if (!mapSystem.isFullMapOpen && !diagDialog.open) championPad(f.pads[0]);
+        gamepadControls.supply(f.pads[0]);
+        gamepadControls.update(dt);
+      }
     golf.update(dt);
     fishing.update(dt);
     quests.update(controllerManager.getActiveEntity().position);
@@ -4017,6 +4084,7 @@ async function initApp() {
     foamBlaster.prepareMovement();
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     delivery.update();
+    if (uberDelivery.active?.state === OrderState.DELIVERY) deliveryScene.carry(controllerManager);
     {
       const cm = controllerManager, look = cm.carLook;
       const mode = cm.activeMode, inCar = mode === 'car' && !cm.entities.car.bike;
@@ -4467,6 +4535,7 @@ async function initApp() {
       const getIn = getInNow();
       updateMdenGearToggle();
       updateDiagPrompt(getIn);
+      if (uberDelivery.active) phone.update();
       watchBoat();
       if (jumping !== jumpOut || getIn !== getInWords) {
         jumpOut = jumping;
@@ -4556,7 +4625,11 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
+      phone.dispose();
+      deliveryScene.dispose();
+      questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
+      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

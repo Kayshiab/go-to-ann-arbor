@@ -416,6 +416,9 @@
 
   <!-- Bottom-Right: Speed Cluster & Camera Switcher -->
   <div class="hud hud-bottom-right">
+    <button type="button" id="delivery-toggle" class="panel" aria-haspopup="dialog">
+      <kbd>P</kbd><span id="delivery-label">Phone</span><span id="delivery-distance"></span>
+    </button>
     <section id="hud-cluster" class="panel cluster" aria-label="Vehicle telemetry and camera">
       <div class="gauge">
         <div class="gauge-top">
@@ -602,5 +605,19 @@
     <small><span class="foam-keyboard">WASD to move · </span>Drag to aim · Click or tap to fire <kbd>J</kbd></small>
     <span class="foam-status" role="status"></span>
   </section>
+  <dialog id="delivery-phone" aria-labelledby="delivery-heading">
+    <header>Uber <strong>Eats</strong><button type="button" aria-label="Close phone" autofocus>×</button></header>
+    <h2 id="delivery-heading">Deliveries</h2>
+    <p id="delivery-summary"></p>
+    <div id="delivery-list"></div>
+  </dialog>
+
+  <dialog id="backpack-offer" aria-labelledby="backpack-question">
+    <form method="dialog">
+      <p id="backpack-question">I left my maize backpack outside Burton Tower. Could you bring it back?</p>
+      <button value="yes" aria-keyshortcuts="1"><kbd>1</kbd> Yes</button>
+      <button value="no" aria-keyshortcuts="2"><kbd>2</kbd> No</button>
+    </form>
+  </dialog>
 </body>
 </html>
