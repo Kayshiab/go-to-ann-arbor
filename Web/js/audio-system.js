@@ -149,10 +149,11 @@ class SpatialEmitter {
 }
 
 class CityAudioSystem {
-  constructor(simulation, { onStateChange = () => {} } = {}) {
+  constructor(simulation, { onStateChange = () => {}, captions = null } = {}) {
     this.sources = new CityAudioSources(simulation);
     this.acoustics = new CityAcoustics(simulation.controllerManager);
     this.onStateChange = onStateChange;
+    this.captions = captions;
     this.context = null;
     this.ready = false;
     this.disposed = false;
@@ -188,6 +189,7 @@ class CityAudioSystem {
       if (this.enabled) this.unlock();
     };
     this.onVisibility = () => {
+      if (document.hidden) this.captions?.clear();
       this.reset();
       if (document.hidden) this.suspend();
       else if (this.enabled && this.context) this.unlock();
@@ -409,6 +411,21 @@ class CityAudioSystem {
     this.events.splice(index, 1);
   }
 
+  caption(kind, at, range, options) {
+    if (this.ready && this.captions?.enabled) this.captions.sound(kind, at, range, options);
+  }
+
+  captionAmbient(sources, muted = false) {
+    if (!this.captions?.enabled) return;
+    const siren = sources.sirens[0];
+    if (siren) this.caption('siren', siren, Math.min(200, siren.range));
+    if (!muted) return;
+    const signal = sources.signals[0];
+    if (signal) this.caption('signal', signal, 34);
+    const speaker = sources.people.find(source => source.conversation);
+    if (speaker) this.caption('talk', speaker, 16);
+  }
+
   emit(kind, source, options = {}) {
     const now = this.context.currentTime;
     const crash = kind === 'crash';
@@ -453,12 +470,17 @@ class CityAudioSystem {
     const voice = kind === 'bells' ? playBells(this.context, emitter.input, { seed: source.seed, ...options })
       : playEvent(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });
     this.events.push({ kind, voice, emitter, id: source.id, range, severity, position: { ...source }, follow: kind === 'talk' || kind === 'shout' || kind === 'horn' });
+    if (voice.endTime > now + 0.04) this.caption(kind, source, range, { text: options.captionText });
     return true;
   }
 
   crash(impact) {
-    if (!this.ready || !this.enabled || !this.haveListener || this.context?.state !== 'running' || document.hidden) return false;
     const { a, b, x, y, z, speed } = impact;
+    if (this.captions?.enabled && speed > 2) {
+      const player = this.sources.controllers.getActiveEntity();
+      if (a === player || b === player) this.caption('crash', impact, 100);
+    }
+    if (!this.ready || !this.enabled || !this.haveListener || this.context?.state !== 'running' || document.hidden) return false;
     if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || a === b
       || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(speed) || speed <= 0.5) return false;
     if (Math.hypot(x - this.listener.x, y - this.listener.y, z - this.listener.z) > 160) return false;
@@ -504,6 +526,7 @@ class CityAudioSystem {
   // 'long' or 'start' (two short). One of the events' voices, heard to 1200 m, taking a background event's place
   // when they're all in use.
   trainHorn(at, hold = 0, kind = 'crossing') {
+    this.caption('trainhorn', at, 1200);
     if (!this.ready || !this.enabled || !this.haveListener || this.context?.state !== 'running' || document.hidden) return false;
     const range = 1200;
     if (Math.hypot(at.x - this.listener.x, at.y - this.listener.y, at.z - this.listener.z) > range) return false;
@@ -525,6 +548,12 @@ class CityAudioSystem {
   // The crossing bells: one voice, at the nearest crossing whose lamps are flashing (railways.js crossings, `on`)
   // within 150 m of the listener; silent when there's none, the sound is off or the page is hidden
   crossingBells(crossings) {
+    if (this.captions?.enabled && this.captions.listener && performance.now() >= (this.captionBellAt ?? 0)) {
+      this.captionBellAt = performance.now() + 250;
+      const at = this.captions.listener;
+      const nearest = crossings?.find(c => c.on && Math.hypot(c.x - at.x, c.z - at.z) <= 150);
+      if (nearest) this.caption('crossing', nearest, 160);
+    }
     if (!this.ready || !this.context || !crossings?.length) return;
     const now = this.context.currentTime;
     if (now < (this.bellNext ?? 0)) return;
@@ -556,7 +585,9 @@ class CityAudioSystem {
   }
 
   // One sound where the player is: a paddle's splash or a car door (main.js)
-  cue(kind, at, intensity = 1) {
+  cue(kind, at, intensity = 1, captionText) {
+    if (intensity > 0) this.caption(kind, at, (ANIMAL_REACH[kind] || STEEL_REACH[kind] || BELL_REACH[kind] || OWN_REACH[kind])?.[1]
+      ?? (kind === 'crash' ? 50 + intensity * 110 : 35), { text: captionText });
     if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
     this.emit(kind, { id: kind, x: at.x, y: at.y + 0.3, z: at.z, seed: ++this.collisionSequence }, { intensity, priority: true });
   }
@@ -564,6 +595,7 @@ class CityAudioSystem {
   // Lamp: a cyclist on the Border to Border Trail ringing to pass (traffic.js, b2b-riders.js): the player's own bell's
   // sound (audio-ride.js ringBell), from where they are, heard within about 35 m
   trailBell(at) {
+    this.caption('bell', at, 35);
     if (!this.ready || !this.enabled || !this.haveListener || this.context?.state !== 'running' || document.hidden) return;
     if (Math.hypot(at.x - this.listener.x, at.z - this.listener.z) > 35 || this.events.length >= this.limits.events) return;
     const now = this.context.currentTime, source = { id: 'trailbell', x: at.x, y: at.y + 1, z: at.z, seed: ++this.collisionSequence };
@@ -574,6 +606,8 @@ class CityAudioSystem {
   }
 
   honk(entity) {
+    if (entity?.type === 'cyclist' || (entity?.type === 'car' && entity.quiet)) this.caption('bell', entity.position, 35);
+    else if (entity?.type === 'car') this.caption(entity.train ? 'trainhorn' : 'horn', entity.position, 140);
     if (!this.ready || !this.enabled || this.context?.state !== 'running') return;
     const now = this.context.currentTime;
     // on the bicycle (the player's own, or a bicycle or scooter taken from the bike lane): its bell (audio-ride.js)
@@ -597,6 +631,7 @@ class CityAudioSystem {
   // The player's tires sliding (handbrake, hard braking, a drifting tail): a rubbery squeal that rises with how hard
   // they slide and brightens with speed. `level` is the car's skid 0 to 1, `speed` its road speed in m/s.
   tireSkid(level, speed) {
+    if (level > 0.16 && speed > 2) this.caption('skid');
     if (!this.ready || !this.context) return;
     const ctx = this.context, now = ctx.currentTime;
     let v = this.skidVoice;
@@ -826,13 +861,21 @@ class CityAudioSystem {
   }
 
   update(dt, elapsed, camera, night = false) {
+    this.captions?.update(camera.position);
     // not playing yet, or stopped by the system: asked again about once a second, since a controller's buttons reach
     // the page as no event the gesture handlers hear (it's cheap while the browser still waits for a click or key)
     if (this.ready && this.enabled && !document.hidden && this.context?.state !== 'running' && (this.unlockWait = (this.unlockWait ?? 0) - dt) <= 0) {
       this.unlockWait = 1;
       this.unlock();
     }
-    if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
+    if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) {
+      if (this.ready && this.captions?.enabled && !document.hidden
+        && (this.captionAmbientWait = (this.captionAmbientWait ?? 0) - dt) <= 0) {
+        this.captionAmbientWait = 0.25;
+        this.captionAmbient(this.sources.collect(this.captions.listener, elapsed), true);
+      }
+      return;
+    }
     this.accumulator += dt;
     if (this.accumulator < 0.1) return;
     dt = Math.min(this.accumulator, 0.25);
@@ -881,6 +924,7 @@ class CityAudioSystem {
     for (const [id, voice] of this.booberVoices) {
       if (!activeBoobers.has(id)) smooth(voice.emitter.input.gain, 0, now, 0.04);
     }
+    this.captionAmbient(sources);
     for (let i = this.events.length - 1; i >= 0; i--) {
       const event = this.events[i];
       if (now >= event.voice.endTime) {

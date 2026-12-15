@@ -8,18 +8,15 @@ import { cityUniforms } from './tsl-materials.js';
 import { seasonDay } from './seasons.js';
 import { log, hot } from '../lamp-game.js';
 import { TIER, XBOX } from './device-tier.js';
+import { loadImageryManifest, loadPhotoLayer } from './map-imagery.js';
 
 // Washtenaw County around the detailed city: the real hills and the Huron valley (terrain.js) as farm fields, woodlots
 // and the suburbs' tree cover, out to the fogged horizon. Nothing here is driven on; the city's edge is a lawn border.
 
 const hash = (p) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 
-// The town seen from far off or from the air, where its own ground, houses and trees aren't drawn: one picture of it
-// from above (`paintTown`, once the buildings and trees are made) laid on the coarse ground under the city: its streets,
-// blocks (lawn or paving), parks, lots, the river, roofs and tree crowns in the season's color; and a second, half as
-// fine, of what glows at night (the streets, their lamps, the lots, a little of the buildings) whose green is the
-// town's own outline. 4096 px over the town (~2 m a pixel) on full and light, 2048 on a phone, the Xbox and the slow
-// tier; the paintings are let go once they're on the GPU. Until it's painted the town is the suburbs' canopy below
+// Where the detailed city ends, the coarse ground carries the same north-up NAIP survey as the map.
+// A second texture maps the town's outline and the streets, lots and windows that glow at night.
 const TOWN_SIZE = Math.max(TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX, TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ) + 40;
 const TOWN_X0 = (TOWN_BOUNDS.minX + TOWN_BOUNDS.maxX - TOWN_SIZE) / 2, TOWN_Z0 = (TOWN_BOUNDS.minZ + TOWN_BOUNDS.maxZ - TOWN_SIZE) / 2;
 const TOWN_PX = TIER.name === 'full' || TIER.name === 'light' ? 4096 : 2048;
@@ -34,12 +31,15 @@ function townTexture(size) {
   tex.onUpdate = () => { if (tex.image === canvas) canvas.width = canvas.height = 1; };
   return tex;
 }
-const townColor = townTexture(TOWN_PX);
+// The NAIP overview is 1920 px wide. The same sampler holds the painted fallback.
+const townColor = townTexture(Math.min(2048, TOWN_PX));
 townColor.colorSpace = THREE.SRGBColorSpace;
 const townGlow = townTexture(TOWN_PX / 2);
 townGlow.colorSpace = THREE.NoColorSpace;
-// (a new version of this file makes its own: these let go)
-hot(import.meta).dispose(() => { townColor.dispose(); townGlow.dispose(); });
+const colorBounds = uniform(new THREE.Vector4(TOWN_X0, TOWN_Z0, TOWN_SIZE, TOWN_SIZE));
+const photoWeight = uniform(0);
+let disposed = false;
+hot(import.meta).dispose(() => { disposed = true; townColor.dispose(); townGlow.dispose(); });
 // the trees' color from above by the season (painted with the town; the suburbs' canopy takes it too)
 const uCanopy = uniform(new THREE.Color(0x3f6a2c));
 
@@ -118,25 +118,19 @@ function farLampSprites() {
 const firstPoint = (pts) => (typeof pts[0] === 'number' ? [pts[0], pts[1]] : [pts[0].x, pts[0].z]);
 const rand = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 
-// Paints the town from above (blocks: buildings.js allBlocks with their footprints; canopy: street-details.js's
-// [x, z, crown radius, ...]), from scratch each time
-function paintTown({ blocks = [], canopy = null } = {}) {
-  const t0 = performance.now();
-  const canvasFor = (tex) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = tex.userData.size;
-    const ctx = c.getContext('2d');
-    const k = tex.userData.size / TOWN_SIZE;
-    ctx.setTransform(k, 0, 0, k, -TOWN_X0 * k, -TOWN_Z0 * k);
-    ctx.lineCap = ctx.lineJoin = 'round';
-    return { c, ctx };
-  };
-  const ring = (ctx, pts) => { ctx.beginPath(); trace(ctx, pts, true); };
-  const rings = (ctx, list) => { ctx.beginPath(); for (const r of list) trace(ctx, r, true); };
-  const streets = ROADS.filter((r) => r.pts && r.pts.length > 1 && !/Underpass|Tunnel/.test(r.name));
+function canvasFor(tex) {
+  const c = document.createElement('canvas');
+  c.width = c.height = tex.userData.size;
+  const ctx = c.getContext('2d');
+  const k = tex.userData.size / TOWN_SIZE;
+  ctx.setTransform(k, 0, 0, k, -TOWN_X0 * k, -TOWN_Z0 * k);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  return { c, ctx };
+}
+const ring = (ctx, pts) => { ctx.beginPath(); trace(ctx, pts, true); };
+const rings = (ctx, list) => { ctx.beginPath(); for (const r of list) trace(ctx, r, true); };
 
-  // the colors
-  const { c, ctx } = canvasFor(townColor);
+function paintTownFallback(ctx, blocks, canopy, streets, leaves) {
   ctx.fillStyle = '#4b4b4d'; // the roadway left between the blocks
   ring(ctx, TOWN_EDGE); ctx.fill();
   for (const q of TOWN_EDGE_PATCHES) { ring(ctx, q.pts); ctx.fill(); } // (Lamp: the freeways' stretches taken into town)
@@ -164,7 +158,6 @@ function paintTown({ blocks = [], canopy = null } = {}) {
   // roofs: shingles on the low ones, membrane and gravel on the big ones
   const low = ['#5d5752', '#6b6159', '#4f4c4a', '#776a5c', '#5f646a', '#6e4f45'];
   const high = ['#9a9790', '#80817f', '#aaa69d', '#8b8a86'];
-  let roofs = 0;
   for (const blk of blocks) {
     for (const f of blk.footprints || []) {
       if (!f.pts || f.pts.length < 3) continue;
@@ -172,12 +165,9 @@ function paintTown({ blocks = [], canopy = null } = {}) {
       ctx.fillStyle = list[Math.floor(rand(x, z) * list.length)];
       rings(ctx, [f.pts, ...(f.holes || [])]);
       ctx.fill('evenodd');
-      roofs++;
     }
   }
   // tree crowns, over the roofs they overhang
-  const leaves = canopyColors(seasonDay());
-  uCanopy.value.set(leaves[0]);
   if (canopy) {
     ctx.globalAlpha = 0.9;
     for (let i = 0; i < canopy.length; i += 3) {
@@ -186,6 +176,26 @@ function paintTown({ blocks = [], canopy = null } = {}) {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+export async function paintTown({ blocks = [], canopy = null } = {}) {
+  const manifest = await loadImageryManifest().catch(() => null);
+  const aerial = manifest && await loadPhotoLayer(manifest.aerial).catch(() => null);
+  if (disposed) return;
+  const streets = ROADS.filter(r => r.pts && r.pts.length > 1 && !/Underpass|Tunnel/.test(r.name));
+  const leaves = canopyColors(seasonDay());
+  uCanopy.value.set(leaves[0]);
+  const { c, ctx } = canvasFor(townColor);
+  if (aerial) {
+    const [x0, z0, x1, z1] = aerial.bounds;
+    ctx.resetTransform();
+    ctx.drawImage(aerial.photo, 0, 0, c.width, c.height);
+    colorBounds.value.set(x0, z0, x1 - x0, z1 - z0);
+  } else {
+    paintTownFallback(ctx, blocks, canopy, streets, leaves);
+    colorBounds.value.set(TOWN_X0, TOWN_Z0, TOWN_SIZE, TOWN_SIZE);
+  }
+  photoWeight.value = aerial ? 1 : 0;
 
   // what glows at night (red), added over the town's outline (green)
   const g = canvasFor(townGlow), gx = g.ctx;
@@ -222,7 +232,7 @@ function paintTown({ blocks = [], canopy = null } = {}) {
     tex.onUpdate = () => { canvas.width = canvas.height = 1; tex.onUpdate = null; };
     tex.needsUpdate = true;
   }
-  log(`[outskirts] the town painted from above for the far ground (${TOWN_PX} px): ${roofs} roofs, ${canopy ? canopy.length / 3 : 0} trees, in ${Math.round(performance.now() - t0)} ms`);
+  log(`[outskirts] far terrain: ${aerial?.credit ?? 'painted city'}`);
 }
 
 function createCountryMaterial() {
@@ -263,7 +273,12 @@ function createCountryMaterial() {
   const inside = step(0.0, tuv.x).mul(step(tuv.x, 1.0)).mul(step(0.0, tuv.y)).mul(step(tuv.y, 1.0));
   const glow = texture(townGlow, tuv);
   const town = smoothstep(0.3, 0.7, glow.g).mul(inside);
-  mat.colorNode = mix(c, texture(townColor, tuv).rgb, town);
+  // The photo and the night lights have different geographic footprints. Both have north at v=0.
+  const photoMetres = wp.xz.sub(colorBounds.xy);
+  const colorUV = photoMetres.div(colorBounds.zw);
+  const border = min(photoMetres, colorBounds.zw.sub(photoMetres));
+  const coverage = smoothstep(0, 224, min(border.x, border.y));
+  mat.colorNode = mix(c, texture(townColor, colorUV).rgb, mix(town, coverage, photoWeight));
   // at night its streets, lamps, lots and windows glow (as the houses' windows come on: houses.js)
   const night = smoothstep(0.7, 1.45, cityUniforms.uInteriorGlow);
   mat.emissiveNode = vec3(1.0, 0.62, 0.3).mul(glow.r.mul(glow.r).mul(2.4)).mul(town).mul(night);
@@ -447,4 +462,4 @@ function undergroundOf({ core, under }, B, mat) {
   return mesh;
 }
 
-export { buildOutskirts, paintTown };
+export { buildOutskirts };

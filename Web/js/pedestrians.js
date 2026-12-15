@@ -12,6 +12,7 @@ import {
   instanceIndex,
   attributeArray,
   normalLocal,
+  positionView,
   varying,
   vertexStage,
   cross,
@@ -23,7 +24,8 @@ import {
   clamp,
   mix,
   step,
-  smoothstep
+  smoothstep,
+  uniform
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -769,7 +771,7 @@ const qrot = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2
 const isPackVertex = (skin) => step(abs(skin.w.sub(PART.PACK)), 0.25);
 
 // `costume` (characters.js): uniforms that redress whoever's drawn, for the player's character
-function createPersonMaterial(pose, detail = 1, costume = null) {
+function createPersonMaterial(pose, detail = 1, costume = null, outfit = null) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const base = int(instanceIndex).mul(STRIDE);
   const info = pose.element(base.add(STRIDE - 1)); // seed, female (+ style flags: STYLE), girth, hair
@@ -789,9 +791,25 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
       .add(attribute('femaleDelta', 'vec3').mul(femaleOf))
       .add(attribute('hairDelta', 'vec3').mul(hairAmount))
       .toVar();
-    const noPack = step(abs(skin.w.sub(PART.PACK)), 0.25).mul(max(step(PACK_SHARE, fract(sin(info.x.add(83.0).mul(12.9898)).mul(43758.5453))), whites));
+    const randomNoPack = step(PACK_SHARE, fract(sin(info.x.add(83.0).mul(12.9898)).mul(43758.5453)));
+    const noPackBase = max(randomNoPack, whites);
+    const noPack = step(abs(skin.w.sub(PART.PACK)), 0.25).mul(outfit ? max(noPackBase, step(0.5, outfit)) : noPackBase);
     p.assign(mix(p, vec3(0.0, 1.3, -0.05), costume ? max(noPack, isPackVertex(skin).mul(costume.on)) : noPack));
     const n = attribute('normal', 'vec3');
+    if (outfit) {
+      const torso = step(abs(skin.w.sub(PART.BODY)), 0.25);
+      const sleeves = step(abs(skin.w.sub(PART.ARM)), 0.25);
+      const sweatshirt = step(abs(outfit.sub(2)), 0.25);
+      const jersey = step(2.5, outfit);
+      const bodyBand = smoothstep(0.94, 1.08, p.y).mul(smoothstep(1.52, 1.44, p.y));
+      const shoulder = smoothstep(1.35, 1.48, p.y).mul(smoothstep(1.54, 1.48, p.y));
+      const sleeveEnd = mix(0.31, 0.47, jersey);
+      const bareForearm = smoothstep(sleeveEnd.sub(0.01), sleeveEnd.add(0.13), extra.z)
+        .mul(step(0.5, outfit)).mul(float(1).sub(sweatshirt));
+      const fabricThickness = torso.mul(bodyBand.mul(sweatshirt).mul(0.015).add(shoulder.mul(jersey).mul(0.008)))
+        .add(sleeves.mul(sweatshirt.mul(0.006).sub(bareForearm.mul(0.005))));
+      p.addAssign(n.mul(fabricThickness));
+    }
     const w = skin.z;
     const ia = base.add(int(skin.x).mul(2));
     const ib = base.add(int(skin.y).mul(2));
@@ -858,7 +876,8 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
   ).toVar();
   const soleCol = vertexStage(worn(mix(color(0x191816), color(0xd5d1c8), sneaker), 'sole')).toVar();
   // Lamp: backpacks (their straps over the shoulders, front and back)
-  const hasPack = vertexStage(plain(step(lane(83.0), PACK_SHARE).mul(float(1.0).sub(whites))).mul(float(1.0).sub(gamePlayer))).toVar();
+  const packStyle = step(lane(83.0), PACK_SHARE);
+  const hasPack = vertexStage(plain((outfit ? packStyle.mul(float(1).sub(step(0.5, outfit))) : packStyle).mul(float(1.0).sub(whites))).mul(float(1.0).sub(gamePlayer))).toVar();
   const packCol = vertexStage(pickColorFromPalette(PACK_COLORS, lane(59.0))).toVar();
   const cuffCol = vertexStage(mix(coatCol.mul(0.72), shirtCol, tailored)).toVar();
   const roughnessVal = vertexStage(
@@ -930,13 +949,19 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
     ),
     'vPersonPartB'
   );
-  const vPartC = varying(vertexStage(vec4(mix(legsCol, skinCol, step(1.18, posAttr.y)), partId)), 'vPersonPartC');
+  const skinMask = step(1.18, posAttr.y);
+  const vPartC = varying(vertexStage(vec4(mix(legsCol, skinCol, outfit ? max(skinMask, isArm) : skinMask), partId)), 'vPersonPartC');
   const vPack = varying(vertexStage(vec4(packCol, hasPack)), 'vPersonPack');
   const vLocal = varying(
     vertexStage(vec4(mix(posAttr.x, extraAttr.z, isArm), posAttr.y, posAttr.z, roughnessVal)),
     'vPersonLocal'
   );
 
+  const teamTop = outfit ? mix(color(MICHIGAN_BLUE), color(MAIZE), step(abs(outfit.sub(2)), 0.25)) : null;
+  const teamTrim = outfit ? mix(color(MAIZE), color(MICHIGAN_BLUE), step(abs(outfit.sub(2)), 0.25)) : null;
+  // The weave fades before it becomes too small to resolve in the chase camera.
+  const weave = (x, y) => sin(x.mul(410)).mul(sin(y.mul(455)))
+    .mul(smoothstep(6, 2, abs(positionView.z))).mul(0.035);
   mat.colorNode = Fn(() => {
     const pId = vPartC.w;
     const colA = vPartA.xyz;
@@ -978,6 +1003,41 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
       // Lamp: backpack straps over the shoulders
       const strap = smoothstep(0.016, 0.01, abs(abs(q.x).sub(0.095))).mul(smoothstep(1.12, 1.16, q.y)).mul(vPack.w);
       outCol.assign(mix(mix(mix(vPartC.xyz, jacketCol, hem), vPack.xyz.mul(0.7), strap), vPartC.xyz, neck));
+      if (outfit) {
+        If(outfit.greaterThan(0.5), () => {
+          const x = abs(q.x);
+          const sweatshirt = step(abs(outfit.sub(2)), 0.25);
+          const jersey = step(2.5, outfit);
+          const front = smoothstep(0.05, 0.07, q.z);
+          const y = q.y.sub(1.33);
+          // Center the print on the shirt, with a smaller chest mark on the sweatshirt.
+          const markX = x.mul(mix(1, 1.25, sweatshirt));
+          const markY = y.sub(sweatshirt.mul(0.018)).mul(mix(1, 1.25, sweatshirt));
+          const cols = smoothstep(0.079, 0.076, markX).mul(smoothstep(0.049, 0.052, markX));
+          const diagonals = smoothstep(0.014, 0.011, abs(markY.sub(markX.mul(1.2)).add(0.022)))
+            .mul(smoothstep(0.056, 0.053, markX));
+          const block = max(cols, diagonals).mul(smoothstep(0.05, 0.047, abs(markY))).mul(front);
+          const digitX = q.x.mul(mix(-1, 1, step(0, q.z)));
+          const stem = smoothstep(0.016, 0.014, x).mul(smoothstep(0.066, 0.063, abs(y)));
+          const foot = step(abs(y.add(0.055)), 0.009).mul(step(x, 0.03));
+          const flag = step(abs(digitX.add(0.02)), 0.014).mul(step(abs(y.sub(0.048)), 0.012));
+          const digit = max(stem, max(foot, flag));
+          const ink = mix(block, digit.mul(smoothstep(0.045, 0.065, abs(q.z))), jersey);
+
+          const neckline = mix(1.5, 1.482, front.mul(jersey)).add(x.mul(front).mul(jersey).mul(0.15));
+          const exposed = smoothstep(neckline.sub(0.004), neckline.add(0.003), q.y);
+          const neckBand = smoothstep(neckline.sub(0.016), neckline.sub(0.011), q.y).mul(float(1).sub(exposed));
+          const topHem = mix(1.003, 0.965, sweatshirt);
+          const bottom = smoothstep(topHem.sub(0.004), topHem.add(0.004), q.y);
+          const waistband = smoothstep(topHem.add(0.055), topHem.add(0.035), q.y).mul(sweatshirt);
+          const sideSeam = smoothstep(0.008, 0.002, abs(q.z)).mul(smoothstep(0.12, 0.15, x));
+          const folds = sin(x.mul(52).add(q.y.mul(26))).mul(0.047).mul(smoothstep(1.22, 1.02, q.y));
+          const weight = float(1).add(weave(q.x.add(q.z), q.y)).add(folds)
+            .sub(waistband.mul(0.14)).sub(sideSeam.mul(0.13)).sub(neckBand.mul(0.2));
+          const fabric = mix(teamTop, teamTrim, ink).mul(weight);
+          outCol.assign(mix(mix(vPartC.xyz, fabric, bottom), vPartC.xyz, exposed));
+        });
+      }
     })
       .ElseIf(pId.lessThan(1.5), () => {
         // Trousers: subtle front crease
@@ -1002,6 +1062,21 @@ function createPersonMaterial(pose, detail = 1, costume = null) {
         const stripes = mix(color(MAIZE), color(MICHIGAN_BLUE), step(0.5, fract(q.y.mul(4.0))));
         const stripedSleeve = mix(stripes, color(MICHIGAN_BLUE), smoothstep(0.90, 0.96, q.x));
         outCol.assign(mix(sleeveBase, stripedSleeve, step(1.5, vPartB.w)));
+        if (outfit) {
+          If(outfit.greaterThan(0.5), () => {
+            const sweatshirt = step(abs(outfit.sub(2)), 0.25);
+            const jersey = step(2.5, outfit);
+            const sleeveEnd = mix(0.31, 0.47, jersey);
+            const cuff = smoothstep(sleeveEnd.sub(0.045), sleeveEnd, q.x);
+            const ribbedCuff = smoothstep(0.90, 0.93, q.x).mul(sweatshirt);
+            const stripes = max(smoothstep(0.027, 0.022, abs(q.x.sub(0.24))),
+              smoothstep(0.022, 0.016, abs(q.x.sub(0.32))));
+            const sleeve = mix(teamTop, teamTrim, jersey.mul(stripes))
+              .mul(float(1).add(weave(q.y, q.z)).sub(max(cuff.mul(float(1).sub(sweatshirt)), ribbedCuff).mul(0.18)));
+            const forearm = smoothstep(sleeveEnd.sub(0.006), sleeveEnd.add(0.012), q.x).mul(float(1).sub(sweatshirt));
+            outCol.assign(mix(sleeve, vPartC.xyz, forearm));
+          });
+        }
       })
       .ElseIf(pId.greaterThan(7.5), () => {
         // Lamp: the backpack, a seam round it
@@ -1046,16 +1121,17 @@ class PersonCrowd {
    * @param {number} maxCount - most people drawn at once
    * @param {{ farDistance?: number, castShadow?: boolean }} options - beyond farDistance (m) people use the far LOD
    */
-  constructor(maxCount, { farDistance = 34, castShadow = true, costume = null, detail = null } = {}) {
+  constructor(maxCount, { farDistance = 34, castShadow = true, costume = null, detail = null, wardrobe = false } = {}) {
     this.farDistance = farDistance;
     this.updates = 0;
+    this.outfit = wardrobe ? uniform(0) : null;
     const levels = detail == null ? (Number.isFinite(farDistance) ? [1, 0] : [1]) : [detail];
     this.lods = levels.map((detail) => {
       // Lamp: on WebGL (which the game forces) three.js reads a storage buffer by index only as a "PBO", a float
       // texture fetched by texel; without that the buffer is bound as a plain vertex attribute and every
       // `pose.element(i)` ignores its index, so each vertex skins from whatever vec4 shares its vertex number.
       const pose = attributeArray(maxCount * STRIDE, 'vec4').setPBO(true).toReadOnly();
-      const mesh = new THREE.Mesh(buildPersonGeometry(detail), createPersonMaterial(pose, detail, costume));
+      const mesh = new THREE.Mesh(buildPersonGeometry(detail), createPersonMaterial(pose, detail, costume, this.outfit));
       mesh.name = detail ? 'PeopleNear' : 'PeopleFar';
       mesh.count = 1; // one (degenerate) person until warm-up finishes, so the pipelines compile up front
       mesh.frustumCulled = false;

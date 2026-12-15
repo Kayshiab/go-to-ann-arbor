@@ -10,7 +10,7 @@ import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
 import { GamepadControls } from './gamepad-controls.js';
 
 const MODES = ['person', 'car', 'cyclist', 'helicopter', 'kayak'];
-const FOLLOW = CAMERA_PRESETS.filter((p) => p.category === 'follow').map((p) => p.id);
+const FOLLOW = CAMERA_PRESETS.filter((p) => p.category === 'follow' && !p.eagleOnly).map((p) => p.id);
 // the second player's car: the first's sports car, in Michigan blue
 const P2_CAR = { kind: 'sports', hex: 0x00274c, style: 0, nos: true };
 

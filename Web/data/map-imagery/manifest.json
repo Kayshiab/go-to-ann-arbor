@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "downloaded": "2026-12-10",
+  "satellite": {
+    "file": "landsat.jpg",
+    "bounds": [
+      -63287.750996050956,
+      -52245.87443797727,
+      64309.35269575022,
+      57097.237393389805
+    ],
+    "credit": "NASA GIBS \u00b7 Landsat WELD (2000 annual mosaic)"
+  },
+  "aerial": {
+    "file": "aerial.jpg",
+    "bounds": [
+      -6144,
+      -6144,
+      9216,
+      7680
+    ],
+    "credit": "USDA NAIP \u00b7 USGS The National Map"
+  },
+  "tiles": {
+    "size": 1536,
+    "pixels": 1024,
+    "col0": -4,
+    "row0": -4,
+    "cols": 10,
+    "rows": 9
+  }
+}

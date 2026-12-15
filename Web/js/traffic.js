@@ -5468,7 +5468,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   function sensePlayer(rec, entity, mode, aboard) {
     rec.mode = mode;
     let up = Infinity;
-    if (entity && mode !== 'helicopter' && !aboard) {
+    if (entity && mode !== 'helicopter' && mode !== 'eagle' && !aboard) {
       const x = entity.position.x, y = entity.position.y, z = entity.position.z, raw = groundHeight(x, z);
       const on = groundQuery && mode !== 'kayak' && y > raw ? groundQuery(x, z, y) : raw;
       up = Math.abs(y - (Number.isFinite(on) ? Math.max(raw, on) : raw));

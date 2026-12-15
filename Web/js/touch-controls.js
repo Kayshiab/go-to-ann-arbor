@@ -166,7 +166,7 @@ class TouchControls {
   setGetOutWords(words) {
     if (!this.getInOut || !this.root) return;
     this.getInOut.setAttribute('aria-label', words);
-    this.setIcon('getinout', TOUCH_ICONS[words] || 'i-get-in');
+    this.setIcon('getinout', TOUCH_ICONS[words === 'Return to departure point' ? 'Get out' : words] || 'i-get-in');
   }
 
   setUpWords(words) {
@@ -183,21 +183,22 @@ class TouchControls {
   }
 
   setMode(mode) {
-    if (!['person', 'car', 'cyclist', 'helicopter', 'kayak'].includes(mode)) return;
+    if (!['person', 'car', 'cyclist', 'helicopter', 'kayak', 'eagle'].includes(mode)) return;
     this.reset();
     if (!this.root) return;
     if (this.getInOut) {
       this.getInOut.hidden = false;
-      this.setGetOutWords(mode === 'person' ? 'Get in' : 'Get out');
+      this.setGetOutWords(mode === 'person' ? 'Get in' : mode === 'eagle' ? 'Return to departure point' : 'Get out');
     }
     if (this.horn) this.horn.hidden = mode !== 'car';
     this.mode = mode;
     if (this.siren) this.siren.hidden = mode !== 'car' || !this.sirenCan;
     if (this.tow) this.tow.hidden = mode !== 'car' || !this.towWords;
-    const labels = { up: mode === 'helicopter' ? 'Ascend' : mode === 'car' ? 'Handbrake' : 'Jump', down: 'Descend', water: 'Water' };
+    const flying = mode === 'helicopter' || mode === 'eagle';
+    const labels = { up: flying ? 'Ascend' : mode === 'car' ? 'Handbrake' : 'Jump', down: 'Descend', water: 'Water' };
     for (const button of this.buttons) {
       const action = button.getAttribute('data-touch-action');
-      button.hidden = (action === 'up' && mode !== 'person' && mode !== 'helicopter' && mode !== 'car') || (action === 'down' && mode !== 'helicopter') || (action === 'water' && mode !== 'car');
+      button.hidden = (action === 'up' && mode !== 'person' && !flying && mode !== 'car') || (action === 'down' && !flying) || (action === 'water' && mode !== 'car');
       button.setAttribute('aria-label', labels[action]);
       this.setIcon(action, TOUCH_ICONS[labels[action]]);
     }

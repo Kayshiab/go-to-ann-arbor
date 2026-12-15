@@ -255,6 +255,8 @@ function createOutdoors({ scene, lightingSystem, audioSystem, controllerManager,
     if (real && real.live) hydrantSpray?.setWind(wx * 0.45, wz * 0.45);
     else hydrantSpray?.setWind(0.9, 0.35);
     if (controllerManager) {
+      // Horizontal air velocity at the 10 m mast, east and south in world metres per second.
+      controllerManager.flightWind = real?.live ? { x: wx, z: wz } : { x: wind.dir.x * wind.speed, z: wind.dir.y * wind.speed };
       const k = real && real.live ? Math.min(0.25, speed * 0.02) / Math.max(speed, 0.001) : 0;
       controllerManager.windDrift = { x: wx * k, z: wz * k };
       // and a golf ball's (golf-play.js): the wind up where it flies, a little under the airport's 10 m mast; a light

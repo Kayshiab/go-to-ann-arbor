@@ -286,7 +286,7 @@ function buildAnimals(group) {
       player.still = mode === 'person' && speed < 0.35 ? player.still + dt : 0;
       const r = mode === 'car' && ent.bike ? 1.1 : RADIUS[mode] ?? 1;
       const vehicle = mode === 'car' || mode === 'cyclist';
-      threats.push({ x: p.x, y: p.y, z: p.z, vx: player.vx, vz: player.vz, speed, r, loud: vehicle && speed > 2, air: mode === 'helicopter', player: true, foot: mode === 'person', bike: mode === 'cyclist', still: player.still,
+      threats.push({ x: p.x, y: p.y, z: p.z, vx: player.vx, vz: player.vz, speed, r, loud: vehicle && speed > 2, air: mode === 'helicopter' || mode === 'eagle', player: true, foot: mode === 'person', bike: mode === 'cyclist', still: player.still,
         lawn: vehicle && speed > 2 && habitat.lawnAt(p.x, p.z) });
     }
   }

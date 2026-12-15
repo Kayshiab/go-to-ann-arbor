@@ -135,6 +135,25 @@ const SPECIES = {
       return [0, 0, part === 'wing' ? 0.25 : 0.15, 0];
     }
   },
+  baldEagle: {
+    len: 0.55, w: 0.13, h: 0.11, d: 0.13, cy: 0.34, rise: 0.02, float: 0, zfold: 0.5,
+    neck: [[0, 0.37, 0.22], [0, 0.40, 0.25], [0, 0.42, 0.28], [0, 0.43, 0.30]],
+    neckR: [0.083, 0.062], head: { r: 0.066, long: 1.13 },
+    bill: { len: 0.064, w: 0.023, h: 0.037, droop: 0.032, tip: 0.18 },
+    legs: { x: 0.055, hip: [0.27, 0], knee: [0.13, 0.04], ankle: 0.025, r: 0.018, foot: { len: 0.08, w: 0.048 } },
+    tail: { len: 0.31, w: 0.19, up: 0 }, wing: { primaries: 5, half: 0.95, chord: 0.39, at: [0.095, 0.38, 0.13], tipShape: 0.45, sweep: 0.075 },
+    paint(part, p, n, u) {
+      const brown = mixC(C(0x241b17), C(0x523928), sm(-0.4, 0.9, n.y) * (1 - sm(0.45, 1, u) * 0.45));
+      const white = mixC(C(0xbcb7ac), C(0xfffaf0), sm(-0.65, 0.5, n.y));
+      const color = part === 'bill' || part === 'leg' || part === 'foot' ? C(0xe8ad32)
+        : part === 'head' || part === 'tail' ? white
+        : part === 'neck' ? mixC(brown, white, sm(0.21, 0.25, p.z)) : brown;
+      return [color, color];
+    },
+    mat(part) {
+      return part === 'bill' || part === 'leg' || part === 'foot' ? [1, 0, 0, 0] : [0, 0, 0.55, 0];
+    }
+  },
   hawk: {
     len: 0.36, w: 0.08, h: 0.075, d: 0.088, cy: 0.25, rise: 0.02, float: 0, zfold: 0.5,
     neck: [[0, 0.272, 0.15], [0, 0.29, 0.168], [0, 0.305, 0.18], [0, 0.315, 0.188]], neckR: [0.058, 0.046],
@@ -419,6 +438,16 @@ function birdBody(S, detail) {
   for (const mirror of [false, true]) {
     const wp = part('wing', { chordAt });
     b.loft(wingKeys, { ...wingOpts, mirror, col: (p, n, a, t, side) => S.paint('wing', { x: p.x, y: p.y, z: p.z, chord: chordAt(p) }, n, Math.max(0, (Math.abs(p.x) - wx) / Wg.half)), mat: wp.mat });
+    for (let i = 0; i < (Wg.primaries ?? 0); i++) {
+      const root = wx + Wg.half * (0.65 + i * 0.07);
+      const tip = wx + Wg.half * (0.72 + i * 0.075);
+      const z = wz - 0.11 + i * 0.014;
+      b.loft([
+        { c: [root - 0.03, wy, z + 0.03], rx: 0.022, ry: 0.007 },
+        { c: [tip - 0.015, wy - 0.007, z - 0.17 + i * 0.022], rx: 0.019, ry: 0.004 },
+        { c: [tip, wy - 0.012, z - 0.21 + i * 0.022], rx: 0.006, ry: 0.002 }
+      ], { ...wingOpts, bones: ['handL'], mirror, ...wp });
+    }
   }
 
   // the legs: thigh feathers into the belly, the bare shank, the webbed or toed foot

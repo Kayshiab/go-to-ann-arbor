@@ -37,6 +37,8 @@ const STREET_VIEWS = new Set(['diag', 'mainStreet', 'stateLiberty', 'burtonTower
 
 const CAMERA_PRESETS = [
   { id: 'chase',       name: '3rd-Person Chase',         category: 'follow', fov: 56 },
+  { id: 'eagleOverhead', name: 'Bird’s-eye view', category: 'follow', fov: 56, eagleOnly: true },
+  { id: 'eagleEyes', name: 'Eagle’s-eye view', category: 'follow', fov: 72, eagleOnly: true },
   { id: 'action',      name: 'Low-Angle Action',         category: 'follow', fov: 60 },
   { id: 'pov',         name: 'First-Person / Cockpit',   category: 'follow', fov: 68 },
   { id: 'diag', name: 'The Diag',       category: 'scenic', fov: 52 },
@@ -167,7 +169,11 @@ class CameraSystem {
 
   applyGamepadInput(lookX, lookY, zoom, dt) {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
-    if (this.activePresetId !== 'chase' && this.activePresetId !== 'pov') return;
+    if (this.activePresetId === 'eagleOverhead') {
+      this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + zoom * 0.9 * dt));
+      return;
+    }
+    if (this.activePresetId !== 'chase' && this.activePresetId !== 'pov' && this.activePresetId !== 'eagleEyes') return;
     // POV uses the orbit angles, but only chase renders a zoomed camera distance.
     if (this.activePresetId !== 'chase') zoom = 0;
     if (!lookX && !lookY && !zoom) return;
@@ -693,6 +699,65 @@ class CameraSystem {
     if (this.updateJumpCam(entity, dt)) return;
     if (this.updateFlyover(dt)) return;
     if (this.updateSwingCam(entity, dt)) return;
+
+    if (entity.type === 'eagle') {
+      const p = entity.position;
+      const overhead = this.activePresetId === 'eagleOverhead';
+      const eyes = this.activePresetId === 'eagleEyes';
+      const snap = !this.initialized || this._snap || this.followEntity !== entity;
+      const k = snap ? 1 : 1 - Math.exp(-dt * 10);
+      if (overhead) {
+        const height = 24 * this.zoomMultiplier;
+        const y = snap ? p.y + height : THREE.MathUtils.lerp(this.currentPos.y, p.y + height, k);
+        // Keep the world point directly under the eagle centered while it banks.
+        this.currentPos.set(p.x, Math.max(p.y + 5, y), p.z);
+        this.currentLookAt.copy(p);
+      } else if (eyes) {
+        const rise = entity.pitch;
+        const pitch = THREE.MathUtils.clamp(rise * 0.65 - (this.orbitPitchOffset - 0.09) - 0.08, -0.95, 0.65);
+        const forward = 0.44 * Math.cos(rise) - 0.45 * Math.sin(rise);
+        this.currentPos.set(p.x + Math.sin(entity.heading) * forward,
+          p.y + 0.45 * Math.cos(rise) + 0.44 * Math.sin(rise), p.z + Math.cos(entity.heading) * forward);
+        this.currentLookAt.set(Math.sin(totalYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(totalYaw) * Math.cos(pitch))
+          .multiplyScalar(10).add(this.currentPos);
+      } else {
+        const distance = (5.8 + this.smoothedSpeed * 0.09) * this.zoomMultiplier;
+        const height = 1.45 + Math.sin(this.orbitPitchOffset) * distance;
+        desiredPos.set(-Math.sin(totalYaw) * distance, height, -Math.cos(totalYaw) * distance);
+        this.followOffset.lerp(desiredPos, k);
+        // Clip the smoothed position, too: it can swing through a building while the target offset stays clear.
+        const anchorY = p.y + 0.45;
+        const steps = Math.max(1, Math.ceil(this.followOffset.length() / 0.45));
+        let safe = 1;
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const x = p.x + this.followOffset.x * t;
+          const y = anchorY + (this.followOffset.y - 0.45) * t;
+          const z = p.z + this.followOffset.z * t;
+          if (y > groundHeight(x, z) + 0.5 && !this.controllerManager.eagleBlockedAt(x, y, z)) continue;
+          safe = (i - 1) / steps;
+          break;
+        }
+        this.followOffset.x *= safe;
+        this.followOffset.y = THREE.MathUtils.lerp(0.45, this.followOffset.y, safe);
+        this.followOffset.z *= safe;
+        this.currentPos.copy(p).add(this.followOffset);
+        const lead = 2 + this.smoothedSpeed * 0.12;
+        const descent = Math.min(1.8, Math.max(0, -entity.verticalSpeed) * 0.16);
+        desiredLook.set(Math.sin(ahead) * lead, -0.55 - descent, Math.cos(ahead) * lead);
+        this.followLookOffset.lerp(desiredLook, k);
+        this.currentLookAt.copy(p).add(this.followLookOffset);
+      }
+      this.camera.position.copy(this.currentPos);
+      this.camera.up.set(0, overhead ? 0 : 1, overhead ? -1 : 0);
+      this.camera.lookAt(this.currentLookAt);
+      if (eyes && !reducedMotion?.matches) this.camera.rotateZ(-entity.bank * 0.24);
+      this.camera.up.set(0, 1, 0);
+      this.initialized = true;
+      this._snap = false;
+      this.followEntity = entity;
+      return;
+    }
 
     switch (this.activePresetId) {
       case 'chase': {

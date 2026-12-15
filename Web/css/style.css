@@ -984,6 +984,21 @@ body.hud-minimized .icon-show {
   color: #121314;
 }
 
+.wardrobe-swatch {
+  display: inline-grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  flex: none;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.wardrobe-blue { background: #00274c; color: #ffcb05; }
+.wardrobe-maize { background: #ffcb05; color: #00274c; }
+
 .pop-item.active .pop-sub { color: rgba(18, 19, 20, 0.62); }
 
 .pop-item.active kbd {
@@ -1322,6 +1337,12 @@ body.hud-minimized .icon-show {
   transition: opacity 0.3s ease;
 }
 
+body:not([data-mode='eagle']) [data-eagle-camera],
+body[data-mode='eagle'] #camera-popover [data-camera]:not([data-camera='chase']):not([data-eagle-camera]) {
+  display: none;
+}
+
+body[data-mode='eagle'] .gauge-alt,
 body[data-mode='helicopter'] .gauge-alt {
   opacity: 1;
 }
@@ -1331,6 +1352,25 @@ body[data-mode='helicopter'] .gauge-alt {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-3);
+}
+
+.eagle-telemetry {
+  display: none;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 7px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-mode='eagle'] .eagle-telemetry {
+  display: flex;
+}
+
+#hud-eagle-lift[data-lift='true'] {
+  color: #89ead2;
 }
 
 .gauge-speed {
@@ -1702,6 +1742,71 @@ body[data-mode='helicopter'] .gauge-alt {
   gap: 10px;
 }
 
+.map-display-controls {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--edge) + 68px);
+  right: var(--edge);
+  max-width: calc(100% - 2 * var(--edge));
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.map-layers {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
+}
+
+.map-layers button {
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.map-layers button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.map-layers button[aria-pressed="true"] {
+  background: var(--taxi);
+  color: var(--taxi-ink);
+}
+
+body.touch-enabled .map-layers button { min-height: 44px; }
+
+.map-imagery-credit {
+  margin: 0;
+  max-width: 100%;
+  padding: 6px 9px;
+  color: var(--text-2);
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.map-imagery-credit[hidden],
+.map-photo-clean [data-map-label],
+.map-photo-clean .legend-counts { display: none; }
+
+@media (max-height: 500px) {
+  .map-controls {
+    top: auto;
+    bottom: calc(var(--edge) + 86px);
+    translate: none;
+    flex-direction: row;
+    gap: 6px;
+  }
+  .map-controls .map-zoom { flex-direction: row; }
+  .map-compass { display: none; }
+}
+
 .map-compass {
   width: 46px;
   height: 46px;
@@ -2065,6 +2170,37 @@ body.touch-enabled .pop-item { min-height: 44px; }
 
 /* A short line that comes and goes low in the middle of the screen, just above the controls ("Slow down to get out"):
    main.js showNotice sets its `bottom` from where the controls are. A dark rounded box under it, as the person likes */
+#btn-captions[aria-pressed="true"] {
+  color: var(--taxi-ink);
+  background: var(--taxi);
+}
+
+.sound-captions {
+  position: fixed;
+  inset: auto 0 clamp(82px, 20vh, 166px);
+  z-index: 94;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  max-width: min(620px, 80vw);
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.sound-caption {
+  padding: 4px 9px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.88);
+  color: #fff;
+  font: 600 clamp(14px, 2.3vw, 19px)/1.35 var(--font-sans);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (max-height: 470px) {
+  .sound-captions { inset-block-end: 112px; }
+}
+
 .notice {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); transform: translateX(-50%);
   padding: 14px 28px; border-radius: 14px; background: rgba(12, 16, 22, 0.78); color: #fff;

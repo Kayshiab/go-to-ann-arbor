@@ -37,7 +37,7 @@
     {
       "author": "USDA Farm Production and Conservation, via the U.S. Geological Survey's The National Map",
       "license": "LicenseRef-US-Government-Public-Domain",
-      "name": "National Agriculture Imagery Program (NAIP) aerial photos (tree cover past the city line)",
+      "name": "National Agriculture Imagery Program (NAIP) aerial photos (map, distant terrain and tree cover)",
       "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer"
     },
     {

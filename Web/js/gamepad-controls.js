@@ -239,7 +239,8 @@ class GamepadControls {
     const held = (i) => pressed[i] && !this.suppressedButtons[i];
     // Capture edges before callbacks: changing mode or opening the map may synchronously call reset().
     const toggleMap = edge(9), closeMap = edge(1), go = edge(0), mark = edge(2), inventory = edge(13);
-    const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
+    const previousMode = edge(4);
+    const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(previousMode));
     const cycleCamera = edge(3), recenter = edge(11), getInOut = edge(2);
     const radio = Number(Boolean(edge(15))) - Number(Boolean(edge(14)));
     // View: the toolbar; B: the horn (a bicycle's bell; on the map B is back); Y on the map: clear the route set with X
@@ -299,7 +300,7 @@ class GamepadControls {
         return;
       }
       const zoom = buttonValue(pad, 7) - buttonValue(pad, 6) + Number(pressed[12]) - Number(pressed[13]);
-      this.callbacks.onMapInput?.({ move: stick(pad, 0), pan: stick(pad, 2), zoom, go, mark, clear, search: menu }, dt);
+      this.callbacks.onMapInput?.({ move: stick(pad, 0), pan: stick(pad, 2), zoom, go, mark, clear, search: menu, imagery: previousMode }, dt);
       return;
     }
     if (cycleMode) this.callbacks.onCycleMode?.(cycleMode);
@@ -327,7 +328,7 @@ class GamepadControls {
     let vertical = 0;
     if (driving) {
       drive = buttonValue(pad, 7) - buttonValue(pad, 6);
-    } else if (mode === 'helicopter') {
+    } else if (mode === 'helicopter' || mode === 'eagle') {
       vertical = buttonValue(pad, 7) - buttonValue(pad, 6);
     }
     // (both triggers in a car stopped or near it: the throttle and the brake both held, for a burnout, controllers.js)
