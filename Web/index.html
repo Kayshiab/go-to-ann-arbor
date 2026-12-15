@@ -200,6 +200,27 @@
         <button id="game-day-reset-cancel" type="button">Cancel</button>
       </div>
     </section>
+    <section id="food-delivery" class="delivery-card" aria-label="Delivery phone">
+      <div class="delivery-phone-speaker" aria-hidden="true"></div>
+      <div class="delivery-heading"><strong>A2 Eats</strong><span data-delivery="carried" hidden></span></div>
+      <div class="delivery-screen">
+        <div class="delivery-phone-summary"><span data-delivery="round"></span><span data-delivery="rating"></span></div>
+        <div class="delivery-phone-details" data-delivery="details" hidden>
+          <div class="delivery-progress"><span data-delivery="progress"></span><span data-delivery="arrivals"></span></div>
+          <div class="delivery-current-stop">
+            <div class="delivery-stage" data-delivery="stage"></div>
+            <div class="delivery-stop" data-delivery="stop"></div>
+            <div class="delivery-distance" data-delivery="distance"></div>
+          </div>
+          <div class="delivery-orders" data-delivery="orders" role="group" aria-label="Accept, decline, or route to an order"></div>
+          <div class="delivery-total" data-delivery="total"></div>
+        </div>
+        <div class="delivery-actions">
+          <button class="tool-btn" data-delivery="action" type="button">Start shift</button>
+          <button class="tool-btn" data-delivery="end" type="button" hidden>End shift</button>
+        </div>
+      </div>
+    </section>
   </header>
 
   <!-- Top-Centre: the racetrack's lap clock (racetrack.js) -->
