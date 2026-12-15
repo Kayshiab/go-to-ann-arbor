@@ -635,7 +635,7 @@ body.delivery-map-open .hud-top-left .location { display: none; }
   pointer-events: none;
 }
 
-#map-clue-hunt[hidden] { display: none; }
+#map-clue-hunt[hidden], #map-landmark-walk[hidden] { display: none; }
 #clue-actions { margin-top: 4px; }
 #check-clue { color: var(--taxi); }
 

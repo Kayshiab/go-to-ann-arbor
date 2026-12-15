@@ -2009,7 +2009,7 @@ class CityMapSystem {
     const ent = r.controllerManager.getActiveEntity();
     // on the racetrack (racetrack.js), far from the town: the whole lap, and where the player is on it
     const track = r.controllerManager.racetrack;
-    if (track?.active) {
+    if (track?.active && track.ownMap !== false) {
       track.drawMap(ctx, w, h, dpr, ent);
       const label = track.placeLabel(ent.position.x, ent.position.z, ent).split(' · ').pop();
       if (r.elMiniStreet && label !== r.miniStreetText) { r.miniStreetText = label; r.elMiniStreet.textContent = label; }
@@ -2240,7 +2240,7 @@ class CityMapSystem {
 
     const ent = this.controllerManager.getActiveEntity();
     const track = this.controllerManager.racetrack;
-    if (track?.active) {
+    if (track?.active && track.ownMap !== false) {
       const text = `You are at ${track.placeLabel(ent.position.x, ent.position.z, ent)}`;
       if (this.elPlayerInfo && text !== this.playerInfoText) { this.playerInfoText = text; this.elPlayerInfo.textContent = text; }
       track.drawMap(ctx, w, h, dpr, ent, true);
@@ -2318,6 +2318,15 @@ class CityMapSystem {
 
     // GPS route on the full map (and a race's whole course under it)
     if (this.course) drawCourse(ctx, this.course, toX, toY, 3);
+    // a time trial's or the Grand Prix's lap (main.js raceRoute), as on the minimap
+    if (this.raceRoute?.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = '#39d3ff'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.shadowColor = 'rgba(57,211,255,.75)'; ctx.shadowBlur = 6;
+      ctx.beginPath();
+      this.raceRoute.forEach((p, i) => { const x = toX(p.x), y = toY(p.z); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      ctx.stroke(); ctx.restore();
+    }
     const waypoint = this.waypoint;
     if (waypoint) {
       const wx = toX(waypoint.x);

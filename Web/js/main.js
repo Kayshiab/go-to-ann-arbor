@@ -33,6 +33,7 @@ import { pumpSpots, canopyFootprints, insideCanopy } from './gas-stations.js';
 import { buildParkedCars } from './parked-cars.js';
 import { GARAGE_CARS } from './cars.js';
 import { createRacetrack, lapTime } from './racetrack.js';
+import { createStreetCircuit } from './street-circuit.js';
 import { buildCityBlocks } from './buildings.js';
 import { setDistricts, setNeighborhoods } from './districts.js';
 import { setRoofShapes, setBuildingLooks } from './houses.js';
@@ -1215,9 +1216,14 @@ async function initApp() {
   controllerManager.parking = parkingPart.made;
   controllerManager.bikeRacks = racksPart.made;
   controllerManager.pools = poolsPart.made;
-  // the racetrack (racetrack.js): the Circuit de Monaco, far off past the countryside, built the first time it's driven
-  const racetrack = createRacetrack();
-  scene.add(racetrack.group);
+  // the race mode's circuits, each built the first time it's driven: the Ann Arbor Grand Prix on the town's own streets
+  // (street-circuit.js), the race mode's own (Y), and the Circuit de Monaco far off past the countryside (racetrack.js),
+  // from Activities. `racetrack` is whichever one the race mode is on, or last was
+  const grandPrix = createStreetCircuit();
+  const monaco = createRacetrack();
+  monaco.title = 'Circuit de Monaco';
+  scene.add(grandPrix.group, monaco.group);
+  let racetrack = grandPrix;
   controllerManager.racetrack = racetrack;
   controllerManager.scooters = scootersPart.made;
   controllerManager.airport = airportPart.made;
@@ -2798,16 +2804,45 @@ async function initApp() {
   // there, it's a fresh start. A machine, special vehicle, semi, train or car on a trailer or lift is left in town for
   // the player's own car. Leaving for another mode, the car goes back where it was taken from (2) or that mode's start
   let trackReturn = null, trackLoading = false;
-  async function goToTrack() {
+  // the street circuit's streets shut while it's raced, as the Night Run shuts its own: traffic off them and their cross
+  // streets' ends barricaded (traffic.js), the parked cars along them and road work on them put away, nobody on them
+  function closeCircuit(on) {
+    if (on) {
+      const t = trafficSystem.closeCourse?.((ax, az, bx, bz) => grandPrix.onRoad(ax, az, bx, bz));
+      const p = parkedCars?.keepClear?.((x, z) => grandPrix.near(x, z)) ?? 0;
+      roadWork?.suspend?.((x, z) => grandPrix.near(x, z));
+      trafficSystem.setRaceExclusion((x, z) => grandPrix.near(x, z));
+      // (and no speeding tickets on a closed course)
+      trafficSystem.setEventRun?.(true);
+      log(`[track] Ann Arbor Grand Prix closed: ${t ? `${t.closed} stretches shut, ${t.cleared} cars off` : 'no traffic to shut'}, ${p} parked cars cleared`);
+    } else {
+      trafficSystem.openCourse?.();
+      parkedCars?.keepClear?.(null);
+      roadWork?.suspend?.(null);
+      trafficSystem.setRaceExclusion(null);
+      trafficSystem.setEventRun?.(false);
+    }
+  }
+  async function goToTrack(circuit = grandPrix) {
     const cm = controllerManager;
     if (trackLoading) return;
+    // (from one circuit straight to the other: the first one's put away, its streets opened again)
+    if (racetrack.active && racetrack !== circuit) {
+      racetrack.active = false;
+      racetrack.group.visible = false;
+      if (racetrack.closes) closeCircuit(false);
+    }
+    racetrack = circuit;
+    cm.racetrack = circuit;
     if (!racetrack.built) {
       trackLoading = true;
-      showNotice('Laying out Monaco…', 5);
       try {
-        const bytes = await asset('data/monaco.json');
-        if (!bytes) { showNotice('The racetrack could not be loaded', 3); return; }
-        racetrack.build(JSON.parse(new TextDecoder().decode(bytes)), groundHeight(90000, 0) + 1);
+        if (racetrack === monaco) {
+          showNotice('Laying out Monaco…', 5);
+          const bytes = await asset('data/monaco.json');
+          if (!bytes) { showNotice('The racetrack could not be loaded', 3); return; }
+          racetrack.build(JSON.parse(new TextDecoder().decode(bytes)), groundHeight(90000, 0) + 1);
+        } else racetrack.build(groundHeight);
       } finally { trackLoading = false; }
     }
     const car = cm.entities.car;
@@ -2822,6 +2857,7 @@ async function initApp() {
     endChampionFlyover();
     racetrack.active = true;
     racetrack.group.visible = true;
+    if (racetrack.closes) closeCircuit(true);
     if (cm.activeMode !== 'car') selectMode('car'); else showMode('car');
     const s = racetrack.start();
     cm.teleportActiveTo(s.x, s.z, s.heading);
@@ -2831,13 +2867,15 @@ async function initApp() {
     gamepadControls.reset();
     cameraSystem.resetForTeleport();
     selectCamera('chase', true);
-    showNotice('Circuit de Monaco: cross the line to start the clock', 3);
-    log(`[track] on the grid at Monaco: car ${car.position.x.toFixed(1)}, ${car.position.y.toFixed(2)}, ${car.position.z.toFixed(1)}; road ${racetrack.top(car.position.x, car.position.z)?.toFixed(2)}; base ${groundHeight(90000, 0)}`);
+    showNotice(`${racetrack.title}: cross the line to start the clock`, 3);
+    placeLapClock();
+    log(`[track] on the grid, ${racetrack.title}: car ${car.position.x.toFixed(1)}, ${car.position.y.toFixed(2)}, ${car.position.z.toFixed(1)}; road ${racetrack.top(car.position.x, car.position.z)?.toFixed(2)}; base ${groundHeight(90000, 0)}`);
   }
   function leaveTrack(mode) {
     const cm = controllerManager, back = trackReturn;
     racetrack.active = false;
     racetrack.group.visible = false;
+    if (racetrack.closes) closeCircuit(false);
     trackReturn = null;
     elLap.hidden = true;
     selectMode(mode);
@@ -2863,6 +2901,13 @@ async function initApp() {
   const elLapN = document.getElementById('lap-n'), elLapTime = document.getElementById('lap-time');
   const elLapLast = document.getElementById('lap-last'), elLapBest = document.getElementById('lap-best'), elLapDelta = document.getElementById('lap-delta');
   let lapDeltaFor = 0;
+  // (the clock sits under the toolbar, however many rows that has wrapped to: student-features)
+  const lapHolder = elLap.parentElement;
+  function placeLapClock() {
+    const bar = document.getElementById('hud-toolbar')?.getBoundingClientRect();
+    if (bar && lapHolder) lapHolder.style.top = `${Math.round(bar.bottom + 10)}px`;
+  }
+  window.addEventListener('resize', () => { if (racetrack.active) placeLapClock(); });
   const signed = (d) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(3)}`;
   function updateTrack(dt) {
     const cm = controllerManager, car = cm.entities.car, driving = cm.activeMode === 'car';
@@ -4373,6 +4418,7 @@ async function initApp() {
   activitiesPopover?.addEventListener('click', (e) => {
     const what = e.target.closest('[data-activity]')?.dataset.activity;
     if (what === 'track') { travelBy('track'); return; }
+    if (what === 'monaco') { goToTrack(monaco); return; }
     const course = what?.startsWith('trial-') && RACE_COURSES.find((c) => c.id === what.slice(6));
     if (!course || !foodDelivery.confirmTeleport()) return;
     selectMode('person');
@@ -5949,7 +5995,7 @@ async function initApp() {
       } else firetruckWater.reset();
     }
     racingZones?.update(dt, cameraSystem.camera);
-    mapSystem.raceRoute = racingZones?.raceRoute || null;
+    mapSystem.raceRoute = racingZones?.raceRoute || (racetrack.active && racetrack.route) || null;
     mapSystem.raceRival = racingZones?.npc ? { x: racingZones.npc.position.x, z: racingZones.npc.position.z } : null;
     if (racetrack.active) updateTrack(dt);
     // the Night Run's gates on where the car is after this step (held on the grid through the countdown)
