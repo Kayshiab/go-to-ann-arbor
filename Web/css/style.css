@@ -2131,6 +2131,19 @@ body.split .split-divider {
 .golf-meter i { display: block; height: 100%; background: #fff; transform-origin: left; transform: scaleX(0); }
 .golf-line.swinging .golf-meter { opacity: 1; }
 body.touch-enabled .golf-line { bottom: 150px; font-size: 15px; }
+/* Field goals (fieldgoal-play.js) use the same line and meter: once the power's set, it stays dimmed under a green
+   band in the middle and a needle sweeping across it */
+.golf-meter { position: relative; }
+.golf-meter b, .golf-meter s { display: none; position: absolute; top: 0; bottom: 0; }
+.golf-meter b { left: 42%; width: 16%; background: #3fcf5f; }
+.golf-meter s { left: 0; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 3px rgba(0, 0, 0, 0.9); }
+.golf-line.aiming .golf-meter { height: 9px; }
+.golf-line.aiming .golf-meter i { opacity: 0.35; }
+.golf-line.aiming .golf-meter b, .golf-line.aiming .golf-meter s { display: block; }
+/* baseball's score line (baseball-play.js): up under the top bar instead, clear of the key hints and the notices */
+.golf-line.baseball-line { bottom: auto; top: calc(var(--edge) + var(--bar-h) + 14px); font-size: 18px; }
+html.mac-window .golf-line.baseball-line { top: calc(58px + var(--bar-h) + 14px); }
+body.touch-enabled .golf-line.baseball-line { bottom: auto; font-size: 15px; }
 
 /* Campus Courier (courier-play.js): golf's line for the parcel, where to, how far and the round's time; over it, for a
    few seconds after each delivery, a card with the leg's time and a fact about the building; and a maize tag over the

@@ -77,6 +77,9 @@ import { CourierPlay } from './courier-play.js';
 import { FoamBlaster } from './paintball.js';
 import { SideQuests } from './side-quests.js';
 import { RacingZones } from './racing-zones.js';
+import { BaseballPlay } from './baseball-play.js';
+import { FieldGoalPlay } from './fieldgoal-play.js';
+import { CricketPlay } from './cricket-play.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -1446,6 +1449,16 @@ async function initApp() {
   // runs in any mode
   const courier = new CourierPlay({ cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
     onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
+  // pickup baseball at Ray Fisher Stadium: from home plate on foot, Play ball (baseball-play.js)
+  const baseball = new BaseballPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
+    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
+  // field goals at Michigan Stadium: from outside its north wall (or the kick spot) on foot, Kick a field goal
+  // (fieldgoal-play.js)
+  const fieldGoal = new FieldGoalPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
+    soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
+  // pickup cricket at Fuller Park: from the batting crease on foot, Play cricket (cricket-play.js)
+  const cricket = new CricketPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
+    soundOn: () => audioSystem.enabled, onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -1907,6 +1920,12 @@ async function initApp() {
     { keys: ['KeyA', 'KeyD'], does: 'Turn' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' },
     { keys: ['Drag'], pad: [STICK.RIGHT], does: 'Aim · Camera' }, { keys: ['KeyI'], pad: [BUTTON.DOWN], does: 'Inventory' },
     { keys: ['KeyF'], pad: [BUTTON.X], does: 'Leave paintball' }, { pad: [BUTTON.VIEW], does: 'Toolbar' }];
+  // Batting (baseball-play.js): one press of swing a pitch, the stick or the turn keys nudge where it goes
+  controlHints.baseball = [{ keys: ['Space'], pad: [BUTTON.A], does: 'Swing' }, { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop playing' }];
+  // Kicking field goals (fieldgoal-play.js): one button snaps, sets the power and stops the aim needle
+  controlHints.fieldgoal = [{ keys: ['Space'], pad: [BUTTON.A], does: 'Snap · Power · Aim' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop kicking' }];
+  // Batting at cricket (cricket-play.js): as at baseball, one press of swing a ball
+  controlHints.cricket = [{ keys: ['Space'], pad: [BUTTON.A], does: 'Swing' }, { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop playing' }];
   // On a playground swing: forward and back pump it, F jumps off
   controlHints.swing = [{ keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Pump' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Jump off' }];
   // Getting out of a car on the move or the helicopter in the air is a jump, and its hint says so
@@ -1930,6 +1949,24 @@ async function initApp() {
     const c = controllerManager.enterOrExit(parkedCars, trafficSystem, true);
     return c && !c.sit ? -1 : spot;
   }
+  // whether F starts kicking field goals here, as the tee: not while something to get into is in reach
+  function kickHere(p) {
+    if (!fieldGoal.spotNear(p.position.x, p.position.z)) return false;
+    const c = controllerManager.enterOrExit(parkedCars, trafficSystem, true);
+    return !c || !!c.sit;
+  }
+  // at Ray Fisher's home plate F plays ball, as the tee: not while something to get into is in reach
+  function homeToPlay(p) {
+    if (!baseball.homeNear(p.position.x, p.position.z)) return false;
+    const c = controllerManager.enterOrExit(parkedCars, trafficSystem, true);
+    return !(c && !c.sit);
+  }
+  // whether F starts a game of cricket, as the tee: at the crease, and nothing to get into in reach
+  function creaseToPlay(p) {
+    if (!cricket.spotNear(p.position.x, p.position.z)) return false;
+    const c = controllerManager.enterOrExit(parkedCars, trafficSystem, true);
+    return !c || c.sit;
+  }
   function getInNow() {
     const cm = controllerManager, p = cm.entities.person;
     if (cm.activeMode !== 'person' || p.fallen || p.chute) return '';
@@ -1939,6 +1976,8 @@ async function initApp() {
     if (paintball.isAtStage(cm)) return 'Join paintball';
     if (golf.active) return 'Stop golfing';
     if (fishing.active) return 'Stop fishing';
+    if (baseball.active || cricket.active) return 'Stop playing';
+    if (fieldGoal.active) return 'Stop kicking';
     if (p.swing) return 'Jump off';
     if (canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.interactRadius)) {
       return mdenOuterwearEquipped ? 'Return to normal outfit' : 'Get Michigan gear';
@@ -1947,6 +1986,9 @@ async function initApp() {
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
     if (!p.sitting && uberDelivery.actionNear(p.position)) return uberDelivery.actionNear(p.position);
     if (!p.sitting && quest.actionNear(p.position)) return quest.actionNear(p.position);
+    if (!p.sitting && homeToPlay(p)) return 'Play ball';
+    if (!p.sitting && kickHere(p)) return 'Kick a field goal';
+    if (!p.sitting && creaseToPlay(p)) return 'Play cricket';
     if (trafficSystem.driveBus(p.position.x, p.position.z, 2.5, true)) return 'Drive the bus';
     if (trafficSystem.boardBus(p.position.x, p.position.z, 5, true)) return 'Board the bus';
     const action = diag.actionAt(p);
@@ -2102,6 +2144,9 @@ async function initApp() {
     if (mode === 'person' && golf.active) mode = 'golf';
     if (mode === 'person' && fishing.active) mode = 'fishing';
     if (mode === 'person' && paintball.players.has(controllerManager)) mode = 'paintball';
+    if (mode === 'person' && baseball.active) mode = 'baseball';
+    if (mode === 'person' && fieldGoal.active) mode = 'fieldgoal';
+    if (mode === 'person' && cricket.active) mode = 'cricket';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     if (mode === 'person' && controllerManager.aimWalkVelocity) mode = 'aimWalk';
     const pad = on.kind === 'controller';
@@ -2430,6 +2475,9 @@ async function initApp() {
     courier.quit(null);
     muralQuest.reset();
     jobs?.quit();
+    if (baseball.active) baseball.quit();
+    if (fieldGoal.active) fieldGoal.quit();
+    if (cricket.active) cricket.quit();
     p.fallen = null;
     // (and the computer judged afresh: see watchWork)
     save('slowWork', null);
@@ -2790,6 +2838,9 @@ async function initApp() {
     if (paintball.interact(cm, cameraSystem)) return;
     if (was === 'person' && golf.active) { golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
+    if (was === 'person' && baseball.active) { baseball.quit(); return; }
+    if (was === 'person' && fieldGoal.active) { fieldGoal.quit(); return; }
+    if (was === 'person' && cricket.active) { cricket.quit(); return; }
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
       if (canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.interactRadius)) { toggleMdenOuterwear(); return; }
       const tee = teeToPlay(p);
@@ -2805,6 +2856,9 @@ async function initApp() {
         return;
       }
       if (quest.actionNear(p.position)) { interactWithStudentOrBag(p.position); return; }
+      if (homeToPlay(p)) { baseball.start(); return; }
+      if (kickHere(p)) { fieldGoal.start(); return; }
+      if (creaseToPlay(p)) { cricket.start(); return; }
     }
     // on a bench, a chair or the bleachers: up again; on a swing, a jump off it
     if (was === 'person' && p.sitting) { cm.standUp(); return; }
@@ -4374,6 +4428,9 @@ async function initApp() {
     ufo.update(dt);
     courier.update(dt);
     sideQuests.update(dt, now);
+    baseball.update(dt);
+    fieldGoal.update(dt);
+    cricket.update(dt);
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -4943,7 +5000,7 @@ async function initApp() {
       phone.dispose();
       deliveryScene.dispose();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); delivery?.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); campusTour.dispose(); paintball.dispose(); courier.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }
