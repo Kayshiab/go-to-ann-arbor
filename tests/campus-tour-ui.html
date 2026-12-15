@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campus Tour UI tests</title>
+<link rel="stylesheet" href="../Web/css/campus-tour.css">
+<style>
+  :root { --edge: 12px; } body { font: 16px system-ui; margin: 20px; background: #eee; color: #111; }
+  #results { white-space: pre-wrap; } #run { min-height: 44px; } #fixtures { margin-top: 16px; }
+</style>
+<h1>Campus Tour UI tests</h1>
+<p>Serve the repository root, open this page, and run. No 3D renderer or test dependency is needed.</p>
+<button id="run" type="button">Run UI tests</button>
+<pre id="results" role="status"></pre>
+<div id="fixtures"></div>
+<script type="module">
+import { createCampusTour } from '../Web/js/campus-tour-ui.js';
+import { TOUR_STOPS } from '../Web/js/campus-tour.js';
+const host = document.querySelector('#fixtures'), output = document.querySelector('#results');
+const stops = TOUR_STOPS.map((stop, i) => ({ ...stop, x: i * 100, z: 0 }));
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+const text = () => host.textContent;
+const button = action => host.querySelector(`[data-action="${action}"]`);
+let tour;
+document.querySelector('#run').addEventListener('click', () => {
+  tour?.dispose();
+  let passed = 0;
+  output.textContent = '';
+  const check = (name, fn) => { fn(); passed++; output.textContent += `PASS ${name}\n`; };
+  let stored, saves = 0;
+  let player = { x: -100, z: 0, y: 0, groundY: 0, mode: 'person', riding: false };
+  const options = { host, stops, readPlayer: () => player,
+    save: (_, state) => { stored = structuredClone(state); saves++; return true; }, load: () => stored };
+  try {
+    tour = createCampusTour(options);
+    check('starts with instructions and no enabled check-in', () => {
+      assert(text().includes('Michigan Union → The Diag → Burton Memorial Tower'), 'missing stops');
+      assert(button('check-in').disabled && !button('start').hidden, 'wrong initial controls');
+    });
+    check('start shows Union 0/3; rejects far-away and vehicle arrivals', () => {
+      button('start').click();
+      assert(text().includes('Next: Michigan Union') && text().includes('0/3'), 'wrong destination');
+      assert(button('check-in').disabled, 'far-away check-in enabled');
+      player.x = 0; player.mode = 'car'; tour.update();
+      assert(button('check-in').disabled, 'vehicle check-in enabled');
+    });
+    check('click rechecks current position even before next frame', () => {
+      player.mode = 'person'; tour.update();
+      assert(!button('check-in').disabled, 'on-foot check-in unavailable');
+      player.x = 100; button('check-in').click();
+      assert(tour.snapshot().stopIndex === 0, 'stale enabled button advanced');
+    });
+    check('check-in advances once, describes stop, and saves only versioned progress', () => {
+      player.x = 0; tour.update(); button('check-in').click();
+      assert(tour.snapshot().stopIndex === 1 && button('check-in').disabled, 'wrong progression');
+      assert(text().includes('Pond & Pond'), 'missing landmark description');
+      assert(Object.keys(stored).sort().join() === 'status,stopIndex,version', 'unexpected saved fields');
+      assert(saves === 2, 'blocked check-in wrote a save');
+    });
+    check('recreating UI resumes active progress and avoids duplicate panels', () => {
+      tour.dispose(); tour = createCampusTour(options);
+      assert(host.querySelectorAll('#campus-tour').length === 1 && tour.snapshot().stopIndex === 1, 'active resume failed');
+    });
+    check('completes ordered tour and restores completion with replay', () => {
+      player.x = 100; tour.update(); button('check-in').click();
+      player.x = 200; tour.update(); button('check-in').click();
+      assert(text().includes('Tour complete!') && text().includes('3/3'), 'completion missing');
+      assert(text().includes('Albert Kahn'), 'final landmark description missing');
+      tour.dispose(); tour = createCampusTour(options);
+      assert(button('start').textContent === 'Replay tour' && tour.snapshot().status === 'completed', 'completed resume failed');
+      button('start').click(); assert(tour.snapshot().stopIndex === 0, 'replay failed');
+    });
+    check('restart and cancel reset and persist', () => {
+      player.x = 0; tour.update(); button('check-in').click(); button('restart').click();
+      assert(tour.snapshot().stopIndex === 0, 'restart failed');
+      button('cancel').click(); assert(stored.status === 'unstarted' && stored.stopIndex === 0, 'cancel failed');
+    });
+    check('malformed state falls back to unstarted; read failure is harmless', () => {
+      tour.dispose(); stored = { version: 1, status: 'active', stopIndex: 999 }; tour = createCampusTour(options);
+      assert(tour.snapshot().status === 'unstarted', 'invalid saved state accepted');
+      tour.dispose(); tour = createCampusTour({ ...options, load() { throw new Error('blocked'); } });
+      assert(tour.snapshot().status === 'unstarted', 'storage read failure escaped');
+    });
+    check('blocked or full storage warns while tour remains playable', () => {
+      for (const save of [() => false, () => { throw new Error('full'); }]) {
+        tour.dispose(); tour = createCampusTour({ ...options, load: () => null, save });
+        button('start').click();
+        assert(tour.snapshot().status === 'active' && text().includes('cannot be saved'), 'storage warning missing');
+      }
+    });
+    check('native Space/Enter do not bubble into movement; ordinary movement still does', () => {
+      let bubbled = 0; const listener = () => bubbled++;
+      host.addEventListener('keydown', listener);
+      for (const code of ['Space', 'Enter', 'KeyW']) button('restart').dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      host.removeEventListener('keydown', listener);
+      assert(bubbled === 1, 'keyboard event propagation incorrect');
+    });
+    check('dispose removes panel and event listeners', () => {
+      const oldCancel = button('cancel'), before = JSON.stringify(tour.snapshot());
+      tour.dispose(); oldCancel.click();
+      assert(host.children.length === 0, 'panel leaked');
+      assert(JSON.stringify(tour.snapshot()) === before, 'click listener leaked after dispose');
+    });
+    tour = createCampusTour({ ...options, load: () => null });
+    host.querySelector('details').open = true;
+    output.textContent += `\n${passed} UI checks passed. Preview below is ready for narrow-screen and keyboard testing.`;
+  } catch (error) { output.textContent += `FAIL ${error.stack}`; }
+});
+</script>
+</html>

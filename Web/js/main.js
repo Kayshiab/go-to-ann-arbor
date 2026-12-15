@@ -2,6 +2,8 @@
 import { game, hot, save, load, log, asset, input, onInput, label, glyph, pendingRestore, rumble, BUTTON, STICK, TRIGGER } from '../lamp-game.js';
 import { createItemHunt } from './item-hunt.js';
 import { createLandmarkTour } from './landmark-tour.js';
+import { TOUR_STOPS } from './campus-tour.js';
+import { createCampusTour } from './campus-tour-ui.js';
 import { BIKE_OFF_DV, bikeOnCar } from './car-bikes.js';
 import { sunShadowPass } from './shadow-cadence.js';
 import * as THREE from 'three/webgpu';
@@ -1240,6 +1242,17 @@ async function initApp() {
       save('parkedSwaps', parkedCars.history);
     } catch { /* Storage may be disabled or full. */ }
   }
+
+  const campusTour = createCampusTour({
+    host: document.querySelector('.hud-top-left'),
+    stops: TOUR_STOPS.map((stop) => ({ ...stop, ...TELEPORT_LOCATIONS[stop.id] })),
+    readPlayer: () => {
+      const p = controllerManager.getActiveEntity().position;
+      const person = controllerManager.entities.person;
+      return { x: p.x, y: p.y, z: p.z, groundY: groundHeight(p.x, p.z),
+        mode: controllerManager.activeMode, riding: !!(person.onBus || person.riding) };
+    }, save, load
+  });
 
   const keptCamera = live.keep('camera', () => CameraSystem.makeCamera());
   // a camera that once followed a broken position keeps it: start it again rather than draw nothing
@@ -3775,6 +3788,7 @@ async function initApp() {
     fishing.update(dt);
     quests.update(controllerManager.getActiveEntity().position);
     talk.update(dt);
+    campusTour.update();
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -4256,7 +4270,7 @@ async function initApp() {
     return { version: 2, activeMode: controllerManager.activeMode, entities, camera: cameraSystem.activePresetId,
              zoom: cameraSystem.zoomMultiplier, time: lightingSystem.activePresetId,
              map: mapSystem.isFullMapOpen, hudHidden: document.body.classList.contains('hud-minimized'),
-             split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(),
+             split: { on: split.on, offered: split.offered, second: split.second?.snapshot() ?? null }, golf: golf.snapshot(), fishing: fishing.snapshot(), campusTour: campusTour.snapshot(),
              // (a train the player has: where on its line, and how fast it's going)
              train: controllerManager.entities.car.train ? { ...controllerManager.carLook, v: controllerManager.entities.car.train.v } : null };
   }
@@ -4279,6 +4293,7 @@ async function initApp() {
     // split screen as it was: the second player where they were, drawn again once the frame sees both controllers
     if (state.golf && controllerManager.activeMode === 'person') golf.restore(state.golf);
     if (state.fishing && controllerManager.activeMode === 'person') fishing.restore(state.fishing);
+    if (state.campusTour) campusTour.restore(state.campusTour);
     if (state.split) { split.on = state.split.on === true; split.offered = state.split.offered === true; split.kept = state.split.second; }
   }
 
@@ -4309,7 +4324,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); campusTour.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }
