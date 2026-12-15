@@ -45,7 +45,7 @@ import { TIER, XBOX, QUALITY_CHOOSABLE, qualityChoice, setQualityChoice } from '
 import { FILLS, fillWindow, stageSize, RENDER_SCALE } from './stage.js';
 import { GolfPlay } from './golf-play.js';
 import { CampusTour } from './walking-tour.js';
-import { TOUR_STOPS, TOUR_START, DONE_CARD } from './tour-stops.js';
+import { TOUR_STOPS as WALK_TOUR_STOPS, TOUR_START as WALK_TOUR_START, DONE_CARD as WALK_DONE_CARD } from './tour-stops.js';
 import { FishingPlay } from './fishing-play.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createSecondPlayer, createSplitView } from './split-screen.js';
@@ -2968,7 +2968,7 @@ async function initApp() {
     const tourButton = document.getElementById('btn-tour');
     let lineShown = null;
     tour = new CampusTour({
-      stops: TOUR_STOPS, start: TOUR_START, doneCard: DONE_CARD, cm: controllerManager,
+      stops: WALK_TOUR_STOPS, start: WALK_TOUR_START, doneCard: WALK_DONE_CARD, cm: controllerManager,
       teleport: (x, z, heading) => teleportTo(x, z, heading, 0),
       // on foot as the Teleport menu does it for its on-foot places; a bus rider gets off first
       toFoot: () => {
