@@ -735,7 +735,7 @@ function buildPersonGeometry(detail = 1) {
 // ============================================================================
 const PACK_COLORS = [0x1f2a44, 0x1c1c1e, 0x55585d, 0xb8952a, 0x5e2430, 0x2f4a3a, 0x00274c, 0x3a3a3a];
 const MAIZE = 0xffcb05, MICHIGAN_BLUE = 0x00274c;
-const STYLE = { MAIZE_BLUE: 2, CASUAL: 4 }; // flags added to info.y (female 0/1) in a rig's pose
+const STYLE = { MAIZE_BLUE: 2, CASUAL: 4, STRIPED: 8 }; // flags added to info.y (female 0/1) in a rig's pose
 const COAT_COLORS = [0x2b3a52, 0x33332f, 0x8a6a44, 0x5a2f2f, 0x4f5238, 0x6a6a66, 0x222024, 0x7d3f22];
 const COAT_COLORS_F = [0x7a2630, 0xb89a72, 0x2e3e5c, 0x1f1d22, 0xc9c1b2, 0x5b6b4a, 0x8c5a7a, 0x3c3c40];
 const SHIRT_COLORS = [0xe8e6e0, 0xb8c4d8, 0xcfc8b8, 0x9aa7b8];
@@ -812,6 +812,7 @@ function createPersonMaterial(pose, detail = 1) {
   const female = femaleOf;
   const maizeBlue = fract(info.y.mul(0.5).floor().mul(0.5)).mul(2.0);
   const casual = step(3.5, info.y);
+  const striped = step(7.5, info.y);
   const lane = (salt) => fract(sin(info.x.add(salt).mul(12.9898)).mul(43758.5453));
   const skinCol = vertexStage(pickColorFromPalette(SKIN_COLORS, lane(17.0))).toVar();
   const hairCol = vertexStage(pickColorFromPalette(HAIR_COLORS, lane(3.0))).toVar();
@@ -867,8 +868,14 @@ function createPersonMaterial(pose, detail = 1) {
             .mul(tailored);
           const neckLine = mix(1.5, 1.49, tailored);
           const strap = step(abs(abs(q.x).sub(0.095)), 0.013).mul(step(1.14, q.y)).mul(hasPack);
-          const torsoCol = mix(mix(mix(legsCol, mix(coatCol, shirtCol, shirtV), step(hemY, q.y)), packCol.mul(0.7), strap), skinCol, step(neckLine, q.y));
-          const sleeveCol = mix(coatCol, cuffCol, smoothstep(0.92, 0.96, extraAttr.z));
+          const torsoBase = mix(coatCol, shirtCol, shirtV);
+          const stripes = mix(color(MAIZE), color(MICHIGAN_BLUE), step(0.5, fract(q.y.mul(4.0))));
+          const stripedTop = mix(stripes, color(MICHIGAN_BLUE), smoothstep(1.425, 1.455, q.y));
+          const torsoTop = mix(torsoBase, stripedTop, striped);
+          const torsoCol = mix(mix(mix(legsCol, torsoTop, step(hemY, q.y)), packCol.mul(0.7), strap), skinCol, step(neckLine, q.y));
+          const sleeveBase = mix(coatCol, cuffCol, smoothstep(0.92, 0.96, extraAttr.z));
+          const sleeveTop = mix(stripes, color(MICHIGAN_BLUE), smoothstep(0.90, 0.96, extraAttr.z));
+          const sleeveCol = mix(sleeveBase, sleeveTop, striped);
           const shoeCol = mix(upperCol, soleCol, step(q.y, 0.022));
           const farCol = mix(
             mix(
@@ -902,7 +909,7 @@ function createPersonMaterial(pose, detail = 1) {
   );
   const vPartB = varying(
     vertexStage(
-      vec4(mix(mix(mix(mix(shirtCol, soleCol, isShoe), cuffCol, isArm), hairCol, isHead), skinCol, isHairPart), hemY)
+      vec4(mix(mix(mix(mix(shirtCol, soleCol, isShoe), cuffCol, isArm), hairCol, isHead), skinCol, isHairPart), hemY.add(striped.mul(2.0)))
     ),
     'vPersonPartB'
   );
@@ -924,7 +931,8 @@ function createPersonMaterial(pose, detail = 1) {
     If(pId.lessThan(0.5), () => {
       // Torso: collar & neck, tailored jacket (lapels, shirt V) or casual coat (zip, collar band), hem, trousers below
       const isTailored = param0;
-      const coatHemY = vPartB.w;
+      const isStriped = step(1.5, vPartB.w);
+      const coatHemY = vPartB.w.sub(isStriped.mul(2.0));
       const chestFront = smoothstep(0.035, 0.075, q.z);
       const opening = q.y.sub(1.33).mul(0.42);
       const shirtV = smoothstep(1.33, 1.35, q.y)
@@ -936,17 +944,20 @@ function createPersonMaterial(pose, detail = 1) {
         .mul(chestFront)
         .mul(isTailored)
         .mul(float(1.0).sub(shirtV));
-      const zip = smoothstep(0.006, 0.0025, abs(q.x)).mul(chestFront).mul(float(1.0).sub(isTailored));
-      const collarBand = smoothstep(1.455, 1.48, q.y).mul(float(1.0).sub(isTailored));
+      const zip = smoothstep(0.006, 0.0025, abs(q.x)).mul(chestFront).mul(float(1.0).sub(isTailored)).mul(float(1.0).sub(isStriped));
+      const collarBand = smoothstep(1.455, 1.48, q.y).mul(float(1.0).sub(isTailored)).mul(float(1.0).sub(isStriped));
       const neckLine = mix(1.5, 1.49, isTailored);
       const neck = smoothstep(neckLine.sub(0.004), neckLine.add(0.004), q.y);
       const hem = smoothstep(coatHemY.sub(0.004), coatHemY.add(0.004), q.y);
       const hemShade = smoothstep(coatHemY.add(0.035), coatHemY, q.y).mul(0.12);
-      const jacketCol = mix(
+      const jacketBase = mix(
         colA.mul(float(1.0).sub(lapel.mul(0.25)).sub(zip.mul(0.4)).sub(collarBand.mul(0.15)).sub(hemShade)),
         colB,
         shirtV
       );
+      const stripes = mix(color(MAIZE), color(MICHIGAN_BLUE), step(0.5, fract(q.y.mul(4.0))));
+      const stripedTop = mix(stripes, color(MICHIGAN_BLUE), smoothstep(1.425, 1.455, q.y));
+      const jacketCol = mix(jacketBase, stripedTop, isStriped);
       // Lamp: backpack straps over the shoulders
       const strap = smoothstep(0.016, 0.01, abs(abs(q.x).sub(0.095))).mul(smoothstep(1.12, 1.16, q.y)).mul(vPack.w);
       outCol.assign(mix(mix(mix(vPartC.xyz, jacketCol, hem), vPack.xyz.mul(0.7), strap), vPartC.xyz, neck));
@@ -970,7 +981,10 @@ function createPersonMaterial(pose, detail = 1) {
       })
       .ElseIf(pId.lessThan(3.5), () => {
         // Sleeves: cuffs (shirt cuff under a tailored jacket; q.x carries `along`)
-        outCol.assign(mix(colA, colB, smoothstep(0.93, 0.96, q.x)));
+        const sleeveBase = mix(colA, colB, smoothstep(0.93, 0.96, q.x));
+        const stripes = mix(color(MAIZE), color(MICHIGAN_BLUE), step(0.5, fract(q.y.mul(4.0))));
+        const stripedSleeve = mix(stripes, color(MICHIGAN_BLUE), smoothstep(0.90, 0.96, q.x));
+        outCol.assign(mix(sleeveBase, stripedSleeve, step(1.5, vPartB.w)));
       })
       .ElseIf(pId.greaterThan(7.5), () => {
         // Lamp: the backpack, a seam round it

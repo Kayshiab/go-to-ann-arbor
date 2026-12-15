@@ -831,6 +831,31 @@ body.hud-minimized .icon-show {
   margin-left: 4px;
 }
 
+.mden-gear-toggle {
+  min-height: 38px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 203, 5, 0.8);
+  border-radius: 999px;
+  color: #ffcb05;
+  background: rgba(0, 39, 76, 0.94);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font: 700 13px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 0.025em;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.mden-gear-toggle:hover,
+.mden-gear-toggle:focus-visible {
+  color: #00274c;
+  background: #ffcb05;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.mden-gear-toggle[hidden] { display: none; }
+
 .mode-switch {
   position: relative;
   display: flex;
@@ -1622,6 +1647,7 @@ body.touch-enabled .tool-label { display: none; }
 body.touch-enabled .hud-bottom-center { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
 body.touch-enabled .mode-label { display: none; }
 body.touch-enabled .mode-btn { width: 48px; height: 48px; padding: 0; justify-content: center; }
+body.touch-enabled .mden-gear-toggle { min-height: 44px; padding: 0 22px; font-size: 14px; }
 body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); right: max(var(--edge), env(safe-area-inset-right)); bottom: auto; }
 body.touch-enabled .cluster { width: 230px; }
 body.touch-enabled .camera-switch { border: 0; }

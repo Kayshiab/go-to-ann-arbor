@@ -35,6 +35,7 @@ import { buildShopSigns } from './shop-signs.js';
 import { setShopTypes } from './shop-types.js';
 import { createShopInteriors } from './shop-interiors.js';
 import { ThirdPersonControllerManager, TRAIN_STEP_DOWN } from './controllers.js';
+import { PERSON_STYLE } from './pedestrians.js';
 import { TUMBLE_DV as TUMBLE_DV_OF_CAR, OTHER_TUMBLE_DV, tumbleBody, tumbleHooks } from './car-tumble.js';
 import { createFlyingTrees, TREE_OFF_DV } from './holidays.js';
 import { TouchControls } from './touch-controls.js';
@@ -1210,6 +1211,13 @@ async function initApp() {
     }
   } catch { /* Missing or unavailable storage does not prevent playing. */ }
 
+  const MDEN_OUTERWEAR_SPOT = { x: 145, z: 1688, interactRadius: 3, toggleRadius: 300 * 0.3048 };
+  let mdenOuterwearEquipped = false;
+  try {
+    mdenOuterwearEquipped = !!load('mdenOuterwear');
+    if (mdenOuterwearEquipped) controllerManager.entities.person.rig.setStyle(PERSON_STYLE.STRIPED);
+  } catch { /* Missing or unavailable storage leaves the player in their default outfit. */ }
+
   function savePlayerState() {
     try {
       // one sitting down is kept where they stood to sit
@@ -1580,6 +1588,7 @@ async function initApp() {
   const elRpm = document.getElementById('hud-rpm');
   const elLocation = document.getElementById('hud-location');
   const elControlsHint = document.getElementById('hud-controls-hint');
+  const mdenGearToggle = document.getElementById('mden-gear-toggle');
   const gamepadControls = new GamepadControls(controllerManager, cameraSystem, {
     onCycleMode: (step) => {
       const modes = ['person', 'car', 'cyclist', 'helicopter', 'kayak'];
@@ -1696,6 +1705,9 @@ async function initApp() {
     if (golf.active) return 'Stop golfing';
     if (fishing.active) return 'Stop fishing';
     if (p.swing) return 'Jump off';
+    if (canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.interactRadius)) {
+      return mdenOuterwearEquipped ? 'Return to normal outfit' : 'Get Michigan gear';
+    }
     if (!p.sitting && teeToPlay(p) >= 0) return 'Play golf';
     if (!p.sitting && spotToFish(p) >= 0) return 'Fish';
     if (trafficSystem.driveBus(p.position.x, p.position.z, 2.5, true)) return 'Drive the bus';
@@ -1707,6 +1719,42 @@ async function initApp() {
     if (c.rack || c.mode === 'cyclist') return 'Ride';
     return 'Get in';
   }
+  function isNearMden(p, radius) {
+    return Math.hypot(p.position.x - MDEN_OUTERWEAR_SPOT.x, p.position.z - MDEN_OUTERWEAR_SPOT.z) <= radius;
+  }
+  function canUseMdenToggle(p) {
+    return controllerManager.activeMode === 'person' && !p.fallen && !p.chute && !p.sitting && !p.swing && !p.onBus
+      && !golf.active && !fishing.active;
+  }
+  function toggleMdenOuterwear() {
+    const p = controllerManager.entities.person;
+    if (mapSystem.isFullMapOpen || !canUseMdenToggle(p) || !isNearMden(p, MDEN_OUTERWEAR_SPOT.toggleRadius)) return;
+    mdenOuterwearEquipped = !mdenOuterwearEquipped;
+    p.rig.setStyle(mdenOuterwearEquipped ? PERSON_STYLE.STRIPED : 0);
+    try { save('mdenOuterwear', mdenOuterwearEquipped); } catch { /* The selected outfit remains for this session. */ }
+    const notice = mdenOuterwearEquipped ? 'Michigan gear on' : 'Back to your normal outfit';
+    showNotice(notice);
+    log(`[M-Den] ${mdenOuterwearEquipped ? 'striped sweatshirt equipped' : 'normal outfit restored'}`);
+    if (mdenGearToggle) {
+      mdenGearToggle.textContent = mdenOuterwearEquipped ? 'Return to normal outfit' : 'Wear Michigan gear';
+      mdenGearToggle.setAttribute('aria-label', mdenGearToggle.textContent);
+    }
+    getInWords = getInNow();
+    renderControlHints(controllerManager.activeMode);
+    touchControls.setGetOutWords(getInWords || 'Get in');
+  }
+  function updateMdenGearToggle() {
+    if (!mdenGearToggle) return;
+    const p = controllerManager.entities.person;
+    const visible = !mapSystem.isFullMapOpen && canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.toggleRadius);
+    mdenGearToggle.hidden = !visible;
+    if (visible) {
+      const labelText = mdenOuterwearEquipped ? 'Return to normal outfit' : 'Wear Michigan gear';
+      if (mdenGearToggle.textContent !== labelText) mdenGearToggle.textContent = labelText;
+      if (mdenGearToggle.getAttribute('aria-label') !== labelText) mdenGearToggle.setAttribute('aria-label', labelText);
+    }
+  }
+  mdenGearToggle?.addEventListener('click', toggleMdenOuterwear);
   // Lamp: a police cruiser's or the ambulance's lights and siren (controllers.js setSiren), L, the pad's up or the
   // touch siren button: on and off while the player drives one, off as they get out or take another (syncSiren, each
   // frame), never saved. Traffic ahead pulls over for it and the police leave a speeding siren be (traffic.js)
@@ -2178,6 +2226,7 @@ async function initApp() {
     if (was === 'person' && golf.active) { golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
+      if (canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.interactRadius)) { toggleMdenOuterwear(); return; }
       const tee = teeToPlay(p);
       if (tee >= 0) { golf.start(tee); return; }
       const spot = spotToFish(p);
@@ -3992,6 +4041,7 @@ async function initApp() {
       }
       const jumping = !!controllerManager.exitJump();
       const getIn = getInNow();
+      updateMdenGearToggle();
       watchBoat();
       if (jumping !== jumpOut || getIn !== getInWords) {
         jumpOut = jumping;
