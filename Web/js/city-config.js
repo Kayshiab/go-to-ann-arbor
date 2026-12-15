@@ -390,6 +390,9 @@ for (const b of BLOCKS) b.district = districtAt(b.cx, b.cz);
 // ---------------------------------------------------------------------------------------------------------------------
 const LANDMARK_SITES = GEO.landmarks;
 const site = (name, fallback) => LANDMARK_SITES[name] || fallback;
+// Outside the Michigan Theater's front doors: DOOR_U (34 m from FACE_A along FACE_A–FACE_B in
+// michigan-theater.js), then 2 m outward onto the sidewalk.
+const THEATER_ENTRANCE_WAYPOINT = { x: 524.3992, z: 21.7928 };
 const POINT_AT = { gallup: { x: 3962, z: 316 } };
 const LANDMARKS = [
   ['stadium', 'Michigan Stadium (The Big House)', 'The Big House', 'Michigan Stadium'],
@@ -424,6 +427,7 @@ LANDMARKS.push({ id: 'amtrak', name: 'Ann Arbor Amtrak Station', short: 'Amtrak'
 // Theater (both by their real places: the city survey's depot, and the alley's gap between the buildings)
 LANDMARKS.push({ id: 'gandy', name: 'The Gandy Dancer', short: 'Gandy Dancer', x: 549, z: -845, district: districtLabel(districtAt(549, -845)) });
 LANDMARKS.push({ id: 'graffiti', name: 'Graffiti Alley', short: 'Graffiti Alley', x: 487, z: 12, district: districtLabel(districtAt(487, 12)) });
+LANDMARKS.push({ id: 'theater', name: 'Michigan Theater', short: 'Michigan Theater', ...THEATER_ENTRANCE_WAYPOINT, district: districtLabel(districtAt(THEATER_ENTRANCE_WAYPOINT.x, THEATER_ENTRANCE_WAYPOINT.z)) });
 // Huron High School on Fuller Rd (by the city survey's outline: OpenStreetMap's point for it sits off the building)
 LANDMARKS.push({ id: 'huron', name: 'Huron High School', short: 'Huron High', x: 3746, z: -205, district: districtLabel(districtAt(3746, -205)) });
 // Places modelled on their own that the map and Teleport didn't name: Nickels Arcade's passage (more-landmarks.js),
@@ -719,6 +723,7 @@ export {
   ROADS,
   LANDMARKS,
   LANDMARK_SITES,
+  THEATER_ENTRANCE_WAYPOINT,
   TELEPORT_LOCATIONS,
   TOWN_BOUNDS,
   inTown,

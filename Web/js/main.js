@@ -11,7 +11,7 @@ import { createPostProcessing } from './post-processing.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { CarRadio } from './radio.js';
 import { carRatios, newGearState, shiftGear, engineRPM } from './gearbox.js';
-import { getLocationLabel, isTypingInField, ROADS, LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
+import { getLocationLabel, isTypingInField, ROADS, LANDMARKS, THEATER_ENTRANCE_WAYPOINT, TELEPORT_LOCATIONS } from './city-config.js';
 import { buildKayakLaunches } from './kayak-launches.js';
 import { buildLivery } from './gallup-livery.js';
 import { buildCityGrid, restoreCityGrid } from './city-grid.js';
@@ -2940,6 +2940,23 @@ async function initApp() {
   // bike racks and bus stops, as small dots once zoomed in (city-map.js drawSpots)
   mapSystem.workSites = (roadWork?.closures || []).map((e) => ({ x: e.sx + e.dx * e.len / 2, z: e.sz + e.dz * e.len / 2 }));
 
+  let theaterQuestActive = false;
+  let theaterQuestCompleted = false;
+  let theaterQuestWaypoint = null;
+  document.getElementById('quest-theater-start')?.addEventListener('click', () => {
+    closePopovers();
+    if (theaterQuestCompleted) {
+      showNotice('Michigan Theater visit already complete', 2);
+      return;
+    }
+    const alreadyActive = theaterQuestActive;
+    theaterQuestActive = true;
+    theaterQuestWaypoint = { ...THEATER_ENTRANCE_WAYPOINT, name: 'Michigan Theater', arrivalRadius: 10 };
+    mapSystem.waypoint = theaterQuestWaypoint;
+    mapSystem.update();
+    if (!alreadyActive) showNotice('Visit the Michigan Theater · route set', 2.5);
+  });
+
   // a fishing spot gone to from the map (its sign, or found by name): on foot, on the spot, facing its water
   function toFishingSpot(x, z) {
     const s = fishing.spotsHere().find((o) => Math.hypot(o.x - x, o.z - z) < 1);
@@ -3696,6 +3713,17 @@ async function initApp() {
     if (trafficSystem.policeHeli && trafficSystem.policeHeli.roofAt !== heliRoofAt) trafficSystem.policeHeli.roofAt = heliRoofAt;
     policeHeliHome();
     mapSystem.setPoliceHeli?.(trafficSystem.policeHeli?.active && !trafficSystem.policeHeli.leaving ? trafficSystem.policeHeli.position : null);
+    if (theaterQuestActive && theaterQuestWaypoint) {
+      const p = controllerManager.getActiveEntity().position;
+      const distance = Math.hypot(p.x - theaterQuestWaypoint.x, p.z - theaterQuestWaypoint.z);
+      if (Number.isFinite(distance) && distance <= theaterQuestWaypoint.arrivalRadius) {
+        theaterQuestActive = false;
+        theaterQuestCompleted = true;
+        if (mapSystem.waypoint === theaterQuestWaypoint) mapSystem.waypoint = null;
+        theaterQuestWaypoint = null;
+        showNotice('Quest complete · Michigan Theater!', 3.5);
+      }
+    }
     if (!XBOX || radarTick || mapSystem.isFullMapOpen) mapSystem.update();
     placeChampionSign();
     // (by the clock, as the weather is: a frame of play counts at most 0.05 s, and none while the page was hidden)
