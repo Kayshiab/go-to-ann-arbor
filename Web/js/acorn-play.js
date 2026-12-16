@@ -47,6 +47,10 @@ const CLIMB_REACH = 0.7;                                      // m past the trun
 const SQUIRREL_ACTION = { side: 0.5, back: 1.4, y: 0.25, minY: 0.2, lookY: 0.35 }; // Low-Angle Action (cameras.js)
 const SQUIRREL_POV = { z: -0.1, y: 0.42 };                    // First-Person: a squirrel's eyes (cameras.js), kept back far
                                                               // enough that the bark it's against is past the camera's near plane (0.35 m)
+// sitting up (stopped a moment, or at the top of a climb): the body pitched back about its hind hips, the front paws
+// held at its chest, the head and tail turned to stay upright
+const SIT_POSE = { pitch: -0.8, pivot: { y: 0.06, z: -0.16 }, paws: -2.0, head: 0.6, tail: 0.75 };
+const SIT_AFTER = 0.35;            // s stopped before it sits up
 const SQUIRREL_POV_CLIMB = { z: -0.8, y: 0.35 };              // up a trunk: the eye back off the bark, not inside the trunk
 
 // the acorn, a little bigger than life so it reads from the walking camera: a nut and its cap
@@ -158,15 +162,20 @@ function buildSquirrel() {
   for (const sx of [-1, 1]) body.add(part(fur, sx * 0.075, 0.19, -0.12, 0.09, 0.11, 0.12)); // haunches
   body.add(part(white, 0, 0.22, 0.12, 0.1, 0.12, 0.1));          // white chest
   body.add(part(white, 0, 0.15, 0.0, 0.1, 0.06, 0.16));          // and belly
-  body.add(part(fur, 0, 0.39, 0.22, 0.135, 0.13, 0.14));         // head
-  body.add(part(white, 0, 0.335, 0.31, 0.08, 0.065, 0.075));     // white cheeks and chin
-  body.add(part(fur, 0, 0.365, 0.345, 0.058, 0.052, 0.065));     // snout
-  body.add(part(black, 0, 0.375, 0.405, 0.018, 0.014, 0.012));   // nose
+  // the head on its own pivot at the neck, so it stays level when the body sits up
+  const head = new THREE.Group();
+  head.position.set(0, 0.33, 0.17);
+  body.add(head);
+  const onHead = (m) => { m.position.sub(head.position); head.add(m); };
+  onHead(part(fur, 0, 0.39, 0.22, 0.135, 0.13, 0.14));           // head
+  onHead(part(white, 0, 0.335, 0.31, 0.08, 0.065, 0.075));       // white cheeks and chin
+  onHead(part(fur, 0, 0.365, 0.345, 0.058, 0.052, 0.065));       // snout
+  onHead(part(black, 0, 0.375, 0.405, 0.018, 0.014, 0.012));     // nose
   for (const sx of [-1, 1]) {
-    body.add(part(white, sx * 0.072, 0.42, 0.312, 0.04, 0.044, 0.025)); // eye: a pale rim,
-    body.add(part(iris, sx * 0.079, 0.42, 0.32, 0.034, 0.038, 0.022)); // a big brown iris,
-    body.add(part(black, sx * 0.084, 0.42, 0.327, 0.018, 0.02, 0.016)); // the pupil
-    body.add(part(shine, sx * 0.089, 0.434, 0.336, 0.007));            // and a shine
+    onHead(part(white, sx * 0.072, 0.42, 0.312, 0.04, 0.044, 0.025)); // eye: a pale rim,
+    onHead(part(iris, sx * 0.079, 0.42, 0.32, 0.034, 0.038, 0.022)); // a big brown iris,
+    onHead(part(black, sx * 0.084, 0.42, 0.327, 0.018, 0.02, 0.016)); // the pupil
+    onHead(part(shine, sx * 0.089, 0.434, 0.336, 0.007));            // and a shine
     const ear = new THREE.Group();
     ear.position.set(sx * 0.065, 0.49, 0.18); ear.rotation.set(-0.15, 0, -sx * 0.22);
     const outer = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.14, 10), fur);
@@ -174,7 +183,7 @@ function buildSquirrel() {
     const inner = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.1, 10), pink);
     inner.position.set(0, 0.04, 0.014); inner.scale.z = 0.4;
     ear.add(outer, inner);
-    body.add(ear);
+    onHead(ear);
   }
   // legs: each on a pivot at the hip, so it can swing; slim front legs with pale paws, the hind ones longer feet
   const legs = [];
@@ -195,7 +204,7 @@ function buildSquirrel() {
   tailMesh.castShadow = true;
   tail.add(tailMesh);
   body.add(tail);
-  return { root, body, legs, tail };
+  return { root, body, head, legs, tail };
 }
 
 // a buried acorn's mound: a low dome of turned earth, a bit over a palm across
@@ -516,19 +525,43 @@ export class AcornPlay {
     const sq = this.squirrel;
     sq.root.visible = this.cameraSystem?.activePresetId !== 'pov';
     sq.root.position.copy(p.position);
+    // sitting up: stopped on the ground a moment, or at the top of a climb (SIT_POSE). Up there it also turns from
+    // the bark to perch upright facing out, as on a branch (perch); coming down, it turns back to cling
+    const c = p.climbing, atTop = !!c && c.y >= c.top - 0.05;
+    const still = !c && !p.jumping && Math.abs(p.speed || 0) < 0.25;
+    this.stillFor = still ? (this.stillFor || 0) + dt : 0;
+    const ease = (v, to, rate) => v + (to - v) * (1 - Math.exp(-dt * rate));
+    this.sit = ease(this.sit || 0, atTop || this.stillFor > SIT_AFTER ? 1 : 0, 7);
+    this.perch = ease(this.perch || 0, atTop ? 1 : 0, 5);
+    if (!c) this.perch = 0;
+    const s = this.sit, perch = this.perch;
+    if (c && perch > 0) {
+      // out from the bark a little, so the tail behind it clears the trunk
+      const dx = p.position.x - c.x, dz = p.position.z - c.z, d = Math.hypot(dx, dz) || 1;
+      sq.root.position.x += (dx / d) * 0.22 * perch; sq.root.position.z += (dz / d) * 0.22 * perch;
+    }
     // up a trunk: turned head-up, belly to the bark (heading faces the trunk; then pitched back a quarter turn)
     sq.root.rotation.order = 'YXZ';
-    sq.root.rotation.y = p.heading;
-    sq.root.rotation.x = p.climbing ? -Math.PI / 2 : 0;
+    sq.root.rotation.y = p.heading + Math.PI * perch;
+    sq.root.rotation.x = c ? -Math.PI / 2 * (1 - perch) : 0;
     if (!this.shownOnce) { this.shownOnce = true; log(`[acorns] squirrel drawn at ${p.position.x.toFixed(1)}, ${p.position.y.toFixed(1)}, ${p.position.z.toFixed(1)}, visible: ${sq.root.visible}, in the scene: ${!!sq.root.parent}`); }
     const run = Math.min(1, Math.abs(p.speed || 0) / 8);
     this.gait = (this.gait || 0) + dt * (4 + 14 * run);
     const g = this.gait;
-    sq.body.position.y = Math.abs(Math.sin(g)) * 0.07 * run;
-    sq.body.rotation.x = Math.sin(g) * 0.12 * run; // rocking nose-down, tail-down as it bounds
-    for (let i = 0; i < 4; i++) sq.legs[i].rotation.x = Math.sin(g + (i < 2 ? 0 : Math.PI)) * 0.9 * run;
-    // the tail sways when still, and streams out behind (lower, further back) when running
-    sq.tail.rotation.x = -0.15 * Math.sin(this.t * 2.5) * (1 - run) - 0.55 * run;
+    // the body pitched about its hind hips: rocking nose-down, tail-down as it bounds, or back on its haunches to sit
+    const pitch = Math.sin(g) * 0.12 * run * (1 - s) + SIT_POSE.pitch * s, P = SIT_POSE.pivot;
+    const cos = Math.cos(pitch), sin = Math.sin(pitch);
+    sq.body.rotation.x = pitch;
+    sq.body.position.set(0, P.y - (P.y * cos - P.z * sin) + Math.abs(Math.sin(g)) * 0.07 * run * (1 - s), P.z - (P.y * sin + P.z * cos));
+    // the legs swing as it runs; sitting, the front paws come up to its chest and the hind legs stay under it
+    for (let i = 0; i < 4; i++) {
+      const swing = Math.sin(g + (i < 2 ? 0 : Math.PI)) * 0.9 * run;
+      sq.legs[i].rotation.x = swing * (1 - s) + (i < 2 ? SIT_POSE.paws : -SIT_POSE.pitch) * s;
+    }
+    sq.head.rotation.x = SIT_POSE.head * s; // the face kept about level
+    // the tail sways when still, and streams out behind (lower, further back) when running; sitting, it rests up
+    // along the back
+    sq.tail.rotation.x = (-0.15 * Math.sin(this.t * 2.5) * (1 - run) - 0.55 * run) * (1 - s) + (SIT_POSE.tail + 0.06 * Math.sin(this.t * 2.5)) * s;
     sq.tail.rotation.z = 0.12 * Math.sin(this.t * 1.7) * (1 - run);
     // the town's scene doesn't work out its objects' world matrices each frame (main.js: matrixWorldAutoUpdate off
     // once it's built), so what moves updates its own, as the player's car, bike and boat do (controllers.js)

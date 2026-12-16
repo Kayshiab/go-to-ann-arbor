@@ -152,11 +152,16 @@ try {
     await hold('KeyW', 'w', 6000);
     const c3 = await page(`return { y: p.position.y, top: p.climbing?.top };`);
     check('Stops at the top', Math.abs(c3.y - c3.top) < 0.05, `${c3.y.toFixed(2)} vs top ${c3.top?.toFixed(2)}`);
+    await sleep(1500);
+    const c3b = await page(`return { sit: A.sit, perch: A.perch };`);
+    check('At the top it perches, sitting up', c3b.sit > 0.9 && c3b.perch > 0.9, `sit ${c3b.sit?.toFixed(2)}, perch ${c3b.perch?.toFixed(2)}`);
     await press('Space', ' ');
     await sleep(2500);
     const c4 = await page(`return { climbing: !!p.climbing, y: p.position.y, floor: A.floor(p.position.x, p.position.z), povZ: p.pov?.z };`);
     check('Space jumps off the tree', !c4.climbing);
     check('Lands back on the ground', Math.abs(c4.y - c4.floor) < 0.4, `${(c4.y - c4.floor).toFixed(2)} m over it`);
+    const c5 = await page(`return { sit: A.sit, perch: A.perch, speed: Math.abs(p.speed || 0) };`);
+    check('Stopped on the ground it sits up', c5.sit > 0.9 && c5.perch === 0, `sit ${c5.sit?.toFixed(2)}, speed ${c5.speed.toFixed(2)}`);
     check('First-Person eye back to normal off the tree', c4.povZ > -0.5, `pov z ${c4.povZ}`);
   }
 
