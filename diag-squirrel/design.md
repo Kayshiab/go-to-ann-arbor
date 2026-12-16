@@ -35,10 +35,10 @@ The code is `Web/js/acorn-play.js` (`AcornPlay`), with hooks in `main.js`, `cont
 
 ## 3. Looks and moving
 
-- **The squirrel:** a tan cartoon squirrel with a white chest, belly, cheeks and front paws, big brown eyes, tall pink-lined ears and one big bushy plume of a tail sweeping up behind it (`buildSquirrel()`, `fluffyTail()`). It replaces the walking person while you're one; in First-Person it's hidden.
+- **The squirrel:** a tan cartoon squirrel with a white chest, belly, cheeks and front paws, big brown eyes, tall pink-lined ears and one big bushy plume of a tail sweeping up behind it (`buildSquirrel()`, `fluffyTail()`). It's drawn a little over life size (`SQUIRREL_SIZE` 0.45 of the model: a body about 30 cm long, about knee-high to a person when it sits up), in proportion to the people and trees. It replaces the walking person while you're one; in First-Person it's hidden.
 
-- **Speed:** 0.45× walking, about 3.7 m/s (8 mph). It can never go past 4.5 m/s (10 mph, `p.speedCap`), even with a boost. The speed panel reads **Squirrel** instead of Pedestrian (`p.label`).
-- **Trunks are solid at their real girth:** the squirrel stops 0.55 m from the bark (`p.solidTrunks`, `p.trunkGap`).
+- **Speed:** 0.6× walking, about 4.9 m/s (11 mph). It can never go past 6 m/s (13 mph, `p.speedCap`), even with a boost. The speed panel reads **Squirrel** instead of Pedestrian (`p.label`).
+- **Trunks are solid at their real girth:** the squirrel stops 0.3 m from the bark (`p.solidTrunks`, `p.trunkGap`).
 - **Sitting up:** stopped for about a third of a second, the squirrel sits back on its haunches. Its front paws come up to its chest, its head stays level and its tail rests up along its back.
 
 ### Cameras
@@ -46,18 +46,18 @@ V cycles the three follow views. All three are at squirrel height while you're a
 
 | View | As a squirrel | Up a trunk |
 |---|---|---|
-| Chase | d 2.6, h 1.2, target y -1.0 (`p.walkCam`) | d 3.4, h 1.1, y -0.7, further back so the trunk doesn't fill the view |
-| Low-Angle Action | `p.actionCam` side 0.5, back 1.4, y 0.25 | same |
-| First-Person | eye at z -0.1, y 0.42 (`p.pov`); the model is hidden | eye pulled back off the bark, z -0.8 |
+| Chase | d 1.7, h 0.9, target y -2.9 (`p.walkCam`; the camera aims 5.2 m ahead, so it's aimed low to keep the small squirrel in frame) | d 2.4, h 0.5, y -2.1, further back so the trunk doesn't fill the view |
+| Low-Angle Action | `p.actionCam` side 0.35, back 1.0, y 0.15 | same |
+| First-Person | eye at z -0.05, y 0.2 (`p.pov`); the model is hidden | eye pulled back off the bark, z -0.8 |
 
 ## 4. Trees and climbing
 
 - **Which trees:** the trunks the town draws (`treeField.obstacles()`) that fall inside the walls. The City's tree survey has none on the Diag, because it's University land.
 - **Trees load as you get near them**, on every device. If you become a squirrel from across town, there may be no trees yet, so the list is looked for again every second (`refreshTrees()`).
-- **Starting:** within 0.7 m of a trunk's side, the F hint reads **"Climb"**. Press F.
+- **Starting:** within 0.5 m of a trunk's side, the F hint reads **"Climb"**. Press F.
 - **On the trunk:**
-  - Forward climbs up and back climbs down, at 2 m/s (3 m/s with a boost).
-  - ←/→ go around the trunk.
+  - Forward climbs up and back climbs down, at 2.5 m/s (3.5 m/s with a boost).
+  - ←/→ go around the trunk, to the left and right as the camera sees it.
   - The top is 60% of the tree's height, where the canopy starts.
   - The squirrel clings head-up, belly to the bark.
 - **At the top:** it turns away from the trunk and perches upright, sitting up, as if on a branch. Climbing back down, it turns back to cling.
@@ -74,7 +74,7 @@ V cycles the three follow views. All three are at squirrel height while you're a
   - You can only reach them by climbing.
   - They don't vanish. A taken one grows back after 45 s, up another of the trees.
 - **Picking up:** walk within 1.5 m of a ground acorn. A tree acorn needs to be within 1.5 m in 3D, so you have to climb to it.
-- Acorns glint now and then so they're easy to spot. They're drawn as two instanced meshes (nut and cap), which keeps them cheap on phones.
+- Acorns are about 8 cm long, larger than life so they're seen, but in proportion to the squirrel. They glint now and then so they're easy to spot. They're drawn as two instanced meshes (nut and cap), which keeps them cheap on phones.
 
 ## 6. Cheeks, eating and burying
 
@@ -87,7 +87,7 @@ These work any time you're on foot, as a squirrel or a person.
 | Buried | Yes: kept (`acornBuried`) until you dig it up |
 
 - **Cheeks:** every acorn you pick up goes in, up to 5. With full cheeks you can't pick up more ("Cheeks full! Bury some (U) or eat one (Y)").
-- **Eat (Y):** one acorn gives 6 s of speed (×1.5). As a squirrel it's still capped at 4.5 m/s, which is just faster than a dog.
+- **Eat (Y):** one acorn gives 6 s of speed (×1.5). As a squirrel it's still capped at 6 m/s, which is just faster than a dog.
 - **Bury or dig (U):** buries one at your feet as a small mound, or digs up the mound you're standing on.
   - **Only on grass.** Not on the walks, streets or plazas. Grass is a lawn from the town's map less the paving laid over it (`yards.js`, the same shapes the ground is drawn from). Off the grass the Bury hint and the shovel button hide, and U says "Acorns only go in the grass. Find some lawn!". Digging up works wherever a mound is.
   - At most 30 buried at once.
@@ -117,7 +117,7 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 
 ## 7. Dogs
 
-- Walkers' dogs chase a running squirrel that comes within 9 m. They run at 4.2 m/s, a little faster than the squirrel but slower than one boosted by an acorn, for up to 7 s, and never more than 35 m from their owner (`crowd-props.js` `dogChase`).
+- Walkers' dogs chase a running squirrel that comes within 9 m. They run at 5.4 m/s, a little faster than the squirrel but slower than one boosted by an acorn, for up to 7 s, and never more than 35 m from their owner (`crowd-props.js` `dogChase`).
 - **Caught:** one acorn spills from your cheeks, to grab back. With empty cheeks it's just a fright. The dog then goes back to its owner and rests for 20 s.
 - **Up a tree you're safe:** the dog waits at the foot.
 - While you're a squirrel, more walkers near the Diag have dogs: within 320 m of it, at least 45% of the walkers out strolling have one (half that in rain or snow), instead of the usual few, which depend on the time of day (`pedestrian-system.js` `dressFor`).
@@ -146,14 +146,15 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 **Moving and the walls**
 - [X] You can't leave in any direction, and there's no jitter at a wall
 - [X] You stop at tree trunks, not inside them
-- [X] It runs about 8 mph (10 mph boosted), and the speed panel says Squirrel
+- [X] It runs about 11 mph (13 mph boosted), and the speed panel says Squirrel
+- [ ] Its size looks right next to people and trees
 - [X] Stopping, the squirrel sits up; moving again, it drops back to all fours smoothly
 - [X] V cycles Chase, Low-Angle Action and First-Person, all at squirrel height. In First-Person the model isn't in the way
 - [X] Out of squirrel mode, all three views are exactly as before
 
 **Climbing**
 - [X] Next to a trunk, the hint reads "Climb", and F climbs
-- [X] Forward and back go up and down, ←/→ go around, and you stop at the top and the ground
+- [X] Forward and back go up and down, ← goes round to the left and → to the right, and you stop at the top and the ground
 - [X] At the top, it turns out and perches sitting up; going down, it turns back to the bark
 - [X] F or Space jumps off and lands you at the foot
 - [X] All three camera views work on the trunk
