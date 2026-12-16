@@ -324,7 +324,10 @@ html.mac-window .hud-top-right { top: 58px; }
 
 .rps-countdown { padding-inline: 8px; font-variant-numeric: tabular-nums; }
 .rps-result { margin: 0; padding: 8px 12px; }
-.rps-moves button[aria-pressed="true"] { background: var(--hover); }
+.rps-moves button[aria-pressed="true"] {
+  color: var(--taxi);
+  box-shadow: inset 0 0 0 1px var(--taxi);
+}
 
 .hud-bottom-right {
   right: var(--edge);

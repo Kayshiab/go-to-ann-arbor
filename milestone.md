@@ -14,9 +14,9 @@ Use the single-controller approach in [DESIGN.md](DESIGN.md). Serve `Web` with `
 
 - **Files** — Round controller, `Web/js/main.js`, minigame HUD, and controller tests.
 - **Dependencies** — Milestone 1.
-- **Functionality** — Use the last move, ignore duplicates, reject late moves, score timeouts as losses, clear the result after two seconds, and enforce both Start Game lockouts.
-- **Acceptance** — A round resolves once. After the result clears, a fresh Start Game click starts the next round.
-- **Verify** — Use fixed moves and timestamps to check selection changes, repeats, timeouts, and both deadlines. Repeat the round in Chrome and check the two lockout phases.
+- **Functionality** — Use the last move, ignore duplicates, reject late moves, score timeouts as losses, reveal the NPC’s move alongside the result (including on timeout), clear both after two seconds, and enforce both Start Game lockouts.
+- **Acceptance** — A round resolves once and shows the NPC’s move with the outcome. After the result clears, a fresh Start Game click starts the next round.
+- **Verify** — Use fixed moves and timestamps to check selection changes, repeats, timeouts, and both deadlines. Repeat the round in Chrome and check the NPC move reveal and both lockout phases.
 
 ## 3. Stop nearby NPCs and lock player movement · 20 min
 

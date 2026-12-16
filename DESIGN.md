@@ -10,12 +10,12 @@ Pedestrians currently walk around the player. The goal is to let an on-foot play
 
 - Each nearby NPC stops independently within 1 m of the player on the ground plane, shows **Start Game** overhead, and resumes walking when the player leaves.
 - Start Game selects that NPC, locks movement, and shows **Rock**, **Paper**, and **Scissor** above the existing bottom button with a five-second countdown. The latest choice counts. Clicking the same move again has no effect.
-- At expiry, compare the player’s choice with one random NPC move. Show **You win**, **You lose**, or **tie**. No choice means **You lose**. Restore movement immediately and clear the result after two seconds.
+- At expiry, compare the player’s choice with one random NPC move. Show **You win**, **You lose**, or **tie** alongside the NPC’s move. No choice means **You lose**, and the NPC’s move is still shown. Restore movement immediately and clear the result after two seconds.
 - Nearby prompts stay visible. Ignore Start Game clicks during the round and result display. Another round requires a fresh click after the result clears.
 
 **Architecture, responsibilities, and data flow.** One minigame controller owns the round in the existing browser game loop. Pedestrians supply proximity and head positions. The HUD renders prompts and forwards clicks. The loop supplies monotonic time. The player controller reads the movement lock, and the HUD reads the countdown and result.
 
-**Data.** One in-memory record holds the phase (`idle`, `playing`, `result`), opponent reference, latest choice, round deadline, result, and result expiry. Proximity comes from live positions. No persistent storage is needed.
+**Data.** One in-memory record holds the phase (`idle`, `playing`, `result`), opponent reference, latest choice, round deadline, NPC move, result, and result expiry. Proximity comes from live positions. No persistent storage is needed.
 
 ## 3. Alternatives
 
@@ -36,4 +36,4 @@ A standalone round engine with world and HUD adapters would make full rounds eas
 
 **Implementation order.** Verify the base game in Chrome. Add NPC proximity and prompts, then wire round logic, movement, and HUD. Test before adding **Exit**, which immediately restores the pre-start interaction state. The “ready, Go” and “Rock, Paper, Scissor” cues are optional. Early resolution and hiding other prompts are deferred.
 
-**Testing and acceptance.** Use fixed moves and timestamps to verify all outcomes, timeout, the latest choice, and both deadlines. In Chrome, verify two NPCs stop and resume independently, player movement locks and returns, the result stays visible for two seconds, and a fresh Start Game click is required after both lockouts. Verify reset and opponent removal release the lock.
+**Testing and acceptance.** Use fixed moves and timestamps to verify all outcomes, timeout, the latest choice, and both deadlines. In Chrome, verify two NPCs stop and resume independently, player movement locks and returns, the result and NPC move stay visible for two seconds, and a fresh Start Game click is required after both lockouts. Verify reset and opponent removal release the lock.

@@ -2741,6 +2741,7 @@ async function initApp() {
   const rpsCountdown = document.getElementById('rps-countdown');
   const rpsResult = document.getElementById('rps-result');
   const rpsButtons = rpsMoves.querySelectorAll('button');
+  const rpsMoveLabels = Object.fromEntries(Array.from(rpsButtons, button => [button.dataset.rpsMove, button.textContent]));
   const rpsListeners = new AbortController();
   const rpsHead = new THREE.Vector3(), rpsHeadRotation = new THREE.Quaternion();
   let rpsCandidate = null;
@@ -2777,11 +2778,11 @@ async function initApp() {
       const seconds = String(Math.ceil((round.deadline - now) / 1000));
       if (rpsCountdown.textContent !== seconds) rpsCountdown.textContent = seconds;
       for (const button of rpsButtons) {
-        button.disabled = round.choice !== null;
         button.setAttribute('aria-pressed', String(round.choice === button.dataset.rpsMove));
       }
-    } else if (round && rpsResult.textContent !== round.result) {
-      rpsResult.textContent = round.result;
+    } else if (round) {
+      const resultText = `${round.result} · NPC chose ${rpsMoveLabels[round.npcMove]}`;
+      if (rpsResult.textContent !== resultText) rpsResult.textContent = resultText;
     }
 
     rpsCandidate = null;

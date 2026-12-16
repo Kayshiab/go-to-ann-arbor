@@ -13,7 +13,13 @@ Deno.test('a selected move resolves once at the five-second deadline', () => {
   assert.equal(game.update(5099).phase, 'playing');
   assert.equal(draws, 0);
   assert.equal(game.update(5100).result, 'You win');
-  assert.equal(game.update(7500).result, 'You win');
+  assert.equal(game.update(7099).result, 'You win');
+  assert.equal(game.start({}, 7099), false);
+  assert.equal(game.update(7100), null);
+  const nextOpponent = {};
+  assert.equal(game.start(nextOpponent, 7100), true);
+  assert.equal(game.round.opponent, nextOpponent);
+  assert.equal(game.round.choice, null);
   assert.equal(draws, 1);
 });
 
@@ -28,12 +34,14 @@ Deno.test('each move pairing produces the expected result', () => {
       const game = new RockPaperScissor(() => (index + 0.5) / results.length);
       game.start(opponent, 0);
       game.select(move, 10);
-      assert.equal(game.update(5000).result, result, `${move} vs NPC move ${index}`);
+      const round = game.update(5000);
+      assert.equal(round.result, result, `${move} vs NPC move ${index}`);
+      assert.equal(round.npcMove, ['rock', 'paper', 'scissor'][index]);
     }
   }
 });
 
-Deno.test('invalid starts and move clicks do not change the round', () => {
+Deno.test('the latest valid move counts and duplicate clicks are ignored', () => {
   const game = new RockPaperScissor(() => 0);
 
   assert.equal(game.select('rock', 0), false);
@@ -42,17 +50,21 @@ Deno.test('invalid starts and move clicks do not change the round', () => {
   assert.equal(game.start({}, 100), false);
   assert.equal(game.select('unknown', 100), false);
   assert.equal(game.select('constructor', 100), false);
-  assert.equal(game.select('paper', 4999), true);
-  assert.equal(game.select('scissor', 4999), false);
+  assert.equal(game.select('scissor', 100), true);
+  assert.equal(game.select('paper', 4998), true);
+  assert.equal(game.select('paper', 4999), false);
   assert.equal(game.select('rock', 5000), false);
   assert.equal(game.update(5010).result, 'You win');
   assert.equal(game.select('rock', 5100), false);
 });
 
-Deno.test('late input is rejected before a delayed update and an empty round clears', () => {
-  const game = new RockPaperScissor(() => assert.fail('No NPC draw without a player move in milestone 1'));
+Deno.test('a timeout reveals the NPC move and displays a loss for two seconds', () => {
+  const game = new RockPaperScissor(() => 0);
   assert.equal(game.start(opponent, 0), true);
   assert.equal(game.select('paper', 5000), false);
-  assert.equal(game.update(5200), null);
-  assert.equal(game.start(opponent, 5300), true);
+  const round = game.update(5200);
+  assert.equal(round.result, 'You lose');
+  assert.equal(round.npcMove, 'rock');
+  assert.equal(game.update(7199), round);
+  assert.equal(game.update(7200), null);
 });
