@@ -147,7 +147,7 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 - [X] You can't leave in any direction, and there's no jitter at a wall
 - [X] You stop at tree trunks, not inside them
 - [X] It runs about 11 mph (13 mph boosted), and the speed panel says Squirrel
-- [ ] Its size looks right next to people and trees
+- [X] Its size looks right next to people and trees
 - [X] Stopping, the squirrel sits up; moving again, it drops back to all fours smoothly
 - [X] V cycles Chase, Low-Angle Action and First-Person, all at squirrel height. In First-Person the model isn't in the way
 - [X] Out of squirrel mode, all three views are exactly as before
@@ -170,9 +170,9 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 - [X] Y eats one and you're faster for about 6 s, as a squirrel and as a person
 - [X] U buries one on the grass (a mound appears), but not on a walk or street; U on a mound digs it up
 - [X] Cheeks and mounds are still there after a page reload
-- [X] As a squirrel, knocked down or caught by a dog, your acorns spill and can be grabbed back (as a person, a knockdown loses them)aw
+- [X] As a squirrel, knocked down or caught by a dog, your acorns spill and can be grabbed back (as a person, a knockdown loses them)
 
 **Dogs**
 - [X] A dog chases you when you run near it, and gives up after a few seconds
-- [ ] Up a tree, the dog waits at the foot and doesn't catch you
+- [X] Up a tree, the dog waits at the foot and doesn't catch you
 
