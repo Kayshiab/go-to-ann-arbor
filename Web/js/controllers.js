@@ -3328,7 +3328,7 @@ class ThirdPersonControllerManager {
     }
   }
 
-  update(dt, elapsed, focusPos = null) {
+  update(dt, elapsed, focusPos = null, personMovementLocked = false) {
     const heli = this.entities.helicopter;
     // the rotors turn while it's flown or still coming down on its own, and wind down once it stands empty on its floor
     const flying = this.activeMode === 'helicopter' || heli.coasting
@@ -3345,7 +3345,7 @@ class ThirdPersonControllerManager {
     if (boat?.wake && !(this.activeMode === 'kayak' && boat.boat === 'motorboat')) boat.wake.update(dt);
 
     if (this.activeMode === 'person') {
-      this.updatePerson(dt, elapsed);
+      this.updatePerson(dt, personMovementLocked);
       const p = this.entities.person;
       if (!p.riding && !p.sitting && !p.swing && !p.golf && !p.fishing && !p.onBus) this.trainStrike(p, 0.4);
     } else if (this.entities.person.riding) {
@@ -3961,7 +3961,7 @@ class ThirdPersonControllerManager {
     return o;
   }
 
-  updatePerson(dt) {
+  updatePerson(dt, movementLocked = false) {
     if (dt <= 0) return;
     const p = this.entities.person;
     // lined up over a golf ball (golf-play.js places and poses them)
@@ -4008,6 +4008,10 @@ class ThirdPersonControllerManager {
       p.speed = p.verticalVel = 0;
       this.personRoof(p.position.x, p.position.z, p.position.y);
       p.position.y = this.personFloor(p.position.x, p.position.z);
+      return;
+    }
+    if (movementLocked) {
+      p.speed = p.verticalVel = 0;
       return;
     }
     // in water over their head they swim: slower, turning slower, held at the surface; out where it's shallow again

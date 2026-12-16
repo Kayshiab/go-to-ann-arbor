@@ -4242,7 +4242,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   }
 
   function update(dt, elapsed, focusPos = null, playerEntity = null, activeMode = 'car', camera = null, camera2 = null,
-    playerEntity2 = null, activeMode2 = null) {
+    playerEntity2 = null, activeMode2 = null, rpsPosition = null, rpsMovementLocked = false) {
     lastClock = clock; // (the frame before's: what a vehicle checked then was seen then)
     clock = elapsed;
     // (the jaywalkers' crossings, done with)
@@ -4485,7 +4485,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     updateTrafficLights();
 
     // 2. Pedestrians
-    pedestrianSystem.update(dt, elapsed, focusX, focusZ, jump, hasView, activeMode);
+    pedestrianSystem.update(dt, elapsed, focusX, focusZ, jump, hasView, activeMode, rpsPosition, rpsMovementLocked);
 
     // 3. Collision sparks, including the player's own impacts against buildings
     if (playerEntity && playerEntity.lastCollisionSpark) {

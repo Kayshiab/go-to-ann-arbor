@@ -8,7 +8,7 @@ Pedestrians currently walk around the player. The goal is to let an on-foot play
 
 **Functional requirements**
 
-- Each nearby NPC stops independently within 1 m of the player on the ground plane, shows **Start Game** overhead, and resumes walking when the player leaves.
+- Each eligible NPC stops independently within 1 m of the player on the ground plane, shows **Start Game** overhead when in view, and resumes walking when the player leaves. Seated NPCs, NPCs on crossing routes, and NPCs recovering from a dive or knockdown keep their existing behavior.
 - Start Game selects that NPC, locks movement, and shows **Rock**, **Paper**, and **Scissor** above the existing bottom button with a five-second countdown. The latest choice counts. Clicking the same move again has no effect.
 - At expiry, compare the player’s choice with one random NPC move. Show **You win**, **You lose**, or **tie** alongside the NPC’s move. No choice means **You lose**, and the NPC’s move is still shown. Restore movement immediately and clear the result after two seconds.
 - Nearby prompts stay visible. Ignore Start Game clicks during the round and result display. Another round requires a fresh click after the result clears.

@@ -81,7 +81,7 @@
     })();
   </script>
   <script type="module" src="./js/main.js"></script>
-  <link rel="stylesheet" href="./css/style.css?v=20261031-titlebar" />
+  <link rel="stylesheet" href="./css/style.css?v=20261216-rps" />
 </head>
 <body>
   <!-- Icon sprite (24 × 24 stroke icons, drawn in currentColor) -->
@@ -269,7 +269,9 @@
     </aside>
   </div>
 
-  <button id="rps-start" class="tool-btn panel" type="button" hidden>Start Game</button>
+  <template id="rps-start-template">
+    <button class="rps-start tool-btn panel" type="button">Start Game</button>
+  </template>
 
   <!-- Bottom-Center: Third-Person Mode Switcher & Controls Guide -->
   <footer class="hud hud-bottom-center">

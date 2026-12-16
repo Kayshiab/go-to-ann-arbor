@@ -2736,7 +2736,8 @@ async function initApp() {
   }
 
   const rockPaperScissor = new RockPaperScissor(random);
-  const rpsStart = document.getElementById('rps-start');
+  const rpsPromptTemplate = document.getElementById('rps-start-template');
+  const rpsPrompts = new Map();
   const rpsMoves = document.getElementById('rps-moves');
   const rpsCountdown = document.getElementById('rps-countdown');
   const rpsResult = document.getElementById('rps-result');
@@ -2744,33 +2745,25 @@ async function initApp() {
   const rpsMoveLabels = Object.fromEntries(Array.from(rpsButtons, button => [button.dataset.rpsMove, button.textContent]));
   const rpsListeners = new AbortController();
   const rpsHead = new THREE.Vector3(), rpsHeadRotation = new THREE.Quaternion();
-  let rpsCandidate = null;
-
-  function rpsDistanceSquared(pedestrian) {
-    if (!pedestrian?.placed || pedestrian.seat || pedestrian.ragdoll || !pedestrian.rig.placed) return Infinity;
+  function rpsInRange(pedestrian) {
     const { x, z } = controllerManager.entities.person.position;
-    return (x - pedestrian.x) ** 2 + (z - pedestrian.z) ** 2;
+    return (x - pedestrian.x) ** 2 + (z - pedestrian.z) ** 2 <= 1;
   }
 
   function rpsCanInvite() {
     const person = controllerManager.entities.person;
     return controllerManager.activeMode === 'person' && person.grounded && !person.riding && !person.onBus
-      && !person.fallen && !person.golf && !person.fishing && !split.drawn && !mapSystem.isFullMapOpen
+      && !person.fallen && !person.sitting && !person.swing && !person.golf && !person.fishing
+      && !person.swimming && !person.chute && !split.drawn && !mapSystem.isFullMapOpen
       && !document.body.classList.contains('hud-minimized');
   }
 
-  rpsStart.addEventListener('click', () => {
-    if (rpsCanInvite() && rpsDistanceSquared(rpsCandidate) <= 1) {
-      rockPaperScissor.start(rpsCandidate, performance.now());
-    }
-  }, { signal: rpsListeners.signal });
   for (const button of rpsButtons) {
     button.addEventListener('click', () => rockPaperScissor.select(button.dataset.rpsMove, performance.now()),
       { signal: rpsListeners.signal });
   }
 
-  function updateRockPaperScissor(now) {
-    const round = rockPaperScissor.update(now);
+  function renderRockPaperScissor(round, now) {
     const playing = round?.phase === 'playing';
     rpsMoves.hidden = !playing;
     rpsResult.hidden = round?.phase !== 'result';
@@ -2785,31 +2778,52 @@ async function initApp() {
       if (rpsResult.textContent !== resultText) rpsResult.textContent = resultText;
     }
 
-    rpsCandidate = null;
-    if (!round && rpsCanInvite()) {
-      const camera = cameraSystem.camera;
-      let closest = 1;
-      let screenX, screenY;
+    const visiblePrompts = new Set();
+    if (rpsCanInvite()) {
+      const box = renderer.domElement.getBoundingClientRect();
+      const placed = [];
       for (const pedestrian of trafficSystem.peds) {
-        const distance = rpsDistanceSquared(pedestrian);
-        if (!Number.isFinite(distance) || distance > closest) continue;
+        if (!pedestrian.rpsPaused || !pedestrian.rig.placed || !rpsInRange(pedestrian)) continue;
         pedestrian.rig.headTransform(rpsHead, rpsHeadRotation);
         rpsHead.y += 0.3;
-        rpsHead.project(camera);
+        rpsHead.project(cameraSystem.camera);
         const clipDistance = Math.max(Math.abs(rpsHead.x), Math.abs(rpsHead.y), Math.abs(rpsHead.z));
         if (!Number.isFinite(clipDistance) || clipDistance > 1) continue;
-        rpsCandidate = pedestrian;
-        closest = distance;
-        screenX = rpsHead.x;
-        screenY = rpsHead.y;
-      }
-      if (rpsCandidate) {
-        const box = renderer.domElement.getBoundingClientRect();
-        rpsStart.style.left = `${box.left + (screenX * 0.5 + 0.5) * box.width}px`;
-        rpsStart.style.top = `${box.top + (0.5 - screenY * 0.5) * box.height}px`;
+
+        let button = rpsPrompts.get(pedestrian);
+        if (!button) {
+          button = rpsPromptTemplate.content.firstElementChild.cloneNode(true);
+          button.addEventListener('click', () => {
+            if (rpsCanInvite() && pedestrian.placed && pedestrian.rpsPaused && rpsInRange(pedestrian)) {
+              rockPaperScissor.start(pedestrian, performance.now());
+            }
+          });
+          document.body.appendChild(button);
+          rpsPrompts.set(pedestrian, button);
+        }
+        button.disabled = Boolean(round);
+        const width = button.offsetWidth;
+        const height = button.offsetHeight;
+        const headX = box.left + (rpsHead.x * 0.5 + 0.5) * box.width;
+        const x = Math.max(box.left + width / 2, Math.min(box.right - width / 2, headX));
+        let y = box.top + (0.5 - rpsHead.y * 0.5) * box.height;
+        for (const other of placed) {
+          if (Math.abs(x - other.x) < (width + other.width) / 2 && y > other.y - other.height && y - height < other.y) {
+            y = other.y - other.height - 4;
+          }
+        }
+        placed.push({ x, y, width, height });
+        placed.sort((a, b) => b.y - a.y);
+        button.style.left = `${x}px`;
+        button.style.top = `${y}px`;
+        visiblePrompts.add(pedestrian);
       }
     }
-    rpsStart.hidden = !rpsCandidate;
+    for (const [pedestrian, button] of rpsPrompts) {
+      if (visiblePrompts.has(pedestrian)) continue;
+      button.remove();
+      rpsPrompts.delete(pedestrian);
+    }
   }
 
   function endChampionFlyover() {
@@ -3593,7 +3607,10 @@ async function initApp() {
       swingFoci[1] = split.drawn ? split.second?.cm.entities.person.position : null;
       controllerManager.swings.update(dt, swingFoci, swingCreak);
     }
-    controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
+    const rpsNow = performance.now();
+    const rpsRound = rockPaperScissor.update(rpsNow);
+    const rpsMovementLocked = rpsRound?.phase === 'playing';
+    controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null, rpsMovementLocked);
     {
       const cm = controllerManager, look = cm.carLook;
       const mode = cm.activeMode, inCar = mode === 'car' && !cm.entities.car.bike;
@@ -3685,7 +3702,9 @@ async function initApp() {
       cameraSystem.camera,
       split.drawn ? split.second.camera : null,
       split.drawn ? split.second.cm.getActiveEntity() : null,
-      split.drawn ? split.second.cm.activeMode : null
+      split.drawn ? split.second.cm.activeMode : null,
+      rpsCanInvite() ? controllerManager.entities.person.position : null,
+      rpsMovementLocked
     );
     mark('player & traffic');
     highwayTraffic.update(dt, cameraSystem.camera, controllerManager.getActiveEntity(), controllerManager.activeMode);
@@ -3777,7 +3796,7 @@ async function initApp() {
     mapSystem.setPoliceHeli?.(trafficSystem.policeHeli?.active && !trafficSystem.policeHeli.leaving ? trafficSystem.policeHeli.position : null);
     if (!XBOX || radarTick || mapSystem.isFullMapOpen) mapSystem.update();
     placeChampionSign();
-    updateRockPaperScissor(performance.now());
+    renderRockPaperScissor(rpsRound, rpsNow);
     // (by the clock, as the weather is: a frame of play counts at most 0.05 s, and none while the page was hidden)
     if (lightingSystem.activePresetId === 'now' && Date.now() - nowCheckedAt > 60e3) {
       nowCheckedAt = Date.now();
@@ -4106,7 +4125,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); rpsListeners.abort(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); rpsListeners.abort(); for (const button of rpsPrompts.values()) button.remove(); rpsPrompts.clear(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }
