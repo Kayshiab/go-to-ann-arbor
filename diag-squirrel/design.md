@@ -169,13 +169,9 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 - [X] Y eats one and you're faster for about 6 s, as a squirrel and as a person
 - [X] U buries one on the grass (a mound appears), but not on a walk or street; U on a mound digs it up
 - [X] Cheeks and mounds are still there after a page reload
-- [ ] As a squirrel, knocked down or caught by a dog, your acorns spill and can be grabbed back (as a person, a knockdown loses them)
+- [X] As a squirrel, knocked down or caught by a dog, your acorns spill and can be grabbed back (as a person, a knockdown loses them)aw
 
 **Dogs**
-- [ ] A dog chases you when you run near it, and gives up after a few seconds
+- [X] A dog chases you when you run near it, and gives up after a few seconds
 - [ ] Up a tree, the dog waits at the foot and doesn't catch you
 
-**Devices**
-- [ ] On a phone: it loads, the squirrel shows, you can move and climb (touch), and it runs smoothly
-- [ ] On a phone: the acorn and shovel buttons show only as a squirrel with something to eat or bury, and they work
-- [ ] On a gamepad: moving and climbing (X) work, B eats, and the d-pad's left buries or digs

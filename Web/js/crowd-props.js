@@ -32,7 +32,7 @@ function instanced(geo, mat, max, name) {
 // squirrel runs but slower than one boosted by an eaten acorn (acorn-play.js SQUIRREL_MAX), for CHASE_TIME at most (or until it's CHASE_LEASH from its owner); up a tree, the squirrel's
 // safe, and the dog waits at the foot. Then it trots back to heel, and leaves squirrels be for CHASE_REST.
 export const dogChase = { target: null, onCatch: null };
-const CHASE_NOTICE = 9, CHASE_SPEED = 4.2, CHASE_TIME = 7, CHASE_LEASH = 35, CHASE_REST = 20, HEEL_SPEED = 4;
+const CHASE_NOTICE = 9, CHASE_SPEED = 5.4, CHASE_TIME = 7, CHASE_LEASH = 35, CHASE_REST = 20, HEEL_SPEED = 4;
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
 const _one = new THREE.Vector3(1, 1, 1);

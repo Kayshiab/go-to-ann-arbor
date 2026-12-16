@@ -85,10 +85,12 @@ try {
   check('Squirrel button is highlighted', s1.button);
   check('Set down at the middle of the Diag', Math.hypot(s1.x - 839.5, s1.z - 297.5) < 6, `${s1.x.toFixed(1)}, ${s1.z.toFixed(1)}`);
   check('Walls set to the four streets', s1.bounds && s1.bounds.minX === 631 && s1.bounds.maxX === 1126 && s1.bounds.minZ === 124 && s1.bounds.maxZ === 512);
-  check('Speed capped at 4.5 m/s (10 mph)', s1.cap === 4.5 && s1.scale === 0.45);
+  check('Speed capped at 6 m/s (13 mph)', s1.cap === 6 && s1.scale === 0.6);
   check('Trees found in the area', s1.trees > 0, `${s1.trees} trees`);
   check('24 ground acorns and tree acorns out', s1.ground === 24 && s1.inTree > 0, `${s1.ground} ground, ${s1.inTree} in trees`);
   check('Squirrel model in the scene', s1.drawn);
+  const s1s = await page(`return A.squirrel.root.scale.x;`);
+  check('Drawn in proportion, a little over life size', Math.abs(s1s - 0.45) < 1e-6, `scale ${s1s}`);
   const s1l = await page(`await new Promise((r) => setTimeout(r, 500)); return document.getElementById('hud-active-mode')?.dataset.label || document.getElementById('hud-active-mode')?.textContent || '';`);
   check('The speed panel says Squirrel', /squirrel/i.test(s1l), s1l.trim().slice(0, 40));
 
@@ -97,7 +99,7 @@ try {
   await hold('KeyW', 'w', 3000);
   const s2 = await page(`clearInterval(window.__sp); return { max: window.__maxSpeed, moved: Math.hypot(p.position.x - window.__from.x, p.position.z - window.__from.z) };`);
   check('Running moves the squirrel', s2.moved > 3, `${s2.moved.toFixed(1)} m in 3 s`);
-  check('Running pace about 8 mph, at or under the cap', s2.max <= 4.55 && s2.max > 3, `top ${s2.max.toFixed(2)} m/s`);
+  check('Running pace about 11 mph, at or under the cap', s2.max <= 6.05 && s2.max > 4.5, `top ${s2.max.toFixed(2)} m/s`);
 
   // 3. The west wall (S State St): run at it, stay inside
   await page(`cm.teleportActiveTo(633, 300, -Math.PI / 2, null); await new Promise((r) => setTimeout(r, 500));`);
@@ -203,7 +205,7 @@ try {
     // (up: the squirrel runs by, the dog sets off, then it's up a tree a third of a second later)
     const run = (up) => {
       const dogs = m.createDogs(1), d = dogs.take(0.5);
-      const target = m.dogChase.target = { x: 0, z: 0, speed: 3.7, up: false };
+      const target = m.dogChase.target = { x: 0, z: 0, speed: 4.9, up: false };
       m.dogChase.onCatch = () => caught++;
       let closest = Infinity, chased = false;
       for (let f = 0; f < 240; f++) {
@@ -254,7 +256,7 @@ try {
   await page(`window.__maxSpeed = 0; window.__sp = setInterval(() => { window.__maxSpeed = Math.max(window.__maxSpeed, Math.abs(p.speed)); }, 50);`);
   await hold('KeyW', 'w', 2500);
   const k4 = await page(`clearInterval(window.__sp); return { max: window.__maxSpeed };`);
-  check('Boosted squirrel runs faster but still at or under 4.5 m/s', k4.max > 4 && k4.max <= 4.55, `top ${k4.max.toFixed(2)} m/s`);
+  check('Boosted squirrel runs faster but still at or under 6 m/s', k4.max > 5.2 && k4.max <= 6.05, `top ${k4.max.toFixed(2)} m/s`);
   // bury, then dig it back up
   // (onto grass with no mound: acorns are only buried in the grass)
   await page(`

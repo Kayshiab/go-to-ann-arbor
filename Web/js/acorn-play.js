@@ -39,23 +39,26 @@ const RESPAWN_MIN_DIST = 15;       // a fresh one drops from a tree at least thi
 const DEFAULT_TREE_H = 12;         // a tree's height when it isn't known
 const GRAVITY = 9.81;
 // as a squirrel (design §2): faster, and every follow view down at its height (tuned in-game)
-const SQUIRREL_SPEED = 0.45;                                  // times walking's top speed (8.2 m/s → ~3.7 m/s, about 8 mph)
-const SQUIRREL_MAX = 4.5;                                     // m/s (about 10 mph), its pace capped there: an eaten acorn's boost can't push it past
-const SQUIRREL_CHASE = { d: 2.6, h: 1.2, y: -1.0 };           // chaseDistance, chaseHeight, cameraTargetOffset.y (controllers.js p.walkCam)
-const SQUIRREL_CLIMB_CAM = { d: 3.4, h: 1.1, y: -0.7 };       // up a trunk: further back, so the trunk doesn't fill the view
-const TRUNK_GAP = 0.55;                                       // m from the bark the squirrel's middle stops (its nose just short of it)
-const CLIMB_REACH = 0.7;                                      // m past the trunk's side that F climbs it (the trunk stops you ~0.5 m off)
-const SQUIRREL_ACTION = { side: 0.5, back: 1.4, y: 0.25, minY: 0.2, lookY: 0.35 }; // Low-Angle Action (cameras.js)
-const SQUIRREL_POV = { z: -0.1, y: 0.42 };                    // First-Person: a squirrel's eyes (cameras.js), kept back far
+const SQUIRREL_SPEED = 0.6;                                   // times walking's top speed (8.2 m/s → ~4.9 m/s, about 11 mph)
+const SQUIRREL_MAX = 6;                                       // m/s (about 13 mph), its pace capped there: an eaten acorn's boost can't push it past
+// the squirrel model's scale: built about twice life size, drawn a little over life size (its body about 30 cm long,
+// its tail up to about 40 cm) so it's in proportion to the people and the trees
+const SQUIRREL_SIZE = 0.45;
+const SQUIRREL_CHASE = { d: 1.7, h: 0.9, y: -2.9 };  // (cameras.js looks 5.2 m ahead, 1.55 m over y: aimed low, it frames the squirrel)           // chaseDistance, chaseHeight, cameraTargetOffset.y (controllers.js p.walkCam)
+const SQUIRREL_CLIMB_CAM = { d: 2.4, h: 0.5, y: -2.1 };       // up a trunk: further back, so the trunk doesn't fill the view
+const TRUNK_GAP = 0.3;                                        // m from the bark the squirrel's middle stops (its nose just short of it)
+const CLIMB_REACH = 0.5;                                      // m past the trunk's side that F climbs it (the trunk stops you ~0.5 m off)
+const SQUIRREL_ACTION = { side: 0.35, back: 1.0, y: 0.15, minY: 0.12, lookY: 0.2 }; // Low-Angle Action (cameras.js)
+const SQUIRREL_POV = { z: -0.05, y: 0.2 };                    // First-Person: a squirrel's eyes (cameras.js), kept back far
                                                               // enough that the bark it's against is past the camera's near plane (0.35 m)
 // sitting up (stopped a moment, or at the top of a climb): the body pitched back about its hind hips, the front paws
 // held at its chest, the head and tail turned to stay upright
 const SIT_POSE = { pitch: -0.8, pivot: { y: 0.06, z: -0.16 }, paws: -2.0, head: 0.6, tail: 0.75 };
 const SIT_AFTER = 0.35;            // s stopped before it sits up
-const SQUIRREL_POV_CLIMB = { z: -0.8, y: 0.35 };              // up a trunk: the eye back off the bark, not inside the trunk
+const SQUIRREL_POV_CLIMB = { z: -0.8, y: 0.2 };              // up a trunk: the eye back off the bark, not inside the trunk
 
 // the acorn, a little bigger than life so it reads from the walking camera: a nut and its cap
-const NUT_R = 0.09;
+const NUT_R = 0.04;                // (about 8 cm long: larger than life, so it's seen, but in proportion to the squirrel)
 // the inventory (design §2c)
 const CHEEK_MAX = 5;               // acorns you can carry: bury or eat some to make room
 const BOOST_SECS = 6;              // s of speed from one eaten acorn
@@ -178,8 +181,8 @@ function fluffyTail() {
 
 // The squirrel the player is while playing, from simple shapes, its nose along +z (the way the player faces) and its
 // feet at the origin: a warm tan body with a white chest and muzzle, big round haunches, a big head with tall pointed
-// ears, large brown eyes with a shine, four legs and a huge bushy tail sweeping up behind it. About twice a real
-// one's size, so it reads from the low cameras.
+// ears, large brown eyes with a shine, four legs and a huge bushy tail sweeping up behind it. Built about twice a
+// real one's size; drawn at SQUIRREL_SIZE of that, a little over life size (placeSquirrel).
 function buildSquirrel() {
   const fur = new THREE.MeshStandardNodeMaterial({ color: 0xb7773f, roughness: 0.9 });
   const dark = new THREE.MeshStandardNodeMaterial({ color: 0x8a5530, roughness: 0.9 });
@@ -573,6 +576,7 @@ export class AcornPlay {
     const sq = this.squirrel;
     sq.root.visible = this.cameraSystem?.activePresetId !== 'pov';
     sq.root.position.copy(p.position);
+    sq.root.scale.setScalar(SQUIRREL_SIZE);
     // sitting up: stopped on the ground a moment, or at the top of a climb (SIT_POSE). Up there it also turns from
     // the bark to perch upright facing out, as on a branch (perch); coming down, it turns back to cling
     const c = p.climbing, atTop = !!c && c.y >= c.top - 0.05;
@@ -586,7 +590,7 @@ export class AcornPlay {
     if (c && perch > 0) {
       // out from the bark a little, so the tail behind it clears the trunk
       const dx = p.position.x - c.x, dz = p.position.z - c.z, d = Math.hypot(dx, dz) || 1;
-      sq.root.position.x += (dx / d) * 0.22 * perch; sq.root.position.z += (dz / d) * 0.22 * perch;
+      sq.root.position.x += (dx / d) * 0.22 * SQUIRREL_SIZE * perch; sq.root.position.z += (dz / d) * 0.22 * SQUIRREL_SIZE * perch;
     }
     // up a trunk: turned head-up, belly to the bark (heading faces the trunk; then pitched back a quarter turn)
     sq.root.rotation.order = 'YXZ';
@@ -657,7 +661,7 @@ export class AcornPlay {
       // picked up: on the ground by how far across, up a tree by how far in every direction (climb to reach it)
       const dx = s.x - pp.x, dz = s.z - pp.z;
       const reach = s.inTree
-        ? Math.hypot(dx, s.y - (pp.y + 0.4), dz) < PICKUP_RADIUS
+        ? Math.hypot(dx, s.y - (pp.y + 0.2), dz) < PICKUP_RADIUS
         : dx * dx + dz * dz < PICKUP_RADIUS * PICKUP_RADIUS && Math.abs(s.y - pp.y) < 2;
       if (reach && !(s.fresh > 0)) { this.pickUp(i); continue; }
     }
