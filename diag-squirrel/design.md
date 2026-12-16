@@ -144,31 +144,31 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 - [X] Normal walking, never having been a squirrel, is unchanged
 
 **Moving and the walls**
-- [ ] You can't leave in any direction, and there's no jitter at a wall
-- [ ] You stop at tree trunks, not inside them
-- [ ] It runs about 8 mph (10 mph boosted), and the speed panel says Squirrel
-- [ ] Stopping, the squirrel sits up; moving again, it drops back to all fours smoothly
-- [ ] V cycles Chase, Low-Angle Action and First-Person, all at squirrel height. In First-Person the model isn't in the way
-- [ ] Out of squirrel mode, all three views are exactly as before
+- [X] You can't leave in any direction, and there's no jitter at a wall
+- [X] You stop at tree trunks, not inside them
+- [X] It runs about 8 mph (10 mph boosted), and the speed panel says Squirrel
+- [X] Stopping, the squirrel sits up; moving again, it drops back to all fours smoothly
+- [X] V cycles Chase, Low-Angle Action and First-Person, all at squirrel height. In First-Person the model isn't in the way
+- [X] Out of squirrel mode, all three views are exactly as before
 
 **Climbing**
-- [ ] Next to a trunk, the hint reads "Climb", and F climbs
-- [ ] Forward and back go up and down, ←/→ go around, and you stop at the top and the ground
-- [ ] At the top, it turns out and perches sitting up; going down, it turns back to the bark
-- [ ] F or Space jumps off and lands you at the foot
-- [ ] All three camera views work on the trunk
+- [X] Next to a trunk, the hint reads "Climb", and F climbs
+- [X] Forward and back go up and down, ←/→ go around, and you stop at the top and the ground
+- [X] At the top, it turns out and perches sitting up; going down, it turns back to the bark
+- [X] F or Space jumps off and lands you at the foot
+- [X] All three camera views work on the trunk
 
 **Acorns**
-- [ ] Ground acorns sit on the lawn and the walks, not floating, not hidden under the paving
-- [ ] They fall from trees, land near trunks, blink and vanish, and new ones fall elsewhere
-- [ ] Tree acorns are only reachable by climbing, and grow back after a while
-- [ ] No win messages, no "n / 10": picking up just shows your cheeks ("Nom! 🌰 3 / 5")
+- [X] Ground acorns sit on the lawn and the walks, not floating, not hidden under the paving
+- [X] They fall from trees, land near trunks, blink and vanish, and new ones fall elsewhere
+- [X] Tree acorns are only reachable by climbing, and grow back after a while
+- [X] No win messages, no "n / 10": picking up just shows your cheeks ("Nom! 🌰 3 / 5")
 
 **Cheeks, eating, burying**
-- [ ] With 5 in your cheeks you can't pick up more
-- [ ] Y eats one and you're faster for about 6 s, as a squirrel and as a person
-- [ ] U buries one on the grass (a mound appears), but not on a walk or street; U on a mound digs it up
-- [ ] Cheeks and mounds are still there after a page reload
+- [X] With 5 in your cheeks you can't pick up more
+- [X] Y eats one and you're faster for about 6 s, as a squirrel and as a person
+- [X] U buries one on the grass (a mound appears), but not on a walk or street; U on a mound digs it up
+- [X] Cheeks and mounds are still there after a page reload
 - [ ] As a squirrel, knocked down or caught by a dog, your acorns spill and can be grabbed back (as a person, a knockdown loses them)
 
 **Dogs**

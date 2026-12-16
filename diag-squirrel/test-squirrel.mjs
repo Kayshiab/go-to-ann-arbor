@@ -149,6 +149,17 @@ try {
     check('Up a trunk, the hints are the climbing ones', c1.hints.includes('Climb up · down') && c1.hints.includes('Round the trunk') && c1.hints.includes('Jump off'), c1.hints.join(', '));
     check('F climbs the tree', c1.climbing && c1.word === 'Jump off');
     check('First-Person eye is out of the trunk while climbing', c1.povZ <= -0.5, `pov z ${c1.povZ}`);
+    // → goes round the trunk to the right as the camera behind sees it, and ← to the left
+    // (the camera's own right, from its matrix: what's right on the screen)
+    const at = `const e = G.camera.matrixWorld.elements; return { x: p.position.x, z: p.position.z, rx: e[0], rz: e[2] };`;
+    const r0 = await page(at);
+    await hold('KeyD', 'd', 400);
+    const r1 = await page(at);
+    await hold('KeyA', 'a', 400);
+    const r2 = await page(at);
+    const toRight = (a, b) => ((b.x - a.x) * a.rx + (b.z - a.z) * a.rz) / (Math.hypot(a.rx, a.rz) || 1);
+    check('Up a trunk, → goes round to the right and ← to the left', toRight(r0, r1) > 0.05 && toRight(r1, r2) < -0.05,
+      `→ ${toRight(r0, r1).toFixed(2)} m, ← ${toRight(r1, r2).toFixed(2)} m`);
     await hold('KeyW', 'w', 1500);
     const c2 = await page(`return { y: p.position.y, top: p.climbing?.top, climbing: !!p.climbing };`);
     check('Forward climbs up the trunk', c2.climbing && c2.y - s6.floor > 1.5, `${(c2.y - s6.floor).toFixed(2)} m up`);

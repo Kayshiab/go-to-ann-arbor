@@ -1250,7 +1250,7 @@ async function initApp() {
     // mode itself never changed, so nothing else redraws them)
     onEnd: () => showMode(controllerManager.activeMode) });
   // (Lamp: the functional test, diag-squirrel/test-squirrel.mjs, reaches the game through this, only with ?squirreltest)
-  if (new URLSearchParams(location.search).has('squirreltest')) window.__diagSquirrel = { acorns, cm: controllerManager, travelBy: (m) => travelBy(m), get touch() { return touchControls; } };
+  if (new URLSearchParams(location.search).has('squirreltest')) window.__diagSquirrel = { acorns, cm: controllerManager, travelBy: (m) => travelBy(m), get touch() { return touchControls; }, get camera() { return cameraSystem.camera; } };
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
