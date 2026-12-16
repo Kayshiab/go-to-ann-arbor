@@ -4137,7 +4137,7 @@ class ThirdPersonControllerManager {
   climbStep(p, dt) {
     const c = p.climbing, k = this.keys;
     if (k.up) { this.leaveTrunk(p, true); return; }
-    const speed = Math.min(4, 3 * (p.boost > 0 ? p.boostScale || 1 : 1)); // m/s up or down the trunk
+    const speed = Math.min(3, 2 * (p.boost > 0 ? p.boostScale || 1 : 1)); // m/s up or down the trunk
     const up = (k.forward || 0) - (k.backward || 0);
     c.angle += ((k.right || 0) - (k.left || 0)) * 1.8 * dt;
     const out = c.r + 0.08;

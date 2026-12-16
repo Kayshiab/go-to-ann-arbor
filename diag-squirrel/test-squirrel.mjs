@@ -85,17 +85,19 @@ try {
   check('Squirrel button is highlighted', s1.button);
   check('Set down at the middle of the Diag', Math.hypot(s1.x - 839.5, s1.z - 297.5) < 6, `${s1.x.toFixed(1)}, ${s1.z.toFixed(1)}`);
   check('Walls set to the four streets', s1.bounds && s1.bounds.minX === 631 && s1.bounds.maxX === 1126 && s1.bounds.minZ === 124 && s1.bounds.maxZ === 512);
-  check('Speed capped at 8 m/s', s1.cap === 8 && s1.scale === 0.75);
+  check('Speed capped at 4.5 m/s (10 mph)', s1.cap === 4.5 && s1.scale === 0.45);
   check('Trees found in the area', s1.trees > 0, `${s1.trees} trees`);
   check('24 ground acorns and tree acorns out', s1.ground === 24 && s1.inTree > 0, `${s1.ground} ground, ${s1.inTree} in trees`);
   check('Squirrel model in the scene', s1.drawn);
+  const s1l = await page(`await new Promise((r) => setTimeout(r, 500)); return document.getElementById('hud-active-mode')?.dataset.label || document.getElementById('hud-active-mode')?.textContent || '';`);
+  check('The speed panel says Squirrel', /squirrel/i.test(s1l), s1l.trim().slice(0, 40));
 
   // 2. Running: faster than nothing, never past the cap
   await page(`window.__maxSpeed = 0; window.__sp = setInterval(() => { window.__maxSpeed = Math.max(window.__maxSpeed, Math.abs(p.speed)); }, 50); window.__from = { x: p.position.x, z: p.position.z };`);
   await hold('KeyW', 'w', 3000);
   const s2 = await page(`clearInterval(window.__sp); return { max: window.__maxSpeed, moved: Math.hypot(p.position.x - window.__from.x, p.position.z - window.__from.z) };`);
   check('Running moves the squirrel', s2.moved > 3, `${s2.moved.toFixed(1)} m in 3 s`);
-  check('Running pace stays at or under the cap', s2.max <= 8.05 && s2.max > 3, `top ${s2.max.toFixed(2)} m/s`);
+  check('Running pace about 8 mph, at or under the cap', s2.max <= 4.55 && s2.max > 3, `top ${s2.max.toFixed(2)} m/s`);
 
   // 3. The west wall (S State St): run at it, stay inside
   await page(`cm.teleportActiveTo(633, 300, -Math.PI / 2, null); await new Promise((r) => setTimeout(r, 500));`);
@@ -190,7 +192,7 @@ try {
     // (up: the squirrel runs by, the dog sets off, then it's up a tree a third of a second later)
     const run = (up) => {
       const dogs = m.createDogs(1), d = dogs.take(0.5);
-      const target = m.dogChase.target = { x: 0, z: 0, speed: 5, up: false };
+      const target = m.dogChase.target = { x: 0, z: 0, speed: 3.7, up: false };
       m.dogChase.onCatch = () => caught++;
       let closest = Infinity, chased = false;
       for (let f = 0; f < 240; f++) {
@@ -241,14 +243,34 @@ try {
   await page(`window.__maxSpeed = 0; window.__sp = setInterval(() => { window.__maxSpeed = Math.max(window.__maxSpeed, Math.abs(p.speed)); }, 50);`);
   await hold('KeyW', 'w', 2500);
   const k4 = await page(`clearInterval(window.__sp); return { max: window.__maxSpeed };`);
-  check('Boosted squirrel runs faster but still at or under 8 m/s', k4.max > 6.5 && k4.max <= 8.05, `top ${k4.max.toFixed(2)} m/s`);
+  check('Boosted squirrel runs faster but still at or under 4.5 m/s', k4.max > 4 && k4.max <= 4.55, `top ${k4.max.toFixed(2)} m/s`);
   // bury, then dig it back up
+  // (onto grass with no mound: acorns are only buried in the grass)
+  await page(`
+    window.__toGrass = async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      for (let k = 0; k < 400; k++) {
+        const x = 700 + Math.random() * 350, z = 180 + Math.random() * 280, g = A.grassAt(x, z);
+        if (g === null) { await wait(200); continue; }
+        if (!g || A.moundNear(x, z) >= 0) continue;
+        cm.teleportActiveTo(x, z, 0, null); await wait(500);
+        if (A.grassAt(p.position.x, p.position.z) === true && A.moundNear(p.position.x, p.position.z) < 0) return true;
+      }
+      return false;
+    };`);
+  // on the paving at the M: no burying there
+  const k5w = await page(`
+    cm.teleportActiveTo(839.5, 297.5, 0, null);
+    for (let k = 0; k < 20 && A.grassAt(p.position.x, p.position.z) === null; k++) await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 400));
+    const grass = A.grassAt(p.position.x, p.position.z), word = A.hintFor('bury'), before = A.buried.length, stash = A.stash;
+    A.buryOrDig();
+    return { grass, word, same: A.buried.length === before && A.stash === stash };`);
+  check('On the walk at the M it isn\u2019t grass, and no burying there', k5w.grass === false && k5w.word === '' && k5w.same, `grass ${k5w.grass}, hint "${k5w.word}"`);
   const k5 = await page(`
-    cm.teleportActiveTo(900, 330, 0, null);
-    await new Promise((r) => setTimeout(r, 600));
-    while (A.moundNear(p.position.x, p.position.z) >= 0) { cm.teleportActiveTo(p.position.x + 3, p.position.z, 0, null); await new Promise((r) => setTimeout(r, 300)); }
-    return { stash: A.stash, buried: A.buried.length, word: A.hintFor('bury') };`);
-  check('"Bury acorn" offered on open ground', k5.word === 'Bury acorn');
+    const onGrass = await window.__toGrass();
+    return { onGrass, stash: A.stash, buried: A.buried.length, word: A.hintFor('bury') };`);
+  check('"Bury acorn" offered on the grass', k5.onGrass && k5.word === 'Bury acorn');
   await press('KeyU', 'u');
   await sleep(300);
   const k6 = await page(`return { stash: A.stash, buried: A.buried.length, word: A.hintFor('bury'), stored: (JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith('acornBuried')) || 'null')) || []).length };`);
@@ -291,6 +313,7 @@ try {
     await wait(300);
     await tap(1);
     const eaten = { stash: A.stash, boost: p.boost };
+    await window.__toGrass();
     const buried = A.buried.length, stash = A.stash;
     await tap(14);
     const bury = { stash: A.stash, buried: A.buried.length };
@@ -308,9 +331,8 @@ try {
     const eatB = document.querySelector('[data-touch-tap="eat"]'), buryB = document.querySelector('[data-touch-tap="bury"]');
     const was = T.available; T.available = true; // (as a phone: input().kind === 'touch')
     const tap = async (b) => { b.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true })); b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); await wait(300); };
-    // somewhere open, off any mound
-    const i = A.slots.findIndex((s) => s && !s.inTree && s.regrow == null);
-    cm.teleportActiveTo(A.slots[i].x + 6, A.slots[i].z, 0, null); await wait(800);
+    // on the grass, off any mound
+    await window.__toGrass();
     A.setStash(0); await wait(200);
     const empty = { eat: eatB.hidden, bury: buryB.hidden };
     A.setStash(2); p.boost = 0; await wait(200);
@@ -338,6 +360,8 @@ try {
   check('Walk turns the squirrel back into a person', !s9.active && s9.mode === 'person' && s9.walk);
   const s9t = await page(`return { eat: document.querySelector('[data-touch-tap="eat"]').hidden, bury: document.querySelector('[data-touch-tap="bury"]').hidden };`);
   check('Touch: no acorn buttons as a person', s9t.eat && s9t.bury);
+  const s9l = await page(`await new Promise((r) => setTimeout(r, 500)); return document.getElementById('hud-active-mode')?.dataset.label || '';`);
+  check('The speed panel says Pedestrian again', /pedestrian/i.test(s9l), s9l);
   const s9b = await page(`
     const before = A.stash;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY', key: 'y' }));

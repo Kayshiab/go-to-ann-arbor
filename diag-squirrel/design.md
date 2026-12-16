@@ -35,7 +35,7 @@ The code is `Web/js/acorn-play.js` (`AcornPlay`), with hooks in `main.js`, `cont
 
 ## 3. Moving
 
-- **Speed:** 0.75× walking (about 6 m/s). It can never go past 8 m/s (`p.speedCap`), even with a boost.
+- **Speed:** 0.45× walking, about 3.7 m/s (8 mph). It can never go past 4.5 m/s (10 mph, `p.speedCap`), even with a boost. The speed panel reads **Squirrel** instead of Pedestrian (`p.label`).
 - **Trunks are solid at their real girth:** the squirrel stops 0.55 m from the bark (`p.solidTrunks`, `p.trunkGap`).
 - **Sitting up:** stopped for about a third of a second, the squirrel sits back on its haunches. Its front paws come up to its chest, its head stays level and its tail rests up along its back.
 
@@ -54,7 +54,7 @@ V cycles the three follow views. All three are at squirrel height while you're a
 - **Trees load as you get near them**, on every device. If you become a squirrel from across town, there may be no trees yet, so the list is looked for again every second (`refreshTrees()`).
 - **Starting:** within 0.7 m of a trunk's side, the F hint reads **"Climb"**. Press F.
 - **On the trunk:**
-  - Forward climbs up and back climbs down, at 3 m/s.
+  - Forward climbs up and back climbs down, at 2 m/s (3 m/s with a boost).
   - ←/→ go around the trunk.
   - The top is 60% of the tree's height, where the canopy starts.
   - The squirrel clings head-up, belly to the bark.
@@ -85,8 +85,9 @@ These work any time you're on foot, as a squirrel or a person.
 | Buried | Yes: kept (`acornBuried`) until you dig it up |
 
 - **Cheeks:** every acorn you pick up goes in, up to 5. With full cheeks you can't pick up more ("Cheeks full! Bury some (U) or eat one (Y)").
-- **Eat (Y):** one acorn gives 6 s of speed (×1.5). As a squirrel it's still capped at 8 m/s.
+- **Eat (Y):** one acorn gives 6 s of speed (×1.5). As a squirrel it's still capped at 4.5 m/s, which is just faster than a dog.
 - **Bury or dig (U):** buries one at your feet as a small mound, or digs up the mound you're standing on.
+  - **Only on grass.** Not on the walks, streets or plazas. Grass is a lawn from the town's map less the paving laid over it (`yards.js`, the same shapes the ground is drawn from). Off the grass the Bury hint and the shovel button hide, and U says "Acorns only go in the grass. Find some lawn!". Digging up works wherever a mound is.
   - At most 30 buried at once.
   - Not while climbing.
   - Mounds are rebuilt when the page loads.
@@ -114,7 +115,7 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 
 ## 7. Dogs
 
-- Walkers' dogs chase a running squirrel that comes within 9 m. They run at 6.8 m/s, for up to 7 s, and never more than 35 m from their owner (`crowd-props.js` `dogChase`).
+- Walkers' dogs chase a running squirrel that comes within 9 m. They run at 4.2 m/s, a little faster than the squirrel but slower than one boosted by an acorn, for up to 7 s, and never more than 35 m from their owner (`crowd-props.js` `dogChase`).
 - **Caught:** one acorn spills from your cheeks, to grab back. With empty cheeks it's just a fright. The dog then goes back to its owner and rests for 20 s.
 - **Up a tree you're safe:** the dog waits at the foot.
 - While you're a squirrel, more walkers near the Diag have dogs (`pedestrian-system.js` `dressFor`).
@@ -143,6 +144,7 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 **Moving and the walls**
 - [ ] You can't leave in any direction, and there's no jitter at a wall
 - [ ] You stop at tree trunks, not inside them
+- [ ] It runs about 8 mph (10 mph boosted), and the speed panel says Squirrel
 - [ ] Stopping, the squirrel sits up; moving again, it drops back to all fours smoothly
 - [ ] V cycles Chase, Low-Angle Action and First-Person, all at squirrel height. In First-Person the model isn't in the way
 - [ ] Out of squirrel mode, all three views are exactly as before
@@ -163,7 +165,7 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 **Cheeks, eating, burying**
 - [ ] With 5 in your cheeks you can't pick up more
 - [ ] Y eats one and you're faster for about 6 s, as a squirrel and as a person
-- [ ] U buries one (a mound appears), and U on a mound digs it up
+- [ ] U buries one on the grass (a mound appears), but not on a walk or street; U on a mound digs it up
 - [ ] Cheeks and mounds are still there after a page reload
 - [ ] Knocked down, or caught by a dog, your acorns spill and can be grabbed back
 

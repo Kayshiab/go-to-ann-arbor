@@ -16,6 +16,7 @@ import * as THREE from 'three/webgpu';
 import { float, vec3, sin, pow, time, instanceIndex } from 'three/tsl';
 import { log, save, load } from '../lamp-game.js';
 import { dogChase } from './crowd-props.js';
+import { squareYards } from './yards.js';
 
 // the Diag: the block M in the middle of its walks (diag-m.js), and a box around it (tuned in-game: design §4)
 const CENTER = { x: 839.5, z: 300.5 };
@@ -38,8 +39,8 @@ const RESPAWN_MIN_DIST = 15;       // a fresh one drops from a tree at least thi
 const DEFAULT_TREE_H = 12;         // a tree's height when it isn't known
 const GRAVITY = 9.81;
 // as a squirrel (design §2): faster, and every follow view down at its height (tuned in-game)
-const SQUIRREL_SPEED = 0.75;                                  // times walking's top speed (8.2 m/s → ~6 m/s, a real grey squirrel's dash)
-const SQUIRREL_MAX = 8;                                       // m/s, its pace capped there: an eaten acorn's boost can't push it past
+const SQUIRREL_SPEED = 0.45;                                  // times walking's top speed (8.2 m/s → ~3.7 m/s, about 8 mph)
+const SQUIRREL_MAX = 4.5;                                     // m/s (about 10 mph), its pace capped there: an eaten acorn's boost can't push it past
 const SQUIRREL_CHASE = { d: 2.6, h: 1.2, y: -1.0 };           // chaseDistance, chaseHeight, cameraTargetOffset.y (controllers.js p.walkCam)
 const SQUIRREL_CLIMB_CAM = { d: 3.4, h: 1.1, y: -0.7 };       // up a trunk: further back, so the trunk doesn't fill the view
 const TRUNK_GAP = 0.55;                                       // m from the bark the squirrel's middle stops (its nose just short of it)
@@ -65,6 +66,46 @@ const CAP = SPILL0 + CHEEK_MAX;
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
+// Grass, for burying: the town's lawns less the walks, drives and plazas laid over them (yards.js: the same polygons
+// city-grid.js draws, in 500 m squares). A square is read the first time it's asked about; until it has come, a spot in
+// it is "not known" (null). On the Diag the lawns are the holes in its web of walks.
+const YARD_SQUARE = 500;
+const yardSquares = new Map(); // key → { lawns, paved } (each [{ rings, box }]), or 'loading', or null (none there)
+const ringBox = (r) => {
+  const b = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+  for (let i = 0; i < r.length; i += 2) { b.x0 = Math.min(b.x0, r[i]); b.x1 = Math.max(b.x1, r[i]); b.z0 = Math.min(b.z0, r[i + 1]); b.z1 = Math.max(b.z1, r[i + 1]); }
+  return b;
+};
+const inRing = (r, x, z) => {
+  let inside = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const xi = r[i], zi = r[i + 1], xj = r[j], zj = r[j + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+};
+// in a polygon (its first ring) and not in one of its holes
+const inPoly = (p, x, z) => x >= p.box.x0 && x <= p.box.x1 && z >= p.box.z0 && z <= p.box.z1
+  && inRing(p.rings[0], x, z) && !p.rings.slice(1).some((h) => inRing(h, x, z));
+function yardSquare(x, z) {
+  const sx = Math.floor(x / YARD_SQUARE), sz = Math.floor(z / YARD_SQUARE), key = sx * 100000 + sz;
+  const got = yardSquares.get(key);
+  if (got !== undefined) return got;
+  yardSquares.set(key, 'loading');
+  squareYards(key).then(({ lawns, driveways }) => {
+    const polys = (list) => list.map((rings) => ({ rings, box: ringBox(rings[0]) }));
+    yardSquares.set(key, { lawns: polys(lawns), paved: polys(driveways) });
+  }).catch(() => yardSquares.set(key, null));
+  return 'loading';
+}
+// true on grass, false off it, null while its square is still being read
+function grassAt(x, z) {
+  const sq = yardSquare(x, z);
+  if (sq === 'loading') return null;
+  if (!sq) return false;
+  return sq.lawns.some((p) => inPoly(p, x, z)) && !sq.paved.some((p) => inPoly(p, x, z));
+}
+
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function buildAcornMeshes() {
@@ -294,6 +335,8 @@ export class AcornPlay {
       return;
     }
     if (this.stash <= 0) { this.notice('No acorns to bury', 1.5); return; }
+    // only in the grass, not on the walks, the streets or a plaza
+    if (!grassAt(pp.x, pp.z)) { this.notice('Acorns only go in the grass. Find some lawn!', 2); return; }
     if (this.buried.length >= BURIED_MAX) { this.notice('Too many hidden stashes. Dig one up first!', 2); return; }
     this.buried.push({ x: +pp.x.toFixed(2), z: +pp.z.toFixed(2), y: +this.floor(pp.x, pp.z).toFixed(2), when: Date.now() });
     save('acornBuried', this.buried);
@@ -303,13 +346,16 @@ export class AcornPlay {
     log(`[acorns] buried one: ${this.buried.length} buried`);
   }
 
+  // whether (x, z) is grass, where acorns can be buried: true, false, or null while its map square is still coming
+  grassAt(x, z) { return grassAt(x, z); }
+
   // what Y and U do now, for the hints under the mode bar ('' hides it: main.js controlHints)
   hintFor(kind) {
     if (!this.onFoot(kind === 'bury')) return '';
     if (kind === 'eat') return this.stash > 0 ? `Eat acorn (${this.stash})` : '';
     const pp = this.cm.entities.person.position;
     if (this.moundNear(pp.x, pp.z) >= 0) return this.stash < CHEEK_MAX ? 'Dig up' : '';
-    return this.stash > 0 && this.buried.length < BURIED_MAX ? 'Bury acorn' : '';
+    return this.stash > 0 && this.buried.length < BURIED_MAX && grassAt(pp.x, pp.z) ? 'Bury acorn' : '';
   }
 
   // the buried acorns' mounds, where they are (one instanced draw)
@@ -464,6 +510,8 @@ export class AcornPlay {
     p.pov = SQUIRREL_POV;
     p.speedScale = SQUIRREL_SPEED;
     p.speedCap = SQUIRREL_MAX;
+    // the speed panel's name (main.js reads the player's label): Squirrel, then Pedestrian again (quit)
+    this.wasLabel = p.label; p.label = 'Squirrel';
     p.squirrel = true;
     p.bounds = { ...BOX };
     if (!this.squirrel) this.squirrel = buildSquirrel();
@@ -485,6 +533,7 @@ export class AcornPlay {
     if (p.climbing) this.cm.leaveTrunk(p, false); // never left up a tree
     delete p.walkCam; delete p.actionCam; delete p.pov; delete p.speedScale; delete p.speedCap;
     delete p.squirrel; delete p.bounds; delete p.squirrelBody; delete p.solidTrunks; delete p.trunkGap;
+    if (p.label === 'Squirrel') p.label = this.wasLabel || 'Pedestrian';
     dogChase.target = null; dogChase.onCatch = null;
     this.squirrel?.root.removeFromParent();
   }
@@ -543,7 +592,7 @@ export class AcornPlay {
     sq.root.rotation.y = p.heading + Math.PI * perch;
     sq.root.rotation.x = c ? -Math.PI / 2 * (1 - perch) : 0;
     if (!this.shownOnce) { this.shownOnce = true; log(`[acorns] squirrel drawn at ${p.position.x.toFixed(1)}, ${p.position.y.toFixed(1)}, ${p.position.z.toFixed(1)}, visible: ${sq.root.visible}, in the scene: ${!!sq.root.parent}`); }
-    const run = Math.min(1, Math.abs(p.speed || 0) / 8);
+    const run = Math.min(1, Math.abs(p.speed || 0) / SQUIRREL_MAX);
     this.gait = (this.gait || 0) + dt * (4 + 14 * run);
     const g = this.gait;
     // the body pitched about its hind hips: rocking nose-down, tail-down as it bounds, or back on its haunches to sit
