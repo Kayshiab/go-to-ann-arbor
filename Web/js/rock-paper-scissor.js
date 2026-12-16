@@ -4,26 +4,41 @@ const BEATS = { rock: 'scissor', paper: 'rock', scissor: 'paper' };
 const MOVES = Object.keys(BEATS);
 
 export class RockPaperScissor {
-  constructor(random) {
+  constructor(random, opponentAvailable) {
     this.random = random;
+    this.opponentAvailable = opponentAvailable;
     this.round = null;
   }
 
-  start(opponent, now) {
-    if (!opponent || this.round) return false;
-    this.round = { phase: 'playing', opponent, choice: null, deadline: now + ROUND_DURATION_MS };
+  start(opponent, now, placement = opponent?.placement) {
+    if (this.round || !this.isOpponentAvailable(opponent, placement)) return false;
+    this.round = { phase: 'playing', opponent, placement, choice: null, deadline: now + ROUND_DURATION_MS };
     return true;
   }
 
-  select(move, now) {
+  isOpponentAvailable(opponent, placement) {
+    return Boolean(opponent && opponent.placement === placement && this.opponentAvailable(opponent));
+  }
+
+  cancel() {
+    this.round = null;
+  }
+
+  validateOpponent() {
     const round = this.round;
+    if (round?.phase === 'playing' && !this.isOpponentAvailable(round.opponent, round.placement)) this.cancel();
+    return this.round;
+  }
+
+  select(move, now) {
+    const round = this.validateOpponent();
     if (round?.phase !== 'playing' || now >= round.deadline || round.choice === move || !Object.hasOwn(BEATS, move)) return false;
     round.choice = move;
     return true;
   }
 
   update(now) {
-    const round = this.round;
+    const round = this.validateOpponent();
     if (!round) return null;
     if (round.phase === 'result') {
       if (now >= round.resultExpiresAt) this.round = null;

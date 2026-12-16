@@ -15,7 +15,7 @@ Pedestrians currently walk around the player. The goal is to let an on-foot play
 
 **Architecture, responsibilities, and data flow.** One minigame controller owns the round in the existing browser game loop. Pedestrians supply proximity and head positions. The HUD renders prompts and forwards clicks. The loop supplies monotonic time. The player controller reads the movement lock, and the HUD reads the countdown and result.
 
-**Data.** One in-memory record holds the phase (`idle`, `playing`, `result`), opponent reference, latest choice, round deadline, NPC move, result, and result expiry. Proximity comes from live positions. No persistent storage is needed.
+**Data.** One in-memory record holds the phase (`idle`, `playing`, `result`), opponent reference and placement number, latest choice, round deadline, NPC move, result, and result expiry. Proximity comes from live positions. No persistent storage is needed.
 
 ## 3. Alternatives
 
@@ -32,7 +32,7 @@ A standalone round engine with world and HUD adapters would make full rounds eas
 | `Web/js/controllers.js` | Gate on-foot movement during play. |
 | `Web/index.html`, `Web/css/style.css` | Define and place the clickable prompts, move controls, timer, and result. |
 
-**Error handling.** Recheck that the opponent is present and in range on start. Reject moves at or after the deadline, even on a delayed frame. Cancel and release the lock if the opponent disappears during play or the game resets.
+**Error handling.** Recheck that the opponent is still the same pedestrian, present, eligible, and in range on start and during play. Reject moves at or after the deadline, even on a delayed frame. Clear the round on reset or teleport. During the countdown, cancel and release movement if the opponent becomes unavailable or the player leaves the on-foot interaction state, such as by switching vehicles or opening the full map.
 
 **Implementation order.** Verify the base game in Chrome. Add NPC proximity and prompts, then wire round logic, movement, and HUD. Test before adding **Exit**, which immediately restores the pre-start interaction state. The “ready, Go” and “Rock, Paper, Scissor” cues are optional. Early resolution and hiding other prompts are deferred.
 

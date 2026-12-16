@@ -180,6 +180,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       speed: i % 14 === 5 ? 2.9 + hash(i, 3) * 0.6 : 1.22 + (i % 5) * 0.1 + hash(i, 3) * 0.08,
       baseSpeed: 0,
       trail: false, // on a park path (pedestrian-routes.js trailsNear)
+      placement: 0, // changes whenever this record is reused for a new pedestrian
       seat: null, // sitting there (seats.js), until sitUntil
       sitUntil: 0,
       posed: false,
@@ -392,6 +393,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       p.sitUntil = clock + 90 + Math.random() * 300;
       p.posed = false;
       p.rig.placed = false;
+      p.placement++;
       p.placed = true;
       gridAdd(p);
       dressFor(p, seat.x, seat.z);
@@ -525,6 +527,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       p.socialTime = clock + 5 + Math.random() * 15;
       p._curbNode = null;
       p.rig.placed = false; // stands afresh where it now is
+      p.placement++;
       p.placed = true;
       gridAdd(p); // later spawns this frame must see it
       if (crosswalk) atCurb(p);

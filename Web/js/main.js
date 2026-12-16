@@ -1890,6 +1890,7 @@ async function initApp() {
   // Reset game: every way of getting around back at its own start, the player in their own car on Main St, the time
   // back to now and what earlier plays left behind (parked cars swapped) forgotten
   function resetGame() {
+    clearRockPaperScissor();
     const cm = controllerManager;
     const p = cm.entities.person;
     // a round of golf or a line in the water ended now, not left to end on its own a frame later (and its saved round
@@ -1982,6 +1983,7 @@ async function initApp() {
   function goToStart(mode) {
     const s = SCENIC_STARTS[mode];
     if (!s) return;
+    clearRockPaperScissor();
     endChampionFlyover();
     // (the kayak's own start is in the cascades, where the motorboat can't go: it's left floating where it was)
     if (mode === 'kayak' && controllerManager.entities.kayak.boat === 'motorboat') { stowBoat(); controllerManager.dressBoat('kayak'); }
@@ -2735,7 +2737,9 @@ async function initApp() {
     elChampion.style.visibility = behind ? 'hidden' : '';
   }
 
-  const rockPaperScissor = new RockPaperScissor(random);
+  const rockPaperScissor = new RockPaperScissor(random, pedestrian =>
+    rpsCanInvite() && pedestrian.placed && pedestrian.rpsPaused && !pedestrian.seat
+    && !pedestrian.node && !pedestrian.ragdoll && rpsInRange(pedestrian));
   const rpsPromptTemplate = document.getElementById('rps-start-template');
   const rpsPrompts = new Map();
   const rpsMoves = document.getElementById('rps-moves');
@@ -2756,6 +2760,14 @@ async function initApp() {
       && !person.fallen && !person.sitting && !person.swing && !person.golf && !person.fishing
       && !person.swimming && !person.chute && !split.drawn && !mapSystem.isFullMapOpen
       && !document.body.classList.contains('hud-minimized');
+  }
+
+  function clearRockPaperScissor() {
+    rockPaperScissor.cancel();
+    rpsMoves.hidden = true;
+    rpsResult.hidden = true;
+    for (const { button } of rpsPrompts.values()) button.remove();
+    rpsPrompts.clear();
   }
 
   for (const button of rpsButtons) {
@@ -2790,17 +2802,21 @@ async function initApp() {
         const clipDistance = Math.max(Math.abs(rpsHead.x), Math.abs(rpsHead.y), Math.abs(rpsHead.z));
         if (!Number.isFinite(clipDistance) || clipDistance > 1) continue;
 
-        let button = rpsPrompts.get(pedestrian);
-        if (!button) {
-          button = rpsPromptTemplate.content.firstElementChild.cloneNode(true);
+        let prompt = rpsPrompts.get(pedestrian);
+        if (!prompt || prompt.placement !== pedestrian.placement) {
+          prompt?.button.remove();
+          const placement = pedestrian.placement;
+          const button = rpsPromptTemplate.content.firstElementChild.cloneNode(true);
           button.addEventListener('click', () => {
-            if (rpsCanInvite() && pedestrian.placed && pedestrian.rpsPaused && rpsInRange(pedestrian)) {
-              rockPaperScissor.start(pedestrian, performance.now());
+            if (rpsPrompts.get(pedestrian)?.button === button) {
+              rockPaperScissor.start(pedestrian, performance.now(), placement);
             }
           });
           document.body.appendChild(button);
-          rpsPrompts.set(pedestrian, button);
+          prompt = { button, placement };
+          rpsPrompts.set(pedestrian, prompt);
         }
+        const { button } = prompt;
         button.disabled = Boolean(round);
         const width = button.offsetWidth;
         const height = button.offsetHeight;
@@ -2819,7 +2835,7 @@ async function initApp() {
         visiblePrompts.add(pedestrian);
       }
     }
-    for (const [pedestrian, button] of rpsPrompts) {
+    for (const [pedestrian, { button }] of rpsPrompts) {
       if (visiblePrompts.has(pedestrian)) continue;
       button.remove();
       rpsPrompts.delete(pedestrian);
@@ -2994,6 +3010,7 @@ async function initApp() {
   // the landmark last teleported to, and where the player landed for it (the teleport buttons, below)
   let arrival = null;
   function teleportTo(x, z, heading = Math.PI, lookUp) {
+    clearRockPaperScissor();
     arrival = null;
     endChampionFlyover();
     const destination = controllerManager.teleportActiveTo(x, z, heading);
@@ -3016,6 +3033,7 @@ async function initApp() {
     trafficSystem,
     allBlocks: cityBlocks.allBlocks,
     onToggle: (open) => {
+      if (open && rockPaperScissor.round?.phase === 'playing') clearRockPaperScissor();
       mapOpenedAt = open ? performance.now() : null;
       controllerManager.resetInput();
       // the arrows and Space are the map's while it's open (controllers.js onKey)
@@ -3796,7 +3814,7 @@ async function initApp() {
     mapSystem.setPoliceHeli?.(trafficSystem.policeHeli?.active && !trafficSystem.policeHeli.leaving ? trafficSystem.policeHeli.position : null);
     if (!XBOX || radarTick || mapSystem.isFullMapOpen) mapSystem.update();
     placeChampionSign();
-    renderRockPaperScissor(rpsRound, rpsNow);
+    renderRockPaperScissor(rockPaperScissor.validateOpponent(), rpsNow);
     // (by the clock, as the weather is: a frame of play counts at most 0.05 s, and none while the page was hidden)
     if (lightingSystem.activePresetId === 'now' && Date.now() - nowCheckedAt > 60e3) {
       nowCheckedAt = Date.now();
@@ -4125,7 +4143,7 @@ async function initApp() {
     // What this run made that no part keeps goes with it: the map and the camera system are made afresh by the next.
     // (the sound too: the next run makes its own, and this one's left playing would layer under it, frozen, a voice
     // more each run, until the browser runs out and the sound cuts out)
-    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); rpsListeners.abort(); for (const button of rpsPrompts.values()) button.remove(); rpsPrompts.clear(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+    dispose() { stopFilling?.(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); rpsListeners.abort(); clearRockPaperScissor(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); ssrPass?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }
