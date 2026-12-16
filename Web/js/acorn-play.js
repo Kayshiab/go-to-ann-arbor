@@ -88,47 +88,62 @@ function buildAcornMeshes() {
   return { nut, cap };
 }
 
-// A squirrel's tail in one piece: a tube along an S-curve from the rump up behind it and curling forward over its
-// back, thin at the root, bushiest two-thirds of the way along and coming to a soft point; its surface pulled in and
-// out ring by ring and around each ring (fixed random tufts), flat-shaded, so it reads as spiky fur, not a smooth sausage
+// A squirrel's tail in one piece, the big soft plume of a cartoon squirrel: from the rump it dips back, sweeps up tall
+// behind the body (higher than the head) and its top rolls over backward, the tip hanging down at the back. Thin at
+// the root, broad and round over most of its length, closed at both ends, a little flattened side to side; smooth
+// shaded, with a soft bumpy surface (fixed random puffs) and coloured darker at the root, lighter toward its edges
 function fluffyTail() {
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.02, -0.02), new THREE.Vector3(0, 0.12, -0.15), new THREE.Vector3(0, 0.3, -0.19),
-    new THREE.Vector3(0, 0.46, -0.11), new THREE.Vector3(0, 0.55, 0.03), new THREE.Vector3(0, 0.52, 0.15)
+    new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.01, -0.1), new THREE.Vector3(0, 0.1, -0.2),
+    new THREE.Vector3(0, 0.28, -0.24), new THREE.Vector3(0, 0.45, -0.23), new THREE.Vector3(0, 0.56, -0.29),
+    new THREE.Vector3(0, 0.56, -0.41), new THREE.Vector3(0, 0.46, -0.46), new THREE.Vector3(0, 0.37, -0.41)
   ]);
-  const SEG = 56, RAD = 22;
+  const SEG = 72, RAD = 24;
   const geo = new THREE.TubeGeometry(curve, SEG, 1, RAD, false);
   const pos = geo.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
-  let seed = 7;
+  const colors = new Float32Array(pos.count * 3);
+  const root = new THREE.Color(0x8a5a32), mid = new THREE.Color(0xb97a46), edge = new THREE.Color(0xd9a06a), col = new THREE.Color();
+  let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const tuft = [];
-  for (let i = 0; i <= SEG; i++) { tuft.push([]); for (let j = 0; j < RAD; j++) tuft[i].push(0.8 + rnd() * 0.35 + (j % 2 ? 0.1 : -0.04)); }
+  const puff = [];
+  for (let i = 0; i <= SEG; i++) { puff.push([]); for (let j = 0; j < RAD; j++) puff[i].push(0.95 + rnd() * 0.08); }
+  const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   for (let i = 0; i <= SEG; i++) {
     const t = i / SEG;
     curve.getPointAt(t, c);
-    // its girth along it: thin at the root, full past the middle, a soft tip
-    const r = 0.025 + 0.068 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.95)) * (1 - Math.pow(t, 8));
+    // its girth along it: a slim root, full from a third of the way along, rounding off to a closed tip
+    const end = i === 0 || i === SEG;
+    const r = end ? 0 : (0.04 + 0.12 * smooth(0.02, 0.3, t)) * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, t - 0.72) / 0.28, 2)));
     for (let j = 0; j <= RAD; j++) {
       const k = i * (RAD + 1) + j;
       v.fromBufferAttribute(pos, k).sub(c);
-      v.multiplyScalar(r * (i === 0 || i === SEG ? 0.6 : tuft[i][j % RAD])).add(c);
+      const side = Math.abs(v.x); // (the unit ring's sideways part: 1 at the flanks, 0 at its front and back edges)
+      v.multiplyScalar(r * puff[i][j % RAD]);
+      v.x *= 0.75; // flattened side to side
+      v.add(c);
       pos.setXYZ(k, v.x, v.y, v.z);
+      col.copy(root).lerp(mid, smooth(0, 0.35, t)).lerp(edge, 0.45 * (1 - side) * smooth(0.1, 0.5, t));
+      colors.set([col.r, col.g, col.b], k * 3);
     }
   }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   return geo;
 }
 
 // The squirrel the player is while playing, from simple shapes, its nose along +z (the way the player faces) and its
-// feet at the origin: a grey-brown body, a head with ears and eyes, four legs and a big bushy tail curled up over its
-// back. About twice a real one's size, so it reads from the low cameras.
+// feet at the origin: a warm tan body with a white chest and muzzle, big round haunches, a big head with tall pointed
+// ears, large brown eyes with a shine, four legs and a huge bushy tail sweeping up behind it. About twice a real
+// one's size, so it reads from the low cameras.
 function buildSquirrel() {
-  const fur = new THREE.MeshStandardNodeMaterial({ color: 0x8a6a4a, roughness: 0.95 });
-  const light = new THREE.MeshStandardNodeMaterial({ color: 0xa8865f, roughness: 1 });
-  const dark = new THREE.MeshStandardNodeMaterial({ color: 0x5a4530, roughness: 0.95 });
-  const belly = new THREE.MeshStandardNodeMaterial({ color: 0xd8c4a4, roughness: 1 });
-  const eye = new THREE.MeshStandardNodeMaterial({ color: 0x111111, roughness: 0.2 });
-  const ball = new THREE.SphereGeometry(1, 14, 10);
+  const fur = new THREE.MeshStandardNodeMaterial({ color: 0xb7773f, roughness: 0.9 });
+  const dark = new THREE.MeshStandardNodeMaterial({ color: 0x8a5530, roughness: 0.9 });
+  const white = new THREE.MeshStandardNodeMaterial({ color: 0xf2ece2, roughness: 0.95 });
+  const pink = new THREE.MeshStandardNodeMaterial({ color: 0xd99a8a, roughness: 0.9 });
+  const iris = new THREE.MeshStandardNodeMaterial({ color: 0x5a2a14, roughness: 0.25 });
+  const black = new THREE.MeshStandardNodeMaterial({ color: 0x141010, roughness: 0.3 });
+  const shine = new THREE.MeshBasicNodeMaterial({ color: 0xffffff });
+  const ball = new THREE.SphereGeometry(1, 18, 12);
   const part = (mat, x, y, z, sx, sy = sx, sz = sx) => {
     const m = new THREE.Mesh(ball, mat);
     m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true;
@@ -138,34 +153,45 @@ function buildSquirrel() {
   root.name = 'DiagSquirrel';
   const body = new THREE.Group(); // what bobs as it runs
   root.add(body);
-  body.add(part(fur, 0, 0.22, 0, 0.16, 0.15, 0.26));             // body
-  body.add(part(belly, 0, 0.18, 0.06, 0.11, 0.1, 0.17));         // pale belly
-  body.add(part(fur, 0, 0.36, 0.24, 0.11, 0.1, 0.12));           // head
-  body.add(part(light, 0, 0.33, 0.35, 0.05, 0.045, 0.06));       // snout
-  body.add(part(eye, 0, 0.35, 0.405, 0.014));                    // nose
+  body.add(part(fur, 0, 0.23, -0.02, 0.15, 0.15, 0.24));         // body
+  body.add(part(fur, 0, 0.21, -0.13, 0.155, 0.15, 0.15));        // rump
+  for (const sx of [-1, 1]) body.add(part(fur, sx * 0.075, 0.19, -0.12, 0.09, 0.11, 0.12)); // haunches
+  body.add(part(white, 0, 0.22, 0.12, 0.1, 0.12, 0.1));          // white chest
+  body.add(part(white, 0, 0.15, 0.0, 0.1, 0.06, 0.16));          // and belly
+  body.add(part(fur, 0, 0.39, 0.22, 0.135, 0.13, 0.14));         // head
+  body.add(part(white, 0, 0.335, 0.31, 0.08, 0.065, 0.075));     // white cheeks and chin
+  body.add(part(fur, 0, 0.365, 0.345, 0.058, 0.052, 0.065));     // snout
+  body.add(part(black, 0, 0.375, 0.405, 0.018, 0.014, 0.012));   // nose
   for (const sx of [-1, 1]) {
-    body.add(part(eye, sx * 0.07, 0.39, 0.32, 0.018));           // eyes
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 8), fur);
-    ear.position.set(sx * 0.055, 0.47, 0.22); ear.rotation.z = -sx * 0.25;
+    body.add(part(white, sx * 0.072, 0.42, 0.312, 0.04, 0.044, 0.025)); // eye: a pale rim,
+    body.add(part(iris, sx * 0.079, 0.42, 0.32, 0.034, 0.038, 0.022)); // a big brown iris,
+    body.add(part(black, sx * 0.084, 0.42, 0.327, 0.018, 0.02, 0.016)); // the pupil
+    body.add(part(shine, sx * 0.089, 0.434, 0.336, 0.007));            // and a shine
+    const ear = new THREE.Group();
+    ear.position.set(sx * 0.065, 0.49, 0.18); ear.rotation.set(-0.15, 0, -sx * 0.22);
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.14, 10), fur);
+    outer.position.y = 0.05; outer.scale.z = 0.6; outer.castShadow = true;
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.1, 10), pink);
+    inner.position.set(0, 0.04, 0.014); inner.scale.z = 0.4;
+    ear.add(outer, inner);
     body.add(ear);
   }
-  // legs: each on a pivot at the hip, so it can swing
-  const legGeo = new THREE.CylinderGeometry(0.03, 0.025, 0.14, 8);
-  legGeo.translate(0, -0.07, 0);
+  // legs: each on a pivot at the hip, so it can swing; slim front legs with pale paws, the hind ones longer feet
   const legs = [];
-  for (const [x, z] of [[-0.09, 0.14], [0.09, 0.14], [-0.1, -0.12], [0.1, -0.12]]) {
+  for (const [x, z, front] of [[-0.07, 0.13, true], [0.07, 0.13, true], [-0.1, -0.12, false], [0.1, -0.12, false]]) {
     const hip = new THREE.Group();
     hip.position.set(x, 0.14, z);
-    const leg = new THREE.Mesh(legGeo, dark);
-    leg.castShadow = true;
-    hip.add(leg);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(front ? 0.025 : 0.032, 0.022, 0.13, 8), front ? fur : dark);
+    leg.position.y = -0.065; leg.castShadow = true;
+    const foot = part(front ? white : dark, 0, -0.13, front ? 0.015 : 0.03, 0.028, 0.016, front ? 0.035 : 0.055);
+    hip.add(leg, foot);
     body.add(hip);
     legs.push(hip);
   }
-  // the tail: one bushy piece, up from the rump behind it and curling forward over the back (fluffyTail)
+  // the tail: one big bushy piece, up from the rump and sweeping tall behind it (fluffyTail)
   const tail = new THREE.Group();
-  tail.position.set(0, 0.22, -0.24);
-  const tailMesh = new THREE.Mesh(fluffyTail(), new THREE.MeshStandardNodeMaterial({ color: 0x9c7a55, roughness: 1, flatShading: true }));
+  tail.position.set(0, 0.2, -0.22);
+  const tailMesh = new THREE.Mesh(fluffyTail(), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 1 }));
   tailMesh.castShadow = true;
   tail.add(tailMesh);
   body.add(tail);
