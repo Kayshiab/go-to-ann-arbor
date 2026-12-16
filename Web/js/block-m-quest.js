@@ -50,13 +50,16 @@ export function createBlockMQuest(panel) {
     update(controllerManager) {
       if (state === 'complete' || controllerManager.activeMode !== 'person') return;
       const person = controllerManager.entities.person;
-      if (!person.grounded || person.riding || person.onBus || person.swing || person.sitting || person.chute || person.swimming) return;
+      if (!person.grounded || person.fallen || person.riding || person.onBus || person.swing || person.sitting || person.chute || person.swimming) return;
 
       const { position } = person;
+      if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) return;
+
       const center = state === 'idle' ? DIAG_M_CENTER : OBJECTIVES[solved];
       const radius = state === 'idle' ? DIAG_M_RADIUS : OBJECTIVE_RADIUS;
-      if (!insideZone(position, center, radius) ||
-          Math.abs(position.y - groundHeight(position.x, position.z)) > GROUND_TOLERANCE) return;
+      if (!insideZone(position, center, radius)) return;
+      const ground = groundHeight(position.x, position.z);
+      if (!Number.isFinite(ground) || Math.abs(position.y - ground) > GROUND_TOLERANCE) return;
 
       if (state === 'idle') {
         state = 'active';
