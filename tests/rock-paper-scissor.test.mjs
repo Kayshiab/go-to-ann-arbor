@@ -108,3 +108,15 @@ Deno.test('reset clears both a countdown and a displayed result', () => {
   assert.equal(game.update(5101), null);
   assert.equal(game.start(opponent, 5101), true);
 });
+
+Deno.test('exiting after choosing clears the move and deadline before a rematch', () => {
+  const game = new RockPaperScissor(() => assert.fail('Canceled round drew a move'), () => true);
+
+  assert.equal(game.start(opponent, 0), true);
+  assert.equal(game.select('paper', 100), true);
+  game.cancel();
+  assert.equal(game.start(opponent, 200), true);
+  assert.equal(game.update(5000).phase, 'playing');
+  assert.equal(game.round.choice, null);
+  assert.equal(game.round.deadline, 5200);
+});

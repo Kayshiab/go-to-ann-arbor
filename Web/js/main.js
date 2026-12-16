@@ -2745,7 +2745,7 @@ async function initApp() {
   const rpsMoves = document.getElementById('rps-moves');
   const rpsCountdown = document.getElementById('rps-countdown');
   const rpsResult = document.getElementById('rps-result');
-  const rpsButtons = rpsMoves.querySelectorAll('button');
+  const rpsButtons = rpsMoves.querySelectorAll('[data-rps-move]');
   const rpsMoveLabels = Object.fromEntries(Array.from(rpsButtons, button => [button.dataset.rpsMove, button.textContent]));
   const rpsListeners = new AbortController();
   const rpsHead = new THREE.Vector3(), rpsHeadRotation = new THREE.Quaternion();
@@ -2774,6 +2774,9 @@ async function initApp() {
     button.addEventListener('click', () => rockPaperScissor.select(button.dataset.rpsMove, performance.now()),
       { signal: rpsListeners.signal });
   }
+  document.getElementById('rps-exit').addEventListener('click', () => {
+    if (rockPaperScissor.round?.phase === 'playing') clearRockPaperScissor();
+  }, { signal: rpsListeners.signal });
 
   function renderRockPaperScissor(round, now) {
     const playing = round?.phase === 'playing';
