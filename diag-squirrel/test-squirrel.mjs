@@ -286,6 +286,28 @@ try {
     await new Promise((r) => setTimeout(r, 1500));
     return { was, active: A.active, mode: cm.activeMode, squirrel: !!p.squirrel };`);
   check('Drive from the squirrel ends it and drives', s10.was && !s10.active && s10.mode === 'car' && !s10.squirrel);
+
+  // 11. Squirrel from across town: the Diag's trees may not be planted yet when it starts, so they're found as they
+  // stream in, and a trunk can still be climbed
+  const s11 = await page(`
+    G.travelBy('person');
+    await new Promise((r) => setTimeout(r, 800));
+    cm.teleportActiveTo(839.5 + 3500, 297.5 + 2500, 0, null);
+    await new Promise((r) => setTimeout(r, 8000));
+    G.travelBy('squirrel');
+    await new Promise((r) => setTimeout(r, 300));
+    const atStart = A.trees.length;
+    for (let i = 0; i < 60 && A.trees.length < 5; i++) await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 2500));
+    let word = '';
+    for (const t of A.trees) { cm.teleportActiveTo(t.x + t.r + 0.45, t.z, -Math.PI / 2, null); await new Promise((r) => setTimeout(r, 300)); word = A.fWord(); if (word === 'Climb') break; }
+    A.pressF(); await new Promise((r) => setTimeout(r, 300));
+    const climbing = !!p.climbing, inTree = A.slots.filter((s) => s && s.inTree).length;
+    cm.leaveTrunk(p, false);
+    return { atStart, trees: A.trees.length, solid: p.solidTrunks === A.trees, word, climbing, inTree };`);
+  check('Squirrel from across town finds the Diag trees as they load', s11.trees > 0 && s11.solid, `${s11.atStart} at the start, ${s11.trees} after`);
+  check('…and climbs one', s11.word === 'Climb' && s11.climbing);
+  check('…with acorns up in the trees', s11.inTree > 0, `${s11.inTree} in trees`);
 } catch (e) {
   check('test ran without a script error', false, e.message);
 }

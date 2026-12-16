@@ -371,6 +371,21 @@ export class AcornPlay {
     log(`[acorns] a squirrel now: ${SPAWN_COUNT} acorns on the ground, ${slot - SPAWN_COUNT} up in ${this.acornTrees.length} trees`);
   }
 
+  // the trees again, now the town around has streamed in: the same list filled (p.solidTrunks is it, so the new
+  // trunks are solid too; a climb holds its own copy of its trunk), and up in the branches, if there were no trees to grow acorns in when the game started, some now
+  refreshTrees() {
+    const found = this.findTrees();
+    if (found.length <= this.trees.length) return;
+    this.trees.length = 0;
+    this.trees.push(...found);
+    log(`[acorns] ${this.trees.length} trees on the Diag now`);
+    if (!this.acornTrees.length) {
+      this.acornTrees = [...this.trees].sort(() => Math.random() - 0.5).slice(0, MAX_ACORN_TREES);
+      let slot = SPAWN_COUNT;
+      for (const tr of this.acornTrees) for (let k = 0; k < TREE_ACORNS; k++, slot++) if (!this.slots[slot]) this.growInTree(slot, tr);
+    }
+  }
+
   // an acorn up in a tree's branches into slot i: on some side of the trunk, from 2 m up to its canopy's lower edge
   growInTree(i, tr) {
     const g = this.floor(tr.x, tr.z), top = tr.h * 0.6;
@@ -508,6 +523,9 @@ export class AcornPlay {
     const ct = this.chaseTarget;
     ct.x = pp.x; ct.z = pp.z; ct.speed = Math.abs(p.speed || 0); ct.up = !!p.climbing;
     if (this.caughtCool > 0) this.caughtCool -= dt;
+    // the Diag's trees are planted as the town streams in around the player: brought here from across town, there
+    // may be none yet when the game starts, so they're looked for again each second until they've all come
+    if ((this.treeCheck = (this.treeCheck || 0) - dt) <= 0) { this.treeCheck = 1; this.refreshTrees(); }
     const { nut, cap } = this.meshes;
     for (let i = 0; i < CAP; i++) {
       const s = this.slots[i];

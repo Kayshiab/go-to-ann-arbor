@@ -147,11 +147,11 @@ The step-by-step build plan for [`design.md`](design.md). Each step lists what t
 - **Dogs** ease to a stop where they're heading, so one waiting under a tree stops 1.3 m off instead of sliding into it.
 
 ## Functional test
-`node diag-squirrel/test-squirrel.mjs` (with `Web/` served on :8000) opens the app in headless Chrome with `?squirreltest` and plays through: mode bar, walls, pace cap, pickups, an acorn expiring, climbing up and down, a win, dogs chasing and waiting under a tree, being caught, Walk, and Drive. It checks the game's state, not how it looks. **34 / 34 pass** (2026-12-10).
+`node diag-squirrel/test-squirrel.mjs` (with `Web/` served on :8000) opens the app in headless Chrome with `?squirreltest` and plays through: mode bar, walls, pace cap, pickups, an acorn expiring, climbing up and down, a win, dogs chasing and waiting under a tree, being caught, Walk, Drive, and becoming a squirrel from across town (trees still loading). It checks the game's state, not how it looks. **50 / 50 pass** (2026-12-15).
 
 - **Steps 12–14 done (2026-12-10):** cheeks hold 5 (`acornStash`, saved); full cheeks leave acorns where they are; a knockdown spills them all, and a dog catch spills one (grab it back before it's gone). Y eats one (6 s, ×1.5, still capped at 8 m/s as a squirrel); U buries one as a mound (`acornBuried`, saved, at most 30) or digs one up. Y/U hints show only when they'd do something. Works as a person too.
 - **Tail:** one bushy, spiky tube (`fluffyTail`), not balls. **Key hints:** moved to a column on the right, above the gauge.
-- Functional test: **47 / 47 pass**.
+- Functional test: **47 / 47 pass** (50 / 50 after the tree-loading fix, 2026-12-15).
 
 ## 12. Inventory (cheeks), knockdown spill
 - `stash` (max 5), saved as `acornStash`. Full cheeks block pickup. Getting knocked down spills them as ground acorns (design §2c).
