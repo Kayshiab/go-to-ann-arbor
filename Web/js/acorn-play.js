@@ -2,7 +2,8 @@
 // block M in the middle of the Diag as a squirrel, kept on the Diag by invisible walls, until another mode is chosen. Acorns drop out of the Diag's
 // trees and land near their trunks; left on the ground they blink and are gone after a while (another squirrel got
 // it) and a fresh one drops somewhere else. More sit up in the trees' branches for the squirrel that climbs, and grow
-// back a while after they're taken. Every TARGET acorns is a win: its time, and the best time kept (`acornBest`).
+// back a while after they're taken. There's no score to reach: it's a way to be about the Diag, like the other modes,
+// collecting, burying and climbing as you please.
 //
 // The acorns picked up go into your cheeks (`acornStash`, at most CHEEK_MAX, kept between visits), as a squirrel or a
 // person: Y eats one for a few seconds' speed (eat), U buries one at your feet, a little mound (`acornBuried`, kept
@@ -22,7 +23,6 @@ const CENTER = { x: 839.5, z: 300.5 };
 // curb): S State St on the west (x ≈ 626), Church St on the east (x ≈ 1131), N University Ave on the north side
 // (z ≈ 118) and S University Ave on the south (z ≈ 518), from the street survey (city-geodata.js)
 const BOX = { minX: 631, maxX: 1126, minZ: 124, maxZ: 512 };
-const TARGET = 10;                 // acorns to a win (then on to the next TARGET)
 const SPAWN_COUNT = 24;            // ground acorns kept on the ground at once (over the whole box)
 const TREE_ACORNS = 3;             // up in each tree's branches (more than fall under it); they don't vanish
 const TREE_REGROW = 45;            // s before a taken tree acorn grows back (on another of the trees)
@@ -56,7 +56,7 @@ const SQUIRREL_POV_CLIMB = { z: -0.8, y: 0.35 };              // up a trunk: the
 // the acorn, a little bigger than life so it reads from the walking camera: a nut and its cap
 const NUT_R = 0.09;
 // the inventory (design §2c)
-const CHEEK_MAX = 5;               // acorns you can carry; fewer than TARGET, so you bury along the way
+const CHEEK_MAX = 5;               // acorns you can carry: bury or eat some to make room
 const BOOST_SECS = 6;              // s of speed from one eaten acorn
 const BOOST_SCALE = 1.5;           // times your top speed while it lasts (a squirrel's still capped at SQUIRREL_MAX)
 const BURIED_MAX = 30;             // buried at once (each a mound, kept between visits)
@@ -229,10 +229,7 @@ export class AcornPlay {
     this.trees = [];       // [{ x, z, r, h }] on the Diag, this round
     this.slots = [];       // one per instance: null, or { x, y, z, floor, vy, life, inTree }
     this.count = 0;        // acorns picked up since becoming a squirrel
-    this.lap = 0;          // acorns toward the next win (of TARGET)
-    this.lapStart = 0;     // when the run toward this win began (s, on this.t)
     this.t = 0;            // s since becoming a squirrel
-    this.best = load('acornBest') || null; // the fastest TARGET acorns, in s
     this.meshes = null;
     this.squirrel = null;  // the squirrel the player is while playing (buildSquirrel)
     // the inventory: in your cheeks, and buried about town as mounds (design §2c)
@@ -399,9 +396,9 @@ export class AcornPlay {
     for (const tr of this.acornTrees) for (let k = 0; k < TREE_ACORNS; k++) this.growInTree(slot++, tr);
     // on the ground: under the trees already, their first lifetimes staggered so they don't all go at once
     for (let i = 0; i < SPAWN_COUNT; i++) this.drop(i, p.position, false);
-    this.count = 0; this.lap = 0; this.t = 0; this.lapStart = 0;
+    this.count = 0; this.t = 0;
     this.active = true;
-    this.notice(`You're a Diag squirrel! Every ${TARGET} acorns wins.`, 4);
+    this.notice(`You're a Diag squirrel! Grab acorns, climb trees (F), bury them (U)`, 4);
     this.onChange();
     log(`[acorns] a squirrel now: ${SPAWN_COUNT} acorns on the ground, ${slot - SPAWN_COUNT} up in ${this.acornTrees.length} trees`);
   }
@@ -623,19 +620,17 @@ export class AcornPlay {
       if (!(this.fullSaid > this.t - 4)) { this.fullSaid = this.t; this.notice(`Cheeks full! Bury some (U) or eat one (Y)`, 2); }
       return;
     }
-    this.count++; this.lap++;
-    log(`[acorns] picked up ${this.lap} / ${TARGET} (${this.count} in all)${s.inTree ? ' (from a tree)' : ''}${s.spill ? ' (spilled)' : ''}`);
+    this.count++;
+    log(`[acorns] picked up one (${this.count} in all)${s.inTree ? ' (from a tree)' : ''}${s.spill ? ' (spilled)' : ''}`);
     if (s.inTree) this.slots[i] = { regrow: TREE_REGROW }; // grows back a while later
     else if (s.spill) this.slots[i] = null;
     else this.drop(i, this.cm.entities.person.position, true);
     this.setStash(this.stash + 1);
-    if (this.lap >= TARGET) { this.win(); return; }
     const lines = ['Nom!', 'Got one!', 'Stashed it!', 'Acorn!'];
-    this.notice(`${lines[this.count % lines.length]} ${this.lap} / ${TARGET} · 🌰 ${this.stash} / ${CHEEK_MAX}`, 2);
+    this.notice(`${lines[this.count % lines.length]} 🌰 ${this.stash} / ${CHEEK_MAX}`, 2);
   }
 
-  // a dog got to the squirrel (crowd-props.js): an acorn spills from its cheeks (grab it back), or, with none in
-  // them, one comes off the count toward the next win
+  // a dog got to the squirrel (crowd-props.js): an acorn spills from its cheeks, to grab back; with none, just a fright
   caught() {
     if (!this.active || this.caughtCool > 0) return;
     this.caughtCool = 3;
@@ -645,21 +640,8 @@ export class AcornPlay {
       log('[acorns] caught by a dog: one spilled');
       return;
     }
-    const lost = this.lap > 0;
-    if (lost) this.lap--;
-    this.notice(lost ? `Woof! A dog caught you and you dropped an acorn. ${this.lap} / ${TARGET}` : 'Woof! A dog caught you!', 2.5);
-    log(`[acorns] caught by a dog${lost ? ', an acorn off the count' : ''}`);
-  }
-
-  // every TARGET acorns: its time, and the best kept; then on to the next TARGET, still a squirrel
-  win() {
-    const secs = this.t - this.lapStart;
-    const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    const record = this.best == null || secs < this.best;
-    if (record) { this.best = secs; save('acornBest', secs); }
-    this.notice(`Winter's sorted! ${TARGET} acorns in ${clock(secs)}` + (record ? ' (new best!)' : ` (best ${clock(this.best)})`) + '. Keep going!', 5);
-    log(`[acorns] ${TARGET} acorns in ${secs.toFixed(1)} s${record ? ', a new best' : ''}`);
-    this.lap = 0; this.lapStart = this.t;
+    this.notice('Woof! A dog caught you!', 2.5);
+    log('[acorns] caught by a dog');
   }
 
   draw(nut, cap) {

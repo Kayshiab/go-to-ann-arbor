@@ -1,7 +1,7 @@
 // Functional test for Diag Squirrel (Web/js/acorn-play.js and its hooks in controllers.js, cameras.js, crowd-props.js,
 // main.js). It opens the app in headless Chrome with ?squirreltest, which puts the game on window.__diagSquirrel, waits
 // for the city to load, then plays: becomes the squirrel, runs, hits the walls, picks up acorns, lets one expire,
-// climbs a tree and jumps off, wins, gets chased and caught by a dog, and turns back into a person. It checks the
+// climbs a tree and jumps off, gets chased and caught by a dog, and turns back into a person. It checks the
 // game's state at each step (not how it looks) and prints PASS / FAIL for each.
 //
 //   cd Web && python3 -m http.server 8000      (in another terminal, or any static server)
@@ -115,7 +115,7 @@ try {
     const s = A.slots[i];
     cm.teleportActiveTo(s.x, s.z, 0, null);
     await new Promise((r) => setTimeout(r, 800));
-    return { before, after: A.count, lap: A.lap };`);
+    return { before, after: A.count };`);
   check('Walking onto a ground acorn picks it up', s4.after > s4.before, `${s4.before} → ${s4.after}`);
 
   // 5. A ground acorn left too long: gone, and another drops somewhere else
@@ -165,15 +165,15 @@ try {
     check('First-Person eye back to normal off the tree', c4.povZ > -0.5, `pov z ${c4.povZ}`);
   }
 
-  // 7. A win every 10: the best time kept, still a squirrel
+  // 7. No goal: an acorn is just one more, no win, no score kept
   const s7 = await page(`
-    A.lap = 9;
+    A.setStash(0); A.count = 9;
     const i = A.slots.findIndex((s) => s && !s.inTree && s.regrow == null && s.y <= s.floor + 0.01);
     cm.teleportActiveTo(A.slots[i].x, A.slots[i].z, 0, null);
     await new Promise((r) => setTimeout(r, 800));
-    return { lap: A.lap, best: A.best, active: A.active };`);
-  check('10th acorn is a win and starts the next 10', s7.lap === 0 && s7.best != null, `best ${s7.best?.toFixed?.(1)} s`);
-  check('Still a squirrel after a win', s7.active);
+    return { count: A.count, win: typeof A.win, lap: A.lap, best: A.best, active: A.active };`);
+  check('No goal: the 10th acorn is just another', s7.count === 10 && s7.win === 'undefined' && s7.lap === undefined && s7.best === undefined);
+  check('Still a squirrel after it', s7.active);
 
   // 8. Dogs: one chases a running squirrel and catches it; one waits under a tree (the dog logic, stepped directly)
   const s8 = await page(`
@@ -201,8 +201,8 @@ try {
   check('A dog near a running squirrel chases it', s8.ground.chased);
   check('The dog catches a squirrel on the ground', s8.caughtOnGround === 1);
   check('Up a tree, the dog waits at the foot and does not catch it', s8.tree.chased && s8.caughtUpTree === 0 && s8.tree.closest > 1, `closest ${s8.tree.closest.toFixed(2)} m`);
-  const s8b = await page(`A.setStash(0); A.lap = 3; A.caughtCool = 0; A.caught(); return { lap: A.lap };`);
-  check('Caught by a dog with empty cheeks costs an acorn off the count', s8b.lap === 2);
+  const s8b = await page(`A.setStash(0); A.caughtCool = 0; A.caught(); return { stash: A.stash, active: A.active };`);
+  check('Caught by a dog with empty cheeks is just a fright', s8b.stash === 0 && s8b.active);
 
   // 8c. The inventory: cheeks, full cheeks, eating, burying, digging, spilling
   const k1 = await page(`
