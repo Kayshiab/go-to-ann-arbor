@@ -13,7 +13,7 @@ The code is `Web/js/acorn-play.js` (`AcornPlay`), with hooks in `main.js`, `cont
 ## 1. Becoming a squirrel
 
 - **Squirrel** is the 6th button on the mode bar, after Walk, Drive, Cycle, Fly and Paddle. It's also in the touch bar's list, and the gamepad bumpers cycle through it.
-- Clicking it takes you to the block M in the middle of the Diag (x 839.5, z 297.5) as a squirrel (`main.js` `beSquirrel()`).
+- Clicking it takes you to the block M in the middle of the Diag as a squirrel (`main.js` `beSquirrel()`). You're set down 3 m south of the M's centre (x 839.5, z 297.5; the M is at z 300.5), facing north toward the library (`DIAG_START`).
 - **Leaving:**
   - Pick any other mode. Walk leaves you on the Diag on foot; the others go as normal.
   - Being teleported away (the map, a landmark) also turns you back into a person.
@@ -94,7 +94,7 @@ These work any time you're on foot, as a squirrel or a person.
   - Not while climbing.
   - Mounds are rebuilt when the page loads.
 - **Knocked down** (hit by a car or something flying): as a squirrel, all your acorns spill on the ground around you; grab them before they vanish. As a person they're just lost, since there are no acorns on the ground outside squirrel mode.
-- **Hints:** the Y and U hints show only when they'd do something: "Eat acorn", "Bury acorn" or "Dig up".
+- **Hints:** the Y and U hints show only when they'd do something: "Eat acorn (3)" (with how many are in your cheeks), "Bury acorn" or "Dig up".
 - **On a gamepad:** as a squirrel, **B** eats and the **d-pad's left** buries or digs. Those buttons are the horn and music-back on foot, so they're only changed while you're a squirrel.
 - **On a phone:** an **acorn** button eats and a **shovel** button buries or digs, next to the Jump and Get in buttons. Like the car's horn and siren, they only show while you're a squirrel, and only when they'd do something.
 
@@ -120,7 +120,7 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 - Walkers' dogs chase a running squirrel that comes within 9 m. They run at 4.2 m/s, a little faster than the squirrel but slower than one boosted by an acorn, for up to 7 s, and never more than 35 m from their owner (`crowd-props.js` `dogChase`).
 - **Caught:** one acorn spills from your cheeks, to grab back. With empty cheeks it's just a fright. The dog then goes back to its owner and rests for 20 s.
 - **Up a tree you're safe:** the dog waits at the foot.
-- While you're a squirrel, more walkers near the Diag have dogs (`pedestrian-system.js` `dressFor`).
+- While you're a squirrel, more walkers near the Diag have dogs: within 320 m of it, at least 45% of the walkers out strolling have one (half that in rain or snow), instead of the usual few, which depend on the time of day (`pedestrian-system.js` `dressFor`).
 
 ## 8. Open questions and ideas
 
