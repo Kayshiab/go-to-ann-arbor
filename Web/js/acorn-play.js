@@ -513,6 +513,7 @@ export class AcornPlay {
     const t = this.trees[i];
     p.climbing = { x: t.x, z: t.z, r: t.r, angle: Math.atan2(p.position.z - t.z, p.position.x - t.x), y: p.position.y, top: this.floor(t.x, t.z) + t.h * 0.6 };
     this.notice('Climbing! Forward up, back down, ←/→ round the trunk, F or Space to jump off', 3);
+    this.onChange(); // (the hints: the climbing ones)
     log(`[acorns] climbing a ${t.h.toFixed(0)} m tree`);
   }
 

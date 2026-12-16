@@ -147,7 +147,7 @@ The step-by-step build plan for [`design.md`](design.md). Each step lists what t
 - **Dogs** ease to a stop where they're heading, so one waiting under a tree stops 1.3 m off instead of sliding into it.
 
 ## Functional test
-`node diag-squirrel/test-squirrel.mjs` (with `Web/` served on :8000) opens the app in headless Chrome with `?squirreltest` and plays through: mode bar, walls, pace cap, pickups, an acorn expiring, climbing up and down, sitting up and perching, no goal to reach, dogs chasing and waiting under a tree, being caught, Walk, Drive, and becoming a squirrel from across town (trees still loading). It checks the game's state, not how it looks. **52 / 52 checks**; on 2026-12-15 the gameplay checks all pass, with two flaky ones: "full cheeks" and "grab it back" (a spilled acorn can land where the test can't reach it).
+`node diag-squirrel/test-squirrel.mjs` (with `Web/` served on :8000) opens the app in headless Chrome with `?squirreltest` and plays through: mode bar, walls, pace cap, pickups, an acorn expiring, climbing up and down, sitting up and perching, no goal to reach, dogs chasing and waiting under a tree, being caught, Walk, Drive, and becoming a squirrel from across town (trees still loading). It checks the game's state, not how it looks. **56 / 56 pass** (2026-12-15); the checks that can be flaky are, with two flaky ones: "full cheeks" and "grab it back" (a spilled acorn can land where the test can't reach it).
 
 - **Steps 12–14 done (2026-12-10):** cheeks hold 5 (`acornStash`, saved); full cheeks leave acorns where they are; a knockdown spills them all, and a dog catch spills one (grab it back before it's gone). Y eats one (6 s, ×1.5, still capped at 8 m/s as a squirrel); U buries one as a mound (`acornBuried`, saved, at most 30) or digs one up. Y/U hints show only when they'd do something. Works as a person too.
 - **Tail:** one bushy, spiky tube (`fluffyTail`), not balls (since replaced: see 2026-12-15 below). **Key hints:** moved to a column on the right, above the gauge.
@@ -157,6 +157,7 @@ The step-by-step build plan for [`design.md`](design.md). Each step lists what t
 - **Climbing fix:** the tree list was taken once, when you became a squirrel. Trees load as you get near, so coming from across town there were none: no "Climb", no solid trunks, no acorns in the trees. The list is now looked for again every second (`refreshTrees()`).
 - **New look:** a tan cartoon squirrel with a white chest, big eyes and tall ears, and one big smooth plume of a tail.
 - **Sits up** when stopped, and **perches** upright facing out at the top of a climb (`SIT_POSE`, `placeSquirrel()`).
+- **Its own controls:** `controlHints.squirrel` and `controlHints.squirrelClimbing` in `main.js`, and on a gamepad B eats and the d-pad's left buries or digs (the `onHorn` / `onRadio` callbacks, only while a squirrel). Tested by faking a connected controller.
 - **No goal:** the 10-acorn wins, their times and the best time (`acornBest`) are gone. It's a mode for collecting, burying and climbing. A dog catching you with empty cheeks is just a fright. Step 11's wins below no longer apply.
 
 ## 12. Inventory (cheeks), knockdown spill

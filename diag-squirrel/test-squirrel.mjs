@@ -142,7 +142,9 @@ try {
   if (s6.ok) {
     await press('KeyF', 'f');
     await sleep(300);
-    const c1 = await page(`return { climbing: !!p.climbing, word: A.fWord(), povZ: p.pov?.z };`);
+    const c1 = await page(`return { climbing: !!p.climbing, word: A.fWord(), povZ: p.pov?.z,
+      hints: [...document.querySelectorAll('#hud-controls-hint .hint-label')].map((e) => e.textContent) };`);
+    check('Up a trunk, the hints are the climbing ones', c1.hints.includes('Climb up · down') && c1.hints.includes('Round the trunk') && c1.hints.includes('Jump off'), c1.hints.join(', '));
     check('F climbs the tree', c1.climbing && c1.word === 'Jump off');
     check('First-Person eye is out of the trunk while climbing', c1.povZ <= -0.5, `pov z ${c1.povZ}`);
     await hold('KeyW', 'w', 1500);
@@ -169,10 +171,11 @@ try {
   const s7 = await page(`
     A.setStash(0); A.count = 9;
     const i = A.slots.findIndex((s) => s && !s.inTree && s.regrow == null && s.y <= s.floor + 0.01);
-    cm.teleportActiveTo(A.slots[i].x, A.slots[i].z, 0, null);
-    await new Promise((r) => setTimeout(r, 800));
-    return { count: A.count, win: typeof A.win, lap: A.lap, best: A.best, active: A.active };`);
-  check('No goal: the 10th acorn is just another', s7.count === 10 && s7.win === 'undefined' && s7.lap === undefined && s7.best === undefined);
+    const at = { x: A.slots[i].x, z: A.slots[i].z };
+    cm.teleportActiveTo(at.x, at.z, 0, null);
+    for (let k = 0; k < 15 && A.count < 10; k++) await new Promise((r) => setTimeout(r, 200));
+    return { off: Math.hypot(p.position.x - at.x, p.position.z - at.z), count: A.count, win: typeof A.win, lap: A.lap, best: A.best, active: A.active };`);
+  check('No goal: the 10th acorn is just another', s7.count === 10 && s7.win === 'undefined' && s7.lap === undefined && s7.best === undefined, `count ${s7.count}, ${s7.off.toFixed(2)} m from the acorn`);
   check('Still a squirrel after it', s7.active);
 
   // 8. Dogs: one chases a running squirrel and catches it; one waits under a tree (the dog logic, stepped directly)
@@ -208,10 +211,11 @@ try {
   const k1 = await page(`
     A.setStash(0);
     const before = A.stash, i = A.slots.findIndex((s) => s && !s.inTree && s.regrow == null && s.y <= s.floor + 0.01);
-    cm.teleportActiveTo(A.slots[i].x, A.slots[i].z, 0, null);
-    await new Promise((r) => setTimeout(r, 800));
-    return { before, after: A.stash, saved: JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith('acornStash')) || 'null')) };`);
-  check('A picked-up acorn goes into your cheeks', k1.after === k1.before + 1, `${k1.before} → ${k1.after}`);
+    const at = { x: A.slots[i].x, z: A.slots[i].z };
+    cm.teleportActiveTo(at.x, at.z, 0, null);
+    for (let k = 0; k < 15 && A.stash === before; k++) await new Promise((r) => setTimeout(r, 200));
+    return { off: Math.hypot(p.position.x - at.x, p.position.z - at.z), before, after: A.stash, saved: JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith('acornStash')) || 'null')) };`);
+  check('A picked-up acorn goes into your cheeks', k1.after === k1.before + 1, `${k1.before} → ${k1.after}, ${k1.off.toFixed(2)} m from the acorn`);
   const k2 = await page(`
     A.setStash(5);
     const count = A.count, i = A.slots.findIndex((s) => s && !s.inTree && s.regrow == null && s.y <= s.floor + 0.01);
@@ -264,6 +268,31 @@ try {
     const after = A.buried.length; cm.leaveTrunk(p, false); await new Promise((r) => setTimeout(r, 500));
     return { word, same: before === after };`);
   check('No burying up a tree', k9.word === '' && k9.same);
+
+  // 8d. The squirrel's own hints, and a gamepad's B (eat) and the pad's left (bury or dig)
+  const g1 = await page(`
+    const hints = [...document.querySelectorAll('#hud-controls-hint .hint-label')].map((e) => e.textContent);
+    const fake = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0, connected: true, mapping: 'standard',
+      timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    const real = navigator.getGamepads;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [fake], configurable: true });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const tap = async (i) => { fake.buttons[i] = { pressed: true, value: 1 }; await wait(300); fake.buttons[i] = { pressed: false, value: 0 }; await wait(300); };
+    await wait(500);
+    A.setStash(3); p.boost = 0;
+    await wait(300);
+    await tap(1);
+    const eaten = { stash: A.stash, boost: p.boost };
+    const buried = A.buried.length, stash = A.stash;
+    await tap(14);
+    const bury = { stash: A.stash, buried: A.buried.length };
+    Object.defineProperty(navigator, 'getGamepads', { value: real, configurable: true });
+    await wait(300);
+    return { hints, eaten, buried, stash, bury };`);
+  check('A squirrel has its own hints', g1.hints.includes('Run') && g1.hints.includes('Turn') && !g1.hints.includes('Walk'), g1.hints.join(', '));
+  check('Gamepad B eats an acorn', g1.eaten.stash === 2 && g1.eaten.boost > 0, `3 → ${g1.eaten.stash}, boost ${g1.eaten.boost?.toFixed(1)}`);
+  check('Gamepad left buries an acorn or digs one up', g1.bury.buried !== g1.buried && Math.abs(g1.bury.stash - g1.stash) === 1,
+    `${g1.stash} → ${g1.bury.stash} in cheeks, ${g1.buried} → ${g1.bury.buried} buried`);
 
   // 9. Walk on the mode bar: a person again, everything put back
   const s9 = await page(`

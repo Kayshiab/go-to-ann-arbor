@@ -1598,9 +1598,17 @@ async function initApp() {
     onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
     onCloseMap: () => mapSystem.toggleFullMap(false),
     onMapInput: (input, dt) => mapSystem.gamepad(input, dt),
-    onRadio: (dir) => carRadio.tune(dir),
-    // B, as B on the keyboard (not over the map): the horn, or the bicycle's bell
-    onHorn: () => { if (!mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity()); },
+    // the pad's right and left: the music; as the Diag's squirrel, left buries an acorn or digs one up (U)
+    onRadio: (dir) => {
+      if (acorns.active && dir < 0) { if (!mapSystem.isFullMapOpen) acorns.buryOrDig(); return; }
+      carRadio.tune(dir);
+    },
+    // B, as B on the keyboard (not over the map): the horn, or the bicycle's bell; as the squirrel, eat an acorn (Y)
+    onHorn: () => {
+      if (mapSystem.isFullMapOpen) return;
+      if (acorns.active) { acorns.eat(); return; }
+      audioSystem.honk(controllerManager.getActiveEntity());
+    },
     // the pad's up, as L: a cruiser's or the ambulance's lights and siren
     // (towing, the strobes wait for the pad's up to be let go of before it's held long enough to sling: a sling never
     // flips them too)
@@ -1658,6 +1666,16 @@ async function initApp() {
     kayak: [{ keys: ['KeyW', 'KeyS'], does: 'Paddle' }, { keys: ['KeyA', 'KeyD'], does: 'Turn' },
       { pad: [STICK.LEFT], does: 'Paddle' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }]
   };
+  // The Diag's squirrel (acorn-play.js): its own list, as golf's and fishing's are. Eat and bury have buttons on the
+  // pad too (B, the pad's left: gamepad callbacks below), shown only when they'd do something. Up a trunk the stick
+  // and W/S climb, the turn keys go round it
+  const acornHints = [{ keys: ['KeyY'], pad: [BUTTON.B], does: 'Eat acorn', acorn: 'eat' },
+    { keys: ['KeyU'], pad: [BUTTON.LEFT], does: 'Bury acorn', acorn: 'bury' }];
+  controlHints.squirrel = [{ keys: ['KeyW', 'KeyS'], does: 'Run' }, { keys: ['KeyA', 'KeyD'], does: 'Turn' },
+    { pad: [STICK.LEFT], does: 'Run' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }, ...acornHints, orbit,
+    { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }];
+  controlHints.squirrelClimbing = [{ keys: ['KeyW', 'KeyS'], does: 'Climb up · down' }, { keys: ['KeyA', 'KeyD'], does: 'Round the trunk' },
+    { pad: [STICK.LEFT], does: 'Climb' }, acornHints[0], orbit]; // (Space jumps off too: F's hint says it)
   controlHints.motorboat = [{ keys: ['KeyW', 'KeyS'], does: 'Throttle' }, { keys: ['KeyA', 'KeyD'], does: 'Steer' },
     { pad: [STICK.LEFT], does: 'Drive' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }];
   // In a train's cab (controllers.js driveTrain): no steering, its line does that
@@ -1666,7 +1684,8 @@ async function initApp() {
     { keys: ['KeyX'], pad: [BUTTON.LSTICK], does: 'Look back' }];
   // Getting in and out, in every mode
   for (const [mode, hints] of Object.entries(controlHints)) {
-    hints.push({ keys: ['KeyF'], pad: [BUTTON.X], does: mode === 'person' ? '' : 'Get out', getOut: mode !== 'person', getIn: mode === 'person' });
+    const onFoot = mode === 'person' || mode.startsWith('squirrel'); // (a squirrel's F: Climb or Jump off, getInNow)
+    hints.push({ keys: ['KeyF'], pad: [BUTTON.X], does: onFoot ? '' : 'Get out', getOut: !onFoot, getIn: onFoot });
     // View: into the toolbar (gamepad-controls.js)
     hints.push({ pad: [BUTTON.VIEW], does: 'Toolbar' });
   }
@@ -1784,6 +1803,7 @@ async function initApp() {
     if (mode === 'person' && golf.active) mode = 'golf';
     if (mode === 'person' && fishing.active) mode = 'fishing';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
+    if (mode === 'person' && acorns.active) mode = controllerManager.entities.person.climbing ? 'squirrelClimbing' : 'squirrel';
     const pad = on.kind === 'controller';
     const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys) && !(hint.getIn && !getInWords) && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords) && !(hint.acorn && !acorns.hintFor(hint.acorn))).map((hint) => {
       const item = document.createElement('span');
