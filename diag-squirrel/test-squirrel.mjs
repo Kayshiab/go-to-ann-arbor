@@ -401,6 +401,19 @@ try {
   check('Squirrel from across town finds the Diag trees as they load', s11.trees > 0 && s11.solid, `${s11.atStart} at the start, ${s11.trees} after`);
   check('…and climbs one', s11.word === 'Climb' && s11.climbing);
   check('…with acorns up in the trees', s11.inTree > 0, `${s11.inTree} in trees`);
+
+  // 12. Teleported away as a squirrel (the map, a landmark): a person there, and the mode bar shows Walk, not Squirrel
+  const s12 = await page(`
+    G.travelBy('squirrel');
+    await new Promise((r) => setTimeout(r, 1500));
+    const was = A.active;
+    cm.teleportActiveTo(839.5 + 1500, 297.5 + 900, 0, null);
+    await new Promise((r) => setTimeout(r, 1500));
+    const on = (m) => document.getElementById('mode-' + m)?.classList.contains('active');
+    return { was, active: A.active, mode: cm.activeMode, walk: on('person'), squirrel: on('squirrel'),
+      label: document.getElementById('hud-active-mode')?.dataset.label || '' };`);
+  check('Teleported away: a person again, and the mode bar shows Walk', s12.was && !s12.active && s12.mode === 'person' && s12.walk && !s12.squirrel, `walk ${s12.walk}, squirrel ${s12.squirrel}`);
+  check('…and the speed panel says Pedestrian', /pedestrian/i.test(s12.label), s12.label);
 } catch (e) {
   check('test ran without a script error', false, e.message);
 }

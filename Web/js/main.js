@@ -1245,7 +1245,10 @@ async function initApp() {
   // drop from the trees the town has planted there (the tree field's trunks)
   const acorns = new AcornPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
     soundOn: () => audioSystem.enabled, trees: () => details.made.treeField?.obstacles?.() || [],
-    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
+    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); },
+    // a person again: the mode bar, the touch bar and the panel show how they travel now (teleported away on foot, the
+    // mode itself never changed, so nothing else redraws them)
+    onEnd: () => showMode(controllerManager.activeMode) });
   // (Lamp: the functional test, diag-squirrel/test-squirrel.mjs, reaches the game through this, only with ?squirreltest)
   if (new URLSearchParams(location.search).has('squirreltest')) window.__diagSquirrel = { acorns, cm: controllerManager, travelBy: (m) => travelBy(m), get touch() { return touchControls; } };
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from

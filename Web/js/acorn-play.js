@@ -262,9 +262,10 @@ function buildMounds() {
 
 export class AcornPlay {
   // trees: () => the town's planted trunks now ({ x, z, r, trunk, height }), streamed on phones
-  constructor({ scene, cm, cameraSystem, notice, soundOn, onChange, trees }) {
+  // onEnd: () => a person again (main.js shows Walk on the mode bar: teleported away, still on foot, no mode changed)
+  constructor({ scene, cm, cameraSystem, notice, soundOn, onChange, onEnd, trees }) {
     this.scene = scene; this.cm = cm; this.cameraSystem = cameraSystem;
-    this.notice = notice; this.soundOn = soundOn; this.onChange = onChange;
+    this.notice = notice; this.soundOn = soundOn; this.onChange = onChange; this.onEnd = onEnd || (() => {});
     this.treesNow = trees || (() => []);
     this.active = false;
     this.trees = [];       // [{ x, z, r, h }] on the Diag, this round
@@ -715,5 +716,6 @@ export class AcornPlay {
     this.slots = [];
     log(`[acorns] a person again: ${this.count} acorns picked up in ${Math.round(this.t)} s`);
     this.onChange();
+    this.onEnd();
   }
 }

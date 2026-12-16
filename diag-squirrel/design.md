@@ -138,10 +138,10 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 `node diag-squirrel/test-squirrel.mjs` checks the game's state automatically (see implementation.md). This list is what it can't check: how it looks and feels.
 
 **Becoming a squirrel**
-- [ ] Squirrel on the mode bar puts you at the M as a squirrel, from nearby and from across town
-- [ ] Walk turns you back into a person on the Diag; Drive, Cycle, Fly and Paddle work as normal
-- [ ] Teleporting away (map, landmark) turns you back into a person there
-- [ ] Normal walking, never having been a squirrel, is unchanged
+- [X] Squirrel on the mode bar puts you at the M as a squirrel, from nearby and from across town
+- [X] Walk turns you back into a person on the Diag; Drive, Cycle, Fly and Paddle work as normal
+- [X] Teleporting away (map, landmark) turns you back into a person there
+- [X] Normal walking, never having been a squirrel, is unchanged
 
 **Moving and the walls**
 - [ ] You can't leave in any direction, and there's no jitter at a wall
