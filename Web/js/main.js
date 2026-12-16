@@ -1247,7 +1247,7 @@ async function initApp() {
     soundOn: () => audioSystem.enabled, trees: () => details.made.treeField?.obstacles?.() || [],
     onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // (Lamp: the functional test, diag-squirrel/test-squirrel.mjs, reaches the game through this, only with ?squirreltest)
-  if (new URLSearchParams(location.search).has('squirreltest')) window.__diagSquirrel = { acorns, cm: controllerManager, travelBy: (m) => travelBy(m) };
+  if (new URLSearchParams(location.search).has('squirreltest')) window.__diagSquirrel = { acorns, cm: controllerManager, travelBy: (m) => travelBy(m), get touch() { return touchControls; } };
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -1563,6 +1563,9 @@ async function initApp() {
   touchControls.onHorn = () => { if (!mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity()); };
   // and the siren's (shown in a cruiser or the ambulance), as L
   // and the trailer's, as G
+  // the Diag squirrel's acorn buttons (shown by renderControlHints, as the key hints are)
+  touchControls.onEat = () => { if (!mapSystem.isFullMapOpen) acorns.eat(); };
+  touchControls.onBury = () => { if (!mapSystem.isFullMapOpen) acorns.buryOrDig(); };
   touchControls.onTow = () => { if (!mapSystem.isFullMapOpen && detachBoat()) towHold.done = true; };
   touchControls.onTowHold = (on) => { towHold.touch = on; };
   touchControls.onSiren = () => { if (!mapSystem.isFullMapOpen) toggleSiren(); };
@@ -1804,6 +1807,8 @@ async function initApp() {
     if (mode === 'person' && fishing.active) mode = 'fishing';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     if (mode === 'person' && acorns.active) mode = controllerManager.entities.person.climbing ? 'squirrelClimbing' : 'squirrel';
+    // the touch buttons for eating and burying: as a squirrel, when there's one to eat or bury
+    touchControls.setAcorns(acorns.active ? acorns.hintFor('eat') : '', acorns.active ? acorns.hintFor('bury') : '');
     const pad = on.kind === 'controller';
     const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys) && !(hint.getIn && !getInWords) && !(hint.siren && !sirenCan()) && !(hint.boat && !towWords) && !(hint.acorn && !acorns.hintFor(hint.acorn))).map((hint) => {
       const item = document.createElement('span');

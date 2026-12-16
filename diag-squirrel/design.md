@@ -92,22 +92,23 @@ These work any time you're on foot, as a squirrel or a person.
   - Mounds are rebuilt when the page loads.
 - **Knocked down** (hit by a car or something flying): all your acorns spill on the ground around you. Grab them before they vanish.
 - **Hints:** the Y and U hints show only when they'd do something: "Eat acorn", "Bury acorn" or "Dig up".
-- **On a gamepad:** as a squirrel, **B** eats and the **d-pad's left** buries or digs. Those buttons are the horn and music-back on foot, so they're only changed while you're a squirrel. There are no touch buttons yet (§8).
+- **On a gamepad:** as a squirrel, **B** eats and the **d-pad's left** buries or digs. Those buttons are the horn and music-back on foot, so they're only changed while you're a squirrel.
+- **On a phone:** an **acorn** button eats and a **shovel** button buries or digs, next to the Jump and Get in buttons. Like the car's horn and siren, they only show while you're a squirrel, and only when they'd do something.
 
 ## 6b. Controls and hints
 
 The squirrel has its own list of controls (`main.js` `controlHints.squirrel`), like golf and fishing do. Up a trunk it switches to a climbing list (`controlHints.squirrelClimbing`). The hints on the right show the list for whatever you're holding, keyboard or gamepad.
 
-| Does | Keyboard | Gamepad |
-|---|---|---|
-| Run, turn | W/S, A/D | left stick |
-| Jump | Space | A |
-| Climb / Jump off | F (or Space to jump off) | X |
-| Up a trunk: climb up and down, go around | W/S, A/D | left stick |
-| Eat acorn | Y | B |
-| Bury acorn / Dig up | U | d-pad left |
-| Camera view | V | Y |
-| Music | R | d-pad right |
+| Does | Keyboard | Gamepad | Phone |
+|---|---|---|---|
+| Run, turn | W/S, A/D | left stick | joystick |
+| Jump | Space | A | Jump button |
+| Climb / Jump off | F (or Space to jump off) | X | Get in button (reads Climb / Jump off) |
+| Up a trunk: climb up and down, go around | W/S, A/D | left stick | joystick |
+| Eat acorn | Y | B | acorn button |
+| Bury acorn / Dig up | U | d-pad left | shovel button |
+| Camera view | V | Y | — |
+| Music | R | d-pad right | — |
 
 Eat, Bury, Dig up and Climb only show when they'd do something.
 
@@ -120,13 +121,12 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 
 ## 8. Open questions and ideas
 
-1. **Touch buttons for eat and bury.** The gamepad has them now (B, d-pad left), but on a phone there's no button for either. Once your cheeks are full you can't pick up more, unless a dog or a knockdown empties them.
-2. **Acorn counter on screen.** A small "🌰 3 / 5" while on foot, instead of only messages.
-3. **A bonus for burying.** An acorn left buried for a real day could dig up as two, or grow into a little sapling.
-4. **Golden acorns.** One rare acorn at the top of a random tree.
-5. **Shake a tree.** Jumping off knocks an acorn or two down.
-6. **Map marker** for the Diag's squirrels, and for your buried acorns.
-7. **Polygon walls** that follow the Diag's real shape instead of a box.
+1. **Acorn counter on screen.** A small "🌰 3 / 5" while on foot, instead of only messages.
+2. **A bonus for burying.** An acorn left buried for a real day could dig up as two, or grow into a little sapling.
+3. **Golden acorns.** One rare acorn at the top of a random tree.
+4. **Shake a tree.** Jumping off knocks an acorn or two down.
+5. **Map marker** for the Diag's squirrels, and for your buried acorns.
+6. **Polygon walls** that follow the Diag's real shape instead of a box.
 
 ---
 
@@ -173,4 +173,5 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 
 **Devices**
 - [ ] On a phone: it loads, the squirrel shows, you can move and climb (touch), and it runs smoothly
+- [ ] On a phone: the acorn and shovel buttons show only as a squirrel with something to eat or bury, and they work
 - [ ] On a gamepad: moving and climbing (X) work, B eats, and the d-pad's left buries or digs

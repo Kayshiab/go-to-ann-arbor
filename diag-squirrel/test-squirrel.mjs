@@ -170,10 +170,14 @@ try {
   // 7. No goal: an acorn is just one more, no win, no score kept
   const s7 = await page(`
     A.setStash(0); A.count = 9;
-    const i = A.slots.findIndex((s) => s && !s.inTree && s.regrow == null && s.y <= s.floor + 0.01);
-    const at = { x: A.slots[i].x, z: A.slots[i].z };
-    cm.teleportActiveTo(at.x, at.z, 0, null);
-    for (let k = 0; k < 15 && A.count < 10; k++) await new Promise((r) => setTimeout(r, 200));
+    // (a teleport onto a spot that's blocked, or with a parked vehicle in the camera's way, lands 4 m off: try another)
+    let at = null;
+    for (const s of A.slots.filter((s) => s && !s.inTree && s.regrow == null && s.y <= s.floor + 0.01)) {
+      at = { x: s.x, z: s.z };
+      cm.teleportActiveTo(at.x, at.z, 0, null);
+      for (let k = 0; k < 15 && A.count < 10; k++) await new Promise((r) => setTimeout(r, 200));
+      if (A.count >= 10 || Math.hypot(p.position.x - at.x, p.position.z - at.z) < 1) break;
+    }
     return { off: Math.hypot(p.position.x - at.x, p.position.z - at.z), count: A.count, win: typeof A.win, lap: A.lap, best: A.best, active: A.active };`);
   check('No goal: the 10th acorn is just another', s7.count === 10 && s7.win === 'undefined' && s7.lap === undefined && s7.best === undefined, `count ${s7.count}, ${s7.off.toFixed(2)} m from the acorn`);
   check('Still a squirrel after it', s7.active);
@@ -210,10 +214,14 @@ try {
   // 8c. The inventory: cheeks, full cheeks, eating, burying, digging, spilling
   const k1 = await page(`
     A.setStash(0);
-    const before = A.stash, i = A.slots.findIndex((s) => s && !s.inTree && s.regrow == null && s.y <= s.floor + 0.01);
-    const at = { x: A.slots[i].x, z: A.slots[i].z };
-    cm.teleportActiveTo(at.x, at.z, 0, null);
-    for (let k = 0; k < 15 && A.stash === before; k++) await new Promise((r) => setTimeout(r, 200));
+    const before = A.stash;
+    let at = null;
+    for (const s of A.slots.filter((s) => s && !s.inTree && s.regrow == null && s.y <= s.floor + 0.01)) {
+      at = { x: s.x, z: s.z };
+      cm.teleportActiveTo(at.x, at.z, 0, null);
+      for (let k = 0; k < 15 && A.stash === before; k++) await new Promise((r) => setTimeout(r, 200));
+      if (A.stash !== before || Math.hypot(p.position.x - at.x, p.position.z - at.z) < 1) break;
+    }
     return { off: Math.hypot(p.position.x - at.x, p.position.z - at.z), before, after: A.stash, saved: JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith('acornStash')) || 'null')) };`);
   check('A picked-up acorn goes into your cheeks', k1.after === k1.before + 1, `${k1.before} → ${k1.after}, ${k1.off.toFixed(2)} m from the acorn`);
   const k2 = await page(`
@@ -294,6 +302,31 @@ try {
   check('Gamepad left buries an acorn or digs one up', g1.bury.buried !== g1.buried && Math.abs(g1.bury.stash - g1.stash) === 1,
     `${g1.stash} → ${g1.bury.stash} in cheeks, ${g1.buried} → ${g1.bury.buried} buried`);
 
+  // 8e. Touch: the acorn buttons, shown as a squirrel only when there's one to eat or bury, and tapped
+  const t1 = await page(`
+    const T = G.touch, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const eatB = document.querySelector('[data-touch-tap="eat"]'), buryB = document.querySelector('[data-touch-tap="bury"]');
+    const was = T.available; T.available = true; // (as a phone: input().kind === 'touch')
+    const tap = async (b) => { b.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true })); b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); await wait(300); };
+    // somewhere open, off any mound
+    const i = A.slots.findIndex((s) => s && !s.inTree && s.regrow == null);
+    cm.teleportActiveTo(A.slots[i].x + 6, A.slots[i].z, 0, null); await wait(800);
+    A.setStash(0); await wait(200);
+    const empty = { eat: eatB.hidden, bury: buryB.hidden };
+    A.setStash(2); p.boost = 0; await wait(200);
+    const some = { eat: eatB.hidden, bury: buryB.hidden, label: eatB.getAttribute('aria-label') };
+    await tap(eatB);
+    const eaten = { stash: A.stash, boost: p.boost };
+    const buried = A.buried.length;
+    await tap(buryB);
+    const bury = { stash: A.stash, buried: A.buried.length };
+    T.available = was;
+    return { empty, some, eaten, buried, bury };`);
+  check('Touch: no acorn buttons with empty cheeks', t1.empty.eat && t1.empty.bury);
+  check('Touch: Eat and Bury buttons show with acorns in your cheeks', !t1.some.eat && !t1.some.bury, t1.some.label);
+  check('Touch: the acorn button eats one', t1.eaten.stash === 1 && t1.eaten.boost > 0, `2 → ${t1.eaten.stash}`);
+  check('Touch: the shovel button buries one', t1.bury.stash === 0 && t1.bury.buried === t1.buried + 1, `${t1.buried} → ${t1.bury.buried} buried`);
+
   // 9. Walk on the mode bar: a person again, everything put back
   const s9 = await page(`
     G.travelBy('person');
@@ -303,6 +336,8 @@ try {
       walkCam: !!p.walkCam, pov: !!p.pov, action: !!p.actionCam, body: !!p.squirrelBody, dogTarget: !!m.dogChase.target,
       drawn: !!A.squirrel?.root.parent, walk: document.getElementById('mode-person').classList.contains('active') };`);
   check('Walk turns the squirrel back into a person', !s9.active && s9.mode === 'person' && s9.walk);
+  const s9t = await page(`return { eat: document.querySelector('[data-touch-tap="eat"]').hidden, bury: document.querySelector('[data-touch-tap="bury"]').hidden };`);
+  check('Touch: no acorn buttons as a person', s9t.eat && s9t.bury);
   const s9b = await page(`
     const before = A.stash;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY', key: 'y' }));

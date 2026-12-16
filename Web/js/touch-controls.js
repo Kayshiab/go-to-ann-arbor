@@ -33,6 +33,13 @@ class TouchControls {
     this.onTowHold = null; // (main.js) the tow button held down, or let go
     this.tow = this.root?.querySelector('[data-touch-tap="tow"]') ?? null;
     this.towWords = '';
+    // (main.js) the Diag squirrel's acorns: eat one, bury one or dig one up (acorn-play.js eat, buryOrDig), each
+    // shown only on foot while there's one to eat or bury (setAcorns)
+    this.onEat = null;
+    this.onBury = null;
+    this.eat = this.root?.querySelector('[data-touch-tap="eat"]') ?? null;
+    this.bury = this.root?.querySelector('[data-touch-tap="bury"]') ?? null;
+    this.acornWords = { eat: '', bury: '' };
 
     if (!this.root || !this.stick || !this.knob) return;
 
@@ -112,6 +119,18 @@ class TouchControls {
     // held: the trailer let go at speed (main.js tickTowHold)
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) this.tow?.addEventListener(type, () => this.onTowHold?.(false));
 
+    for (const [button, call] of [[this.eat, () => this.onEat?.()], [this.bury, () => this.onBury?.()]]) {
+      if (!button) continue;
+      button.addEventListener('pointerdown', (event) => {
+        if (!this.canInteract() || button.hidden || event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        button.classList.add('is-pressed');
+        call();
+      });
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, () => button.classList.remove('is-pressed'));
+    }
+
     window.addEventListener('blur', () => this.reset());
     window.addEventListener('resize', () => this.reset());
     document.addEventListener('visibilitychange', () => {
@@ -168,12 +187,28 @@ class TouchControls {
     this.mode = mode;
     if (this.siren) this.siren.hidden = mode !== 'car' || !this.sirenCan;
     if (this.tow) this.tow.hidden = mode !== 'car' || !this.towWords;
+    this.showAcorns();
     const labels = { up: mode === 'helicopter' ? 'Ascend' : mode === 'car' ? 'Handbrake' : 'Jump', down: 'Descend' };
     for (const button of this.buttons) {
       const action = button.getAttribute('data-touch-action');
       button.hidden = (action === 'up' && mode !== 'person' && mode !== 'helicopter' && mode !== 'car') || (action === 'down' && mode !== 'helicopter');
       button.setAttribute('aria-label', labels[action]);
       this.setIcon(action, TOUCH_ICONS[labels[action]]);
+    }
+  }
+
+  // what the acorn buttons would do now, in words ('' hides one): 'Eat acorn (3)', 'Bury acorn' or 'Dig up'
+  setAcorns(eat, bury) {
+    if (eat === this.acornWords.eat && bury === this.acornWords.bury) return;
+    this.acornWords = { eat, bury };
+    this.showAcorns();
+  }
+  showAcorns() {
+    for (const kind of ['eat', 'bury']) {
+      const button = this[kind], words = this.acornWords[kind];
+      if (!button) continue;
+      button.hidden = this.mode !== 'person' || !words;
+      if (words) button.setAttribute('aria-label', words);
     }
   }
 
