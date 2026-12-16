@@ -33,7 +33,9 @@ The code is `Web/js/acorn-play.js` (`AcornPlay`), with hooks in `main.js`, `cont
 - `start()` puts the box on the player as `p.bounds`. `controllers.js` clamps the on-foot position into it after each move, so there's no jitter at the edge. Nothing is drawn.
 - Buildings inside the box keep their own collisions.
 
-## 3. Moving
+## 3. Looks and moving
+
+- **The squirrel:** a tan cartoon squirrel with a white chest, belly, cheeks and front paws, big brown eyes, tall pink-lined ears and one big bushy plume of a tail sweeping up behind it (`buildSquirrel()`, `fluffyTail()`). It replaces the walking person while you're one; in First-Person it's hidden.
 
 - **Speed:** 0.45× walking, about 3.7 m/s (8 mph). It can never go past 4.5 m/s (10 mph, `p.speedCap`), even with a boost. The speed panel reads **Squirrel** instead of Pedestrian (`p.label`).
 - **Trunks are solid at their real girth:** the squirrel stops 0.55 m from the bark (`p.solidTrunks`, `p.trunkGap`).
@@ -91,7 +93,7 @@ These work any time you're on foot, as a squirrel or a person.
   - At most 30 buried at once.
   - Not while climbing.
   - Mounds are rebuilt when the page loads.
-- **Knocked down** (hit by a car or something flying): all your acorns spill on the ground around you. Grab them before they vanish.
+- **Knocked down** (hit by a car or something flying): as a squirrel, all your acorns spill on the ground around you; grab them before they vanish. As a person they're just lost, since there are no acorns on the ground outside squirrel mode.
 - **Hints:** the Y and U hints show only when they'd do something: "Eat acorn", "Bury acorn" or "Dig up".
 - **On a gamepad:** as a squirrel, **B** eats and the **d-pad's left** buries or digs. Those buttons are the horn and music-back on foot, so they're only changed while you're a squirrel.
 - **On a phone:** an **acorn** button eats and a **shovel** button buries or digs, next to the Jump and Get in buttons. Like the car's horn and siren, they only show while you're a squirrel, and only when they'd do something.
@@ -167,7 +169,7 @@ Eat, Bury, Dig up and Climb only show when they'd do something.
 - [ ] Y eats one and you're faster for about 6 s, as a squirrel and as a person
 - [ ] U buries one on the grass (a mound appears), but not on a walk or street; U on a mound digs it up
 - [ ] Cheeks and mounds are still there after a page reload
-- [ ] Knocked down, or caught by a dog, your acorns spill and can be grabbed back
+- [ ] As a squirrel, knocked down or caught by a dog, your acorns spill and can be grabbed back (as a person, a knockdown loses them)
 
 **Dogs**
 - [ ] A dog chases you when you run near it, and gives up after a few seconds
