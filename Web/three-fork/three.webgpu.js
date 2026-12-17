@@ -23630,6 +23630,16 @@ class Renderer {
 	 */
 	_finishPreCompile() {
 
+		// go-to-ann-arbor (student-features): two overlapping compileAsync() calls can interleave so that one has already
+		// finished and cleared the other's state (an await inside getForRenderAsync that doesn't yield through
+		// yieldPreCompile). Its begin is still matched here, so the call depth stays balanced; there's nothing to restore.
+		if ( this._precompilationState === null ) {
+
+			this._callDepth --;
+			return;
+
+		}
+
 		const { useFrameBufferTarget, outputRenderTarget, activeCubeFace, activeMipmapLevel, outputMRT, previousRenderContext, item, materialSide } = this._precompilationState;
 
 		if ( useFrameBufferTarget === true ) this.setRenderTarget( outputRenderTarget, activeCubeFace, activeMipmapLevel );
