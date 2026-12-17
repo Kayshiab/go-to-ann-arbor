@@ -230,9 +230,12 @@ export class FoodDelivery {
     } else {
       action.orders[0].stage = 'delivered'; this.delivered++; this.total++;
       this.rating = Math.min(DELIVERY_RULES.maxRating, this.rating + DELIVERY_RULES.deliveryRating);
-      const earned = DELIVERY_RULES.pay + Math.round(this.rating);
+      // (the faster it got there, the bigger the tip, as #42's Delivery Rush scores a quick delivery higher: a dollar for
+      // every 20 s left on its two minutes)
+      const speedTip = Math.max(0, Math.floor((action.orders[0].remaining || 0) / 20));
+      const earned = DELIVERY_RULES.pay + Math.round(this.rating) + speedTip;
       this.pay(earned, 'A2 Eats delivery');
-      this.notice(`Delivered! +$${earned} · Rating +0.25 · ${this.rating.toFixed(2)}/5`, 3);
+      this.notice(`Delivered! +$${earned}${speedTip ? ` (a $${speedTip} tip for speed)` : ''} · Rating +0.25 · ${this.rating.toFixed(2)}/5`, 3);
     }
     this._trimHistory(); this._nextStop(); this._changed(); return true;
   }

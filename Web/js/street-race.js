@@ -77,11 +77,13 @@ export class StreetRace {
     el.className = 'panel hud-lap street-race-hud';
     el.hidden = true;
     el.innerHTML = '<div class="sr-name"></div><div class="lap-now"><span class="sr-cp"></span><span class="sr-time"></span></div>' +
+      '<div class="sr-next"><span class="sr-arrow">↑</span><span class="sr-dist"></span></div>' +
       '<div class="lap-row"><span class="sr-best"></span><span class="sr-gap lap-delta"></span></div>';
     (host || document.body).appendChild(el);
     this.el = el;
     this.elName = el.querySelector('.sr-name'); this.elCp = el.querySelector('.sr-cp'); this.elTime = el.querySelector('.sr-time');
     this.elBest = el.querySelector('.sr-best'); this.elGap = el.querySelector('.sr-gap');
+    this.elArrow = el.querySelector('.sr-arrow'); this.elDist = el.querySelector('.sr-dist');
   }
 
   dispose() {
@@ -298,6 +300,17 @@ export class StreetRace {
     const time = this.state === 'countdown' ? formatRaceTime(0) : formatRaceTime(this.t);
     if (this.elCp.textContent !== cp) this.elCp.textContent = cp;
     if (this.elTime.textContent !== time) this.elTime.textContent = time;
+    // the way to the next ring from the way the car faces, and how far (#25's arrow to the next checkpoint)
+    const g = this.route.gates[this.next], car = this.cm.entities.car;
+    if (g && this.active) {
+      const rel = Math.atan2(g.x - car.position.x, g.z - car.position.z) - car.heading;
+      const deg = Math.round(-Math.atan2(Math.sin(rel), Math.cos(rel)) * 180 / Math.PI);
+      this.elArrow.style.transform = `rotate(${deg}deg)`;
+      const m = Math.hypot(g.x - car.position.x, g.z - car.position.z);
+      const dist = `${m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`} to ${this.next === this.route.gates.length - 1 ? 'the finish' : 'the next ring'}`;
+      if (this.elDist.textContent !== dist) this.elDist.textContent = dist;
+    }
+    this.elArrow.parentElement.hidden = !this.active;
     const best = `Best ${formatRaceTime(this.best?.t)}`;
     if (this.elBest.textContent !== best) this.elBest.textContent = best;
     if (this.gapFor > 0) {

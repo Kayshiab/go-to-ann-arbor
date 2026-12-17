@@ -4052,3 +4052,6 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
 .pop-price.owned { background: transparent; color: var(--text-2); font-weight: 600; }
 .pop-item.tp-btn .pop-price { position: absolute; top: 8px; right: 10px; }
 .pop-item.tp-btn { position: relative; }
+.street-race-hud .sr-next { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; font-weight: 600; }
+.street-race-hud .sr-next[hidden] { display: none; }
+.street-race-hud .sr-arrow { display: inline-block; width: 18px; color: var(--taxi); font-size: 18px; text-align: center; transition: transform 0.1s linear; }
