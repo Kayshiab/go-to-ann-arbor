@@ -5207,9 +5207,6 @@ async function initApp() {
         if (handleBankAction(0, 'press')) { e.preventDefault(); break; }
         if (onFoot && !gun?.fire()) jobs?.toggle();
         break;
-      case 'KeyK':
-        campusUI.tree();
-        break;
       case 'KeyF':
         getInOrOut(false);
         break;
