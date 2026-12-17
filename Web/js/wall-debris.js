@@ -24,6 +24,9 @@ const shade = (hex, k) => {
 const BRICK = [0x8a4a3a, 0x7a3f33, 0x995a45, 0x6e3a2e];
 const MORTAR = [0xb8b2a6, 0xa59f93];
 const GLASS = [0xa9bcc4, 0xc4d2d6];
+// (Build Mode's pickaxe, harvest.js: a broken prop's pieces: steel greys, and boards)
+const STEEL = [0x8d949a, 0x70777d, 0xa3a9ae, 0x5c6268];
+const BOARD = [0x8a5f3a, 0x9a6f45, 0x73502f, 0xa67c52];
 
 // (`ground`: the height of what a piece lands on at (x, z) from a little over `y`, a parking structure's deck included:
 // controllers.js getGroundHeight; else the ground's)
@@ -66,18 +69,23 @@ function createWallDebris(scene, { ground = null } = {}) {
     else if (look === 'stone') { b.sx = 0.08 + r * 0.18; b.sy = 0.06 + random() * 0.1; b.sz = 0.08 + random() * 0.14; b.hex = b.paint != null && random() < 0.6 ? shade(b.paint, 0.85 + random() * 0.25) : pick(MORTAR); }
     else if (look === 'concrete') { b.sx = 0.08 + r * 0.22; b.sy = 0.06 + random() * 0.12; b.sz = 0.08 + random() * 0.18; b.hex = pick(CONCRETE); }
     else if (look === 'mortar') { b.sx = 0.04 + r * 0.12; b.sy = 0.03 + random() * 0.08; b.sz = 0.04 + random() * 0.1; b.hex = pick(MORTAR); }
+    else if (look === 'metal') { b.sx = 0.08 + r * 0.2; b.sy = 0.015 + random() * 0.03; b.sz = 0.06 + random() * 0.12; b.hex = b.paint != null && random() < 0.4 ? shade(b.paint, 0.8 + random() * 0.3) : pick(STEEL); }
+    else if (look === 'wood') { b.sx = 0.2 + r * 0.4; b.sy = 0.03; b.sz = 0.05 + random() * 0.05; b.hex = pick(BOARD); }
     else { b.sx = 0.06 + r * 0.16; b.sy = 0.006; b.sz = 0.05 + random() * 0.12; b.hex = pick(GLASS); }
   }
 
   // the wall hit at (x, z) (ground there `g`), its face turned toward (nx, nz), `strength` 0..1 how hard; `wall` what
   // it's made of (houses.js and buildings.js tag their colliders): { look: 'siding' | 'shake' | 'brick' | 'stone' |
-  // 'stucco' | 'block', hex: the house's own wall colour }
+  // 'stucco' | 'block' | 'metal' | 'wood' (a broken prop: harvest.js) | 'bricks' (chips off a wall or a built brick piece: no glass); `hex`: its paint), hex: the house's own wall
+  // colour, `count`: how many pieces instead of the usual (a few chips off a prop), `tight`: thrown from close about the
+  // point, not across a wall's width }
   function smash(x, g, z, nx, nz, strength, wall) {
     const look = wall?.look || 'block';
     // (fewer off a house's thin skin than off masonry, and none of them big)
-    const n = Math.round((look === 'block' || look === 'brick' || look === 'stone' ? 12 : 9) + strength * 22);
+    const n = wall?.count ?? Math.round((look === 'block' || look === 'brick' || look === 'stone' ? 12 : 9) + strength * 22);
     const tx = -nz, tz = nx;
-    const paint = wall?.hex ?? pick(SIDING);
+    // (a prop with no paint of its own: plain steel or boards, not a house's siding colour)
+    const paint = wall?.hex ?? (look === 'metal' || look === 'wood' || look === 'bricks' ? null : pick(SIDING));
     for (let k = 0; k < n; k++) {
       const r = random();
       // siding and shakes: mostly the wall's own boards, some white trim and a little glass; masonry: pieces and dust
@@ -86,10 +94,12 @@ function createWallDebris(scene, { ground = null } = {}) {
         : look === 'shake' ? (r < 0.75 ? 'shake' : r < 0.9 ? 'trim' : 'glass')
         : look === 'stucco' ? (r < 0.7 ? 'stucco' : r < 0.9 ? 'mortar' : 'glass')
         : look === 'stone' ? (r < 0.6 ? 'stone' : r < 0.9 ? 'mortar' : 'glass')
+        : look === 'metal' ? 'metal' : look === 'wood' ? 'wood'
+        : look === 'bricks' ? (r < 0.8 ? 'brick' : 'mortar')
         : look === 'brick' ? (r < 0.6 ? 'brick' : r < 0.9 ? 'mortar' : 'glass')
         : (r < 0.4 ? 'concrete' : r < 0.65 ? 'brick' : r < 0.82 ? 'mortar' : 'glass');
       bits[cursor].paint = paint;
-      const along = (random() - 0.5) * 2.2, up = 0.3 + random() * 1.7;
+      const along = (random() - 0.5) * (wall?.tight ? 0.4 : 2.2), up = wall?.tight ? random() * 0.3 : 0.3 + random() * 1.7;
       // out of the wall, back the way the car came, and fanned out to the sides; harder hits throw them farther
       const out = (1.2 + random() * 4.5) * (0.45 + strength * 0.9);
       const side = (random() - 0.5) * 4 * (0.5 + strength);

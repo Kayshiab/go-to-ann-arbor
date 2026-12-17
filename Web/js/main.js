@@ -81,6 +81,7 @@ import { GolfPlay } from './golf-play.js';
 import { QuestSystem as MissionQuests } from './quest-missions.js';
 import { CampusTour } from './walking-tour.js';
 import { TOUR_STOPS as WALK_TOUR_STOPS, TOUR_START as WALK_TOUR_START, DONE_CARD as WALK_DONE_CARD } from './tour-stops.js';
+import { BuildMode } from './build-mode.js';
 import { FishingPlay } from './fishing-play.js';
 import { StreetTalk } from './street-talk.js';
 import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
@@ -1558,6 +1559,12 @@ async function initApp() {
   basketball.courts.forEach((c, i) => {
     if (!LANDMARKS.some(l => l.id === c.id)) LANDMARKS.push({ id: c.id, name: `Basketball court ${i + 1}`, short: 'Basketball', art: 'basketball', x: c.cx, z: c.cz });
   });
+  // Build Mode (build-mode.js): Y on foot toggles it; a crosshair, tools and materials, the player free to walk
+  const build = new BuildMode({ scene, cm: controllerManager, cameraSystem, addColliders, removeColliders, canScroll: () => !mapSystem.isFullMapOpen,
+    benches: (details.made.obstacles || []).filter((o) => o.kind === 'bench' && o.yaw != null),
+    cue: (kind, at, intensity, options) => audioSystem?.cue(kind, at, intensity, options),
+    notice: (t, secs) => showNotice(t, secs),
+    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
   // the fishing spots on the maps, each a blue fish sign, and found by the map's search (city-map.js); one gone to from
   // the map stands you on it on foot, facing the water (toFishingSpot)
   for (const s of fishing.spotsHere()) {
@@ -2138,6 +2145,9 @@ async function initApp() {
   controlHints.fight = [{ keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], pad: [STICK.LEFT], does: 'Move' }, { keys: ['KeyJ'], pad: [BUTTON.X], does: 'Punch' }, { keys: ['KeyK'], pad: [BUTTON.B], does: 'Parry' }];
   // Court actions replace jump and other reserved buttons only during shootaround.
   controlHints.basketball = [{ keys: ['Space'], pad: [BUTTON.A], does: 'Hold · release shot' }, { keys: ['KeyQ'], pad: [BUTTON.B], does: 'Crossover' }, { keys: ['KeyE'], pad: [BUTTON.Y], does: 'Spin' }, { keys: ['ShiftLeft'], pad: [TRIGGER.LT], does: 'Step-back' }, { keys: ['KeyR'], pad: [BUTTON.LB], does: 'Recall' }, { keys: ['Tab'], pad: [BUTTON.RB], does: 'Target' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop' }];
+  // Build Mode (build-mode.js): the mouse aims (the crosshair is the middle of the screen), the wheel changes the tool
+  controlHints.build = [{ keys: ['Mouse'], does: 'Aim' }, { keys: ['Click'], does: 'Fire' }, { keys: ['Wheel'], does: 'Tool' }, { keys: ['KeyZ'], does: 'Piece' }, { keys: ['Right click'], does: 'Turn' }, { keys: ['[', ']'], does: 'Gun · Material' }, { keys: ['KeyY'], does: 'Leave Build Mode' },
+    { keys: ['KeyF'], pad: [BUTTON.X], does: '', getIn: true }];
   // On a playground swing: forward and back pump it, F jumps off
   controlHints.swing = [{ keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Pump' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Jump off' }];
   // Getting out of a car on the move or the helicopter in the air is a jump, and its hint says so
@@ -2323,6 +2333,17 @@ async function initApp() {
     savePlayerState();
     return true;
   }
+  // Build Mode may be on only while the player is free on foot: not in a vehicle, seated, swinging, on a bus, falling,
+  // under a parachute, golfing or fishing
+  function canBuildNow() {
+    const cm = controllerManager, p = cm.entities.person;
+    return cm.activeMode === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus
+      && !golf.active && !fishing.active;
+  }
+  function toggleBuild() {
+    if (build.active) build.quit();
+    else if (canBuildNow() && !mapSystem.isFullMapOpen) build.start();
+  }
   function getInNow() {
     const cm = controllerManager, p = cm.entities.person;
     const bank = bankPrompt(0, cm);
@@ -2345,6 +2366,7 @@ async function initApp() {
     if (baseball.active || cricket.active) return 'Stop playing';
     if (fieldGoal.active) return 'Stop kicking';
     if (acorns.active) return acorns.fWord(); // a squirrel climbs trees, and gets into nothing (it leaves by the mode bar)
+    if (build.chestAim) return 'Open chest';
     if (p.swing) return 'Jump off';
     if (canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.interactRadius)) {
       return mdenOuterwearEquipped ? 'Return to normal outfit' : 'Get Michigan gear';
@@ -2508,6 +2530,7 @@ async function initApp() {
     if (mode === 'person' && fieldGoal.active) mode = 'fieldgoal';
     if (mode === 'person' && cricket.active) mode = 'cricket';
     if (mode === 'person' && missions?.fighting) mode = 'fight';
+    if (mode === 'person' && build.active) mode = 'build';
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     if (mode === 'person' && controllerManager.aimWalkVelocity) mode = 'aimWalk';
     const trialWeapon = mode === 'person' && TRIAL_WEAPONS[shrineTrial?.weapon];
@@ -3045,6 +3068,7 @@ async function initApp() {
     if (acorns.active) acorns.quit();
     // (a campus tour stops, keeping how far it got)
     tour?.onReset();
+    build.quit();
     p.fallen = null;
     // (and the computer judged afresh: see watchWork)
     save('slowWork', null);
@@ -3471,6 +3495,7 @@ async function initApp() {
       attemptBooberBoard(p, boober);
       return;
     }
+    if (was === 'person' && build.openChest()) return;
     if (was === 'person' && !p.sitting && !p.swing && !p.fallen && !p.chute && !p.onBus) {
       if (canUseMdenToggle(p) && isNearMden(p, MDEN_OUTERWEAR_SPOT.interactRadius)) { toggleMdenOuterwear(); return; }
       const tee = allowGolf ? teeToPlay(p) : -1;
@@ -4446,6 +4471,7 @@ async function initApp() {
     // (the game's teleport, from the map, the menu or the search: a Night Run ends; its own start on the grid doesn't)
     if (!runPlacing && nightRun.active) nightRun.quit('Night Run ended · teleported');
     arrival = null;
+    build.quit(); // (Build Mode ends with a teleport)
     endChampionFlyover();
     const destination = controllerManager.teleportActiveTo(x, z, heading);
     log(`[teleport] asked ${x.toFixed(1)}, ${z.toFixed(1)} → landed ${destination.x.toFixed(1)}, ${destination.z.toFixed(1)} as ${controllerManager.activeMode}`);
@@ -4609,6 +4635,7 @@ async function initApp() {
     const what = e.target.closest('[data-activity]')?.dataset.activity;
     if (what === 'track') { raceHere(); return; }
     if (what === 'monaco') { goToTrack(); return; }
+    if (what === 'build') { if (controllerManager.activeMode !== 'person') travelBy('person'); toggleBuild(); return; }
     const course = what?.startsWith('trial-') && RACE_COURSES.find((c) => c.id === what.slice(6));
     if (!course || !foodDelivery.confirmTeleport()) return;
     selectMode('person');
@@ -5296,6 +5323,8 @@ async function initApp() {
       // Y: the squirrel eats an acorn; in a Night Run, run it again; otherwise the racetrack
       case 'KeyY':
         if (acorns.active) acorns.eat();
+        // (Build Mode is started from Activities; Y leaves it, as its hints say)
+        else if (build.active) toggleBuild();
         else if (nightRun.active) { if (!nightRun.skipReveal()) nightRun.retry(); }
         else travelBy('track');
         break;
@@ -6025,7 +6054,7 @@ async function initApp() {
         if (relocated) robbery.abandon(1);
       },
       share: { knockdowns: cm.knockdowns, wireSparks: cm.wireSparks, parkedCars: cm.parkedCars, railways: cm.railways, potholes: cm.potholes, parking: cm.parking,
-        playTop: cm.playTop, swings: cm.swings, skatePark: cm.skatePark, bleachers: cm.bleachers, mtbTrails: cm.mtbTrails, bikeRoutes: cm.bikeRoutes, pools: cm.pools, riverScale: cm.riverScale,
+        playTop: cm.playTop, buildRamps: cm.buildRamps, swings: cm.swings, skatePark: cm.skatePark, bleachers: cm.bleachers, mtbTrails: cm.mtbTrails, bikeRoutes: cm.bikeRoutes, pools: cm.pools, riverScale: cm.riverScale,
         // the humps' jolts and the road work's dirt pile to drive up (its machines are the first player's to take)
         speedHumps: cm.speedHumps, roadWork: { pileTop: (x, z) => roadWork.pileTop(x, z), nearestMachine: () => null },
         // the trailers' ramps and the rollbacks' beds to drive up (the rigs themselves are the first player's to take)
@@ -6193,6 +6222,7 @@ async function initApp() {
       const label = shrineTrial.checkpoint > 1 ? `Resume Shrine Trial · Wave ${shrineTrial.checkpoint}` : 'Start Diag Shrine Trial';
       if (shrinePromptLabel.textContent !== label) shrinePromptLabel.textContent = label;
     }
+    build.update(dt, !canBuildNow());
     // the playground swings: those ridden or still swinging, and the empty ones near a player swaying in the wind
     if (controllerManager.swings) {
       swingFoci[0] = controllerManager.entities.person.position;
@@ -6892,7 +6922,7 @@ async function initApp() {
       combat.reset(); combatKnockout.hidden = true; combatHud.hidden = true; combatRating.classList.remove('flash');
       tour?.dispose(); basketball.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); rpsListeners.abort(); clearRockPaperScissor(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); streetRace?.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); build.dispose(); rpsListeners.abort(); clearRockPaperScissor(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); streetRace?.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       controllerManager.disposeWardrobeHat(); controllerManager.eagle?.dispose(); cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); reflectionView?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

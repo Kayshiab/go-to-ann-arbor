@@ -882,7 +882,7 @@ function createAirport(group) {
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     const ring = [[-w, -l], [w, -l], [w, l], [-w, l]].map(([a, b]) => ({ x: x + a * cs + b * sn, z: z - a * sn + b * cs }));
     return { minX: Math.min(...ring.map((p) => p.x)), maxX: Math.max(...ring.map((p) => p.x)), minZ: Math.min(...ring.map((p) => p.z)), maxZ: Math.max(...ring.map((p) => p.z)),
-      minY: g - 1, maxY: g + top, polygon: { outer: ring, holes: [] } };
+      minY: g - 1, maxY: g + top, polygon: { outer: ring, holes: [] }, vehicle: true }; // (`vehicle`: no brick off it, build-mode.js)
   };
   // one put where it is now: the stairs' instance, a truck's meshes and boxes (none while it's the player's)
   function placeGround(v) {

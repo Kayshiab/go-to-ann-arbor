@@ -434,7 +434,7 @@ function roofHeightAt(c, x, z) {
   const o = c.obb;
   if (o) {
     const dx = x - o.cx, dz = z - o.cz;
-    return Math.abs(dx * o.cs - dz * o.sn) <= o.hx && Math.abs(dx * o.sn + dz * o.cs) <= o.hz ? c.maxY : -Infinity;
+    return Math.abs(dx * o.cs - dz * o.sn) <= o.hx && Math.abs(dx * o.sn + dz * o.cs) <= o.hz ? (c.topAt ? c.topAt(x, z) : c.maxY) : -Infinity; // (`topAt`: a built roof's slope)
   }
   return c.maxY;
 }
@@ -2622,13 +2622,19 @@ class ThirdPersonControllerManager {
     // and the Gallup Park livery's docks (gallup-livery.js dockTop), and the river's other docks (boat-docks.js)
     // and the skate park's bowl, quarter pipes, funbox and blocks (skate-park.js), and the mountain bike trails' berms,
     // logs and tabletops (mtb-trails.js), and the boardwalks (bike-routes.js)
+    // (the ramps built in Build Mode, build-grid.js: none for `y` -Infinity, the ground itself, as parking.top has it,
+    // so a car parked on or under one keeps its height over the ground; the rest take that as any height)
+    const built = this.buildRamps?.rampTop(x, z, y, wide) ?? -Infinity;
+    if (y === -Infinity) y = Infinity;
     let foot = footbridgeTop(x, z);
     if (foot > y + 1) foot = -Infinity;
     const pile = Math.max(this.roadWork?.pileTop(x, z) ?? -Infinity, this.airport?.stairTop?.(x, z) ?? -Infinity, foot,
       this.livery?.dockTop(x, z) ?? -Infinity, this.docks?.dockTop(x, z) ?? -Infinity, this.skatePark?.top(x, z) ?? -Infinity,
       this.mtbTrails?.top(x, z) ?? -Infinity, this.bikeRoutes?.top(x, z) ?? -Infinity,
       // and a trailer unhitched (trailers.js)
-      this.truckRigs?.rampTop?.(x, z, y, wide) ?? -Infinity);
+      this.truckRigs?.rampTop?.(x, z, y, wide) ?? -Infinity,
+      // and the ramps built in Build Mode
+      built);
     const play = this.playTop ? this.playTop(x, z) : -Infinity;
     return play > -Infinity ? Math.max(pile, groundHeight(x, z) + 0.19 + play) : pile;
   }
@@ -2655,7 +2661,7 @@ class ThirdPersonControllerManager {
       if (top > deck + 1 && at > top - 1.5) deck = top;
     }
     const base = deck + (mode !== 'kayak' && onAirfield(x, z) ? PAVE + 0.04 : 0);
-    let ground = Math.max(base, mode === 'kayak' ? -Infinity : this.rampTop(x, z, Number.isFinite(at) ? at : Infinity, mode === 'car' ? 0.9 : mode === 'cyclist' ? 0.3 : 0));
+    let ground = Math.max(base, mode === 'kayak' ? -Infinity : this.rampTop(x, z, Number.isFinite(at) || at === -Infinity ? at : Infinity, mode === 'car' ? 0.9 : mode === 'cyclist' ? 0.3 : 0));
     // Lamp: up on the Border to Border Trail's surface, as on a sidewalk (b2b-trail.js b2bTop: its top where it's laid,
     // easing to the ground just past its edges), not sunk into it
     if (mode !== 'kayak') ground = Math.max(ground, b2bTop(x, z));
@@ -3454,6 +3460,7 @@ class ThirdPersonControllerManager {
           p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, jumpAir);
           if (p.basketball) p.rig.applyBasketballPose(p.basketball.body, p.basketball.hands, p.position, p.heading, dt, personGround, this);
           else { p.rig.basketCrouch = 0; p.rig.basketFeet = null; p.rig.basketHands = null; }
+          if (p.hold) { p.hold.place(p); p.rig.holdGrips(p.hold.gripsWorld, p.hold.weight); } // Build Mode: both hands on the tool
         }
         // in cricket whites while batting (cricket-play.js), else in their own clothes
         p.rig.setStyle(p.wicket ? PERSON_STYLE.WHITES : 0);
@@ -3710,6 +3717,10 @@ class ThirdPersonControllerManager {
             const s = Math.sin(e.heading), co = Math.cos(e.heading), g = (dx, dz) => this.getGroundHeight(e.position.x + dx, e.position.z + dz, 'car');
             pitch = Math.atan2(g(s * 2.1, co * 2.1) - g(-s * 2.1, -co * 2.1), 4.2);
             roll = Math.atan2(g(-co * 0.9, s * 0.9) - g(co * 0.9, -s * 0.9), 1.8);
+            // up on a built ramp: the slab's own slope (the samples a car's length either way fall off the one cell, or
+            // over the step its wheels can climb), build-grid.js
+            const rp = this._rampPose ??= { pitch: 0, roll: 0 };
+            if (this.buildRamps?.carPose(e.position.x, e.position.z, e.position.y, e.heading, rp)) { pitch = rp.pitch; roll = rp.roll; }
           }
           e.groundPitch = e.airborne || e.tumble ? e.groundPitch : pitch;
           e.groundRoll = e.airborne || e.tumble ? e.groundRoll : roll;
@@ -4524,7 +4535,8 @@ class ThirdPersonControllerManager {
     }
 
     // (up on a roof they came down on, that roof: personRoof)
-    const groundY = Math.max(this.getGroundHeight(p.position.x, p.position.z, 'person'), this.personRoof(p.position.x, p.position.z, p.position.y));
+    const roofY = this.personRoof(p.position.x, p.position.z, p.position.y);
+    const groundY = Math.max(this.getGroundHeight(p.position.x, p.position.z, 'person'), roofY);
     const level = riverDepth(p.position.x, p.position.z) > 0.08 ? waterLevel(p.position.x, p.position.z) : null;
     const deep = level != null ? level - groundY : 0;
     // a jump or a fall into the river goes under first, then bobs up; wading in, they push off once it's chest deep
@@ -4571,13 +4583,24 @@ class ThirdPersonControllerManager {
         if (Math.hypot(p.speed, p.strafeSpeed) > RUN_SPEED) p.launched = true;
       }
     }
-    if (p.jumping || p.position.y > groundY + 0.3) {
-      if (p.position.y > groundY + 0.3) {
+    // (walking on a built ramp, whose slope drops 6 m/s running down it: the body keeps to it, build-grid.js)
+    // (and on a built roof's slope, the highest ground under them: personRoof's _roofBuilt, from the call above)
+    const glued = p.grounded && !p.jumping && ((this.buildRamps?.rampSurface(p.position.x, p.position.z, p.position.y) ?? -Infinity) >= groundY - 1e-3
+      || (this._roofBuilt && roofY >= groundY - 1e-3));
+    const leave = glued ? 0.6 : 0.3;
+    if (p.jumping || p.position.y > groundY + leave) {
+      if (p.position.y > groundY + leave) {
         p.jumping = true;
         p.jumpPrep = 0;
       }
       p.verticalVel -= 14.5 * dt;
+      const jumpFrom = p.position.y;
       p.position.y += p.verticalVel * dt;
+      // rising under a built floor or roof, the head stops at its underside (personCeiling)
+      if (p.verticalVel > 0 && this.buildRamps?.pieces.size) {
+        const ceil = this.personCeiling(p.position.x, p.position.z, jumpFrom);
+        if (p.position.y + 1.9 > ceil) { p.position.y = Math.max(groundY, ceil - 1.9); p.verticalVel = 0; }
+      }
       if (p.position.y <= groundY) {
         p.position.y = groundY;
         p.verticalVel = 0;
@@ -4585,7 +4608,8 @@ class ThirdPersonControllerManager {
       }
     } else if (!(p.jumpPrep > 0)) {
       // Stepping up or down ordinary 0.22 m curbs stays grounded so the IK footsteps carry the body smoothly
-      p.position.y += (groundY - p.position.y) * (1 - Math.exp(-dt * 18));
+      if (glued) p.position.y = groundY;
+      else p.position.y += (groundY - p.position.y) * (1 - Math.exp(-dt * 18));
       if (Math.abs(groundY - p.position.y) < 1e-3) p.position.y = groundY;
       p.verticalVel = 0;
       p.jumping = false;
@@ -5134,7 +5158,7 @@ class ThirdPersonControllerManager {
     const sn = Math.sin(c.heading), cs = Math.cos(c.heading);
     let roof = -Infinity;
     for (const k of this.nearColliders(x, z, 4)) {
-      if (isStadium(k) || k.stand || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || k.maxY - (k.minY ?? 0) < 2.2) continue;
+      if (isStadium(k) || k.ramp || k.stand || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
       let top = -Infinity;
       for (const [s, f] of CAR_CORNERS) top = Math.max(top, roofHeightAt(k, x + cs * s + sn * f, z - sn * s + cs * f));
       if (!Number.isFinite(top) || top > lastY + 0.6) continue;
@@ -5152,14 +5176,26 @@ class ThirdPersonControllerManager {
     const standing = (this._personStanding ??= new Set());
     standing.clear();
     let roof = -Infinity;
+    this._roofBuilt = false;
     for (const k of this.nearColliders(x, z, 2)) {
-      if (isStadium(k) || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || k.maxY - (k.minY ?? 0) < 2.2) continue;
+      if (isStadium(k) || k.ramp || k.stand || (k.stepOn && !k.build) || k.thin || k.knock || k.parked || k.onHit || k.maxY < lastY - 40 || (k.maxY - (k.minY ?? 0) < 2.2 && !k.build)) continue;
       const top = roofHeightAt(k, x, z);
       if (!Number.isFinite(top) || top > lastY + 0.6) continue;
       standing.add(k);
-      roof = Math.max(roof, top);
+      if (top > roof) { roof = top; this._roofBuilt = !!(k.build && k.topAt); } // (_roofBuilt: the highest is a built roof's slope, glued to in updatePerson)
     }
     return roof;
+  }
+  // The underside of the lowest built floor or roof over (x, z) that's above the head (1.85 m over the feet at `y`), or
+  // Infinity: what stops a jump (updatePerson). Built pieces only; a ramp's `obb` is a band, and it's no ceiling here.
+  personCeiling(x, z, y) {
+    let ceil = Infinity;
+    for (const k of this.nearColliders(x, z, 1)) {
+      if (!k.build || k.ramp || k.minY < y + 1.85 || k.minY >= ceil) continue;
+      const o = k.obb, dx = x - o.cx, dz = z - o.cz;
+      if (Math.abs(dx * o.cs - dz * o.sn) <= o.hx && Math.abs(dx * o.sn + dz * o.cs) <= o.hz) ceil = k.minY;
+    }
+    return ceil;
   }
   // What the player on foot stands on at (x, z): the ground (getGroundHeight), or the roof they came down on
   personFloor(x, z) {
@@ -5207,7 +5243,16 @@ class ThirdPersonControllerManager {
   // under its roof; not a tree, a post, a parked car, the stadium's bowl or the bleachers
   solidAt(x, y, z) {
     for (const k of this.nearColliders(x, z, 0.5)) {
-      if (isStadium(k) || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit) continue;
+      // a built wall (build-grid.js) counts within 0.5 m of its box, as roofHeightAt pads one, so the camera's samples can't step over it;
+      // a floor or a roof within 0.3 m of it, from 0.3 m under it to 0.3 m over its top there (not a ramp: its `obb` is a band)
+      if (k.build) {
+        if (k.ramp) continue;
+        if (k.build.kind === 'wall') { if (y > k.minY && y < k.maxY && x > k.minX - 0.5 && x < k.maxX + 0.5 && z > k.minZ - 0.5 && z < k.maxZ + 0.5) return true; continue; }
+        if (y > k.minY - 0.3 && x > k.minX - 0.3 && x < k.maxX + 0.3 && z > k.minZ - 0.3 && z < k.maxZ + 0.3
+          && y < (k.topAt ? k.topAt(Math.max(k.minX, Math.min(k.maxX, x)), Math.max(k.minZ, Math.min(k.maxZ, z))) : k.maxY) + 0.3) return true;
+        continue;
+      }
+      if (isStadium(k) || k.ramp || k.stand || k.stepOn || k.thin || k.knock || k.parked || k.onHit) continue;
       if (y > (k.minY ?? -Infinity) && y < roofHeightAt(k, x, z) && k.maxY - (k.minY ?? 0) >= 2.2) return true;
     }
     return false;
@@ -6158,7 +6203,8 @@ class ThirdPersonControllerManager {
     if (keep) standing.clear();
     const sn = Math.sin(h.heading), cs = Math.cos(h.heading);
     for (const c of this.nearColliders(x, z, 4)) {
-      if (isStadium(c) || c.thin || c.onHit || c.maxY < floor - 0.25) continue;
+      // (not a built ramp: its `obb` is the band stepOn last set for some other body, not its top)
+      if (isStadium(c) || c.ramp || c.thin || c.onHit || c.maxY < floor - 0.25) continue;
       let top = -Infinity;
       for (const [s, f] of HELI_SKIDS) top = Math.max(top, roofHeightAt(c, x + cs * s + sn * f, z - sn * s + cs * f));
       // a roof it was above (or just landing on) holds it up; one above it is a wall it flew into
@@ -6308,4 +6354,4 @@ live.data.taxiTextures = texturesNow;
 live.accept((next, { changed }) => texturesNow === texturesBefore
   && !changed.some((name) => /\.(create\w*Entity|bindKeyboard)$/.test(name)));
 
-export { ThirdPersonControllerManager, TRAIN_STEP_DOWN };
+export { ThirdPersonControllerManager, TRAIN_STEP_DOWN, roofHeightAt };

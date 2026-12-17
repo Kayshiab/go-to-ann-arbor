@@ -3952,3 +3952,142 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
 #campus-dialog button:focus-visible { outline: 3px solid #ffd05a; outline-offset: 2px; }
 .campus-stop { margin-top: .75rem; flex-wrap: wrap; }
 .campus-stop strong { flex: 1; }
+
+/* ------------------------------------------------------------------------------------------------------------------
+   Build Mode (build-mode.js): a crosshair at the centre of the screen, the tools above the hint bar, the materials
+   ------------------------------------------------------------------------------------------------------------------ */
+.build-hud { display: none; position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+.build-hud.show { display: block; }
+.build-crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(#fff, #fff) center / 2px 100% no-repeat,
+    linear-gradient(#fff, #fff) center / 100% 2px no-repeat;
+  -webkit-mask: radial-gradient(circle, transparent 3px, #000 4px);
+  mask: radial-gradient(circle, transparent 3px, #000 4px);
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+}
+.build-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 132px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+.build-tools { display: flex; gap: 6px; }
+.build-tool {
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.build-tool.active { color: #00274C; background: #FFCB05; }
+.build-mats { display: flex; gap: 16px; font-size: 12px; color: var(--text-2); }
+.build-mats b { color: var(--text); font-weight: 700; margin-left: 2px; }
+.build-gun { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.build-gun.dim { opacity: 0.45; }
+.build-gun kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.build-piece { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.build-piece.dim { opacity: 0.45; }
+.build-piece kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.build-piece [data-piece-mat] { color: var(--text-2); font-weight: 500; }
+.build-piece [data-piece-cost] { color: #FFCB05; }
+.build-piece [data-piece-cost].short { color: #FF3B3B; }
+.build-pips { display: flex; gap: 4px; margin-left: 2px; }
+.build-gun-pip { position: relative; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.build-gun-pip.locked { background: #5b6068; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+/* a padlock: a small body with a shackle above it */
+.build-gun-pip.locked::before { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 3px; border-radius: 1px; background: #cfd3d8; transform: translate(-50%, -20%); }
+.build-gun-pip.locked::after { content: ''; position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; border: 1px solid #cfd3d8; border-bottom: 0; border-radius: 2px 2px 0 0; transform: translate(-50%, -105%); }
+.build-prompt {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 40px);
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.build-prompt.show { display: flex; }
+.build-prompt kbd { padding: 1px 6px; border-radius: 4px; font-size: 12px; background: rgba(255, 255, 255, 0.18); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.build-swatch { width: 12px; height: 12px; border-radius: 50%; background: #FFCB05; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.build-pop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 20px;
+  font-weight: 800;
+  color: #FFCB05;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  animation: build-pop 0.9s ease-out forwards;
+}
+@keyframes build-pop {
+  from { opacity: 1; transform: translate(-50%, -150%); }
+  to { opacity: 0; transform: translate(-50%, -330%); }
+}
+.build-mats b.pulse { display: inline-block; animation: build-pulse 0.3s ease-out; }
+@keyframes build-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.5); color: #FFCB05; } 100% { transform: scale(1); } }
+/* Build Mode step 11: the hit mark (four ticks around the crosshair), the target's hits-left bar and the refusal's shake */
+.build-hitmark {
+  position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0;
+  --hit: #fff;
+  background:
+    linear-gradient(var(--hit), var(--hit)) 0 0 / 7px 2px no-repeat,
+    linear-gradient(var(--hit), var(--hit)) 100% 0 / 7px 2px no-repeat,
+    linear-gradient(var(--hit), var(--hit)) 0 100% / 7px 2px no-repeat,
+    linear-gradient(var(--hit), var(--hit)) 100% 100% / 7px 2px no-repeat;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+}
+.build-hitmark.hit { animation: build-hit 0.15s ease-out; }
+.build-hitmark.hit.big { animation-name: build-hit-big; }
+.build-hitmark.wood { --hit: #d9a05b; }
+.build-hitmark.brick { --hit: #c8624a; }
+.build-hitmark.metal { --hit: #b9c7d6; }
+@keyframes build-hit { from { opacity: 1; transform: scale(0.7); } to { opacity: 0; transform: scale(1); } }
+@keyframes build-hit-big { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.8); } }
+.build-target {
+  position: absolute; left: 50%; top: calc(50% + 28px); transform: translateX(-50%); display: flex; flex-direction: column;
+  align-items: center; gap: 3px; opacity: 0; transition: opacity 0.3s;
+  font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.build-target.show { opacity: 1; transition: none; }
+.build-target-track { width: 70px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); overflow: hidden; }
+.build-target-track i { display: block; height: 100%; width: 100%; background: #FFCB05; transition: width 0.12s; }
+.build-crosshair.refuse { animation: build-shake 0.2s linear; }
+@keyframes build-shake { 0%, 100% { transform: translate(-50%, -50%); } 20% { transform: translate(calc(-50% - 5px), -50%); } 40% { transform: translate(calc(-50% + 5px), -50%); } 60% { transform: translate(calc(-50% - 3px), -50%); } 80% { transform: translate(calc(-50% + 3px), -50%); } }

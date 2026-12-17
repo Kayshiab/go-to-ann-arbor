@@ -456,7 +456,8 @@ class CityAudioSystem {
       if (this.events.length >= this.limits.events) {
         let background = this.events.findIndex(event => event.kind !== 'crash' && event.kind !== 'horn' && event.kind !== 'bells');
         // A struck driver's reaction must still play when the ambience or a pile-up fills the pool.
-        if (background < 0 && options.priority) background = 0;
+        // (`bump: false`, a Build Mode shot or splash: never at the cost of a crash or horn)
+        if (background < 0 && options.priority && options.bump !== false) background = 0;
         if (background < 0) return false;
         this.removeEvent(background);
       }
@@ -585,11 +586,11 @@ class CityAudioSystem {
   }
 
   // One sound where the player is: a paddle's splash or a car door (main.js)
-  cue(kind, at, intensity = 1, captionText) {
+  cue(kind, at, intensity = 1, captionText, options) {
     if (intensity > 0) this.caption(kind, at, (ANIMAL_REACH[kind] || STEEL_REACH[kind] || BELL_REACH[kind] || OWN_REACH[kind])?.[1]
       ?? (kind === 'crash' ? 50 + intensity * 110 : 35), { text: captionText });
     if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
-    this.emit(kind, { id: kind, x: at.x, y: at.y + 0.3, z: at.z, seed: ++this.collisionSequence }, { intensity, priority: true });
+    this.emit(kind, { id: kind, x: at.x, y: at.y + 0.3, z: at.z, seed: ++this.collisionSequence }, { ...options, intensity, priority: true });
   }
 
   // Lamp: a cyclist on the Border to Border Trail ringing to pass (traffic.js, b2b-riders.js): the player's own bell's
