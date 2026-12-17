@@ -121,6 +121,7 @@ import { CityMapSystem, findRoute } from './city-map.js';
 import { createMuralQuest, QUEST_MURALS } from './mural-quest.js';
 import { setupSceneCulling, updateSceneCulling, cullAlso, showShadowStandIns } from './scene-culling.js';
 import { installNodeFrameIds } from './node-frame-ids.js';
+import { createBlockMQuest } from './block-m-quest.js';
 import { loadTerrain, setPools, setOnTerrain, groundHeight, waterLevel, nearestWater, riverDepth, streamGround, updateGroundStreaming, putStreamedGround, streamNear, groundStreamCenter } from './terrain.js';
 import { loadYardData, allYards, squareYards } from './yards.js';
 import { LIFT } from './ground-lifts.js';
@@ -2999,6 +3000,8 @@ async function initApp() {
     document.getElementById('garage-popover')?.hidePopover?.();
   }));
 
+  const blockMQuest = createBlockMQuest(document.getElementById('block-m-quest'));
+
   // Reset game: every way of getting around back at its own start, the player in their own car on Main St, the time
   // back to now and what earlier plays left behind (parked cars swapped) forgotten
   function resetGame() {
@@ -3017,6 +3020,7 @@ async function initApp() {
     combat?.reset();
     combatEffects.clear();
     combatDamage.classList.remove('flash');
+    blockMQuest.reset();
     const cm = controllerManager;
     const p = cm.entities.person;
     paintball.quitAll();
@@ -6089,6 +6093,7 @@ async function initApp() {
     } else {
       controllerManager.update(playerDt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     }
+    blockMQuest.update(controllerManager);
     // Resolve the bat slam using ground or enemy contact after this frame's movement.
     combat.resolveBatSlam();
     const combatRig = combatPlayer.rig;

@@ -296,6 +296,21 @@
     <div id="hud-quest-log" class="quest-log" aria-live="polite"></div>
     <!-- the campus tour: the next stop and how far it is (walking-tour.js) -->
     <div id="hud-tour-line" class="tour-line" aria-live="off" hidden></div>
+    <div class="quest-announcement" aria-live="polite" aria-atomic="true">
+      <section id="block-m-quest" class="panel quest-ticket" aria-labelledby="block-m-title" hidden>
+        <div class="quest-ticket-header">
+          <h2 id="block-m-title">The Curse of the Block M</h2>
+          <span class="quest-progress" data-quest-progress></span>
+        </div>
+        <p class="quest-intro" data-quest-intro>Your exam ticket goes blank. Three lines appear in bronze ink. Follow them to get your luck back.</p>
+        <p class="quest-clue" data-quest-clue></p>
+        <p class="quest-words" data-quest-words hidden>
+          <span hidden>Knowledge</span>
+          <span hidden>Wisdom</span>
+          <span hidden>Courage</span>
+        </p>
+      </section>
+    </div>
   </header>
 
   <!-- Top-Centre: the racetrack's lap clock (racetrack.js) -->

@@ -780,6 +780,120 @@ body.hud-minimized .toolbar > :not(#btn-toggle-hud):not(#btn-walk-tour) {
   display: none;
 }
 
+/* Block M exam ticket */
+.hud > .quest-announcement {
+  pointer-events: none;
+}
+
+body.hud-minimized .quest-announcement,
+body:has(#fullmap-modal:not(.hidden)) .quest-announcement {
+  visibility: hidden;
+}
+
+.hud .quest-ticket {
+  width: min(330px, calc(100vw - 2 * var(--edge)));
+  margin-top: 10px;
+  padding: 11px 14px 13px;
+  border-color: rgba(255, 203, 5, 0.45);
+  border-inline-start: 4px solid #ffcb05;
+  background: #00274c;
+  color: #fff7e0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (min-width: 621px) and (height > 560px) {
+  body.split .quest-ticket {
+    max-width: calc(50vw - 2 * var(--edge));
+  }
+}
+
+.quest-ticket-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: #ffcb05;
+}
+
+.quest-ticket h2 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.quest-progress {
+  white-space: nowrap;
+  font: 700 12px ui-monospace, monospace;
+}
+
+.quest-ticket p {
+  margin: 8px 0 0;
+  line-height: 1.35;
+}
+
+.quest-intro {
+  color: #e0e8f1;
+  font-size: 12px;
+}
+
+.quest-clue {
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 203, 5, 0.55);
+  font: 15px/1.35 Georgia, serif;
+}
+
+.quest-intro[hidden] + .quest-clue {
+  color: #ffdc63;
+}
+
+.quest-words {
+  color: #ffdc63;
+  font: 700 12px ui-monospace, monospace;
+}
+
+.quest-words span {
+  margin-inline-end: 8px;
+}
+
+/* Keep the ticket below the toolbar even when there are no location signs. */
+@media (min-width: 821px) and (max-height: 560px) {
+  .hud-top-left:has(.quest-ticket:not([hidden])) .location { min-height: 54px; }
+}
+
+/* Use the strip between the location signs and the lower HUD on short screens.
+   Let the story and clue wrap independently, including across the split divider. */
+@media (min-width: 621px) and (max-height: 560px) {
+  .hud .quest-ticket:not([hidden]) {
+    display: grid;
+    grid-template-columns: 42% 1fr;
+    grid-template-rows: auto 1fr auto;
+    column-gap: 14px;
+    width: min(760px, calc(100vw - 2 * var(--edge)));
+    margin-top: 6px;
+    padding: 5px 10px;
+  }
+
+  .quest-ticket h2 { font-size: 14px; }
+  .quest-ticket p { margin: 0; line-height: 1.2; }
+  .quest-intro { grid-area: 2 / 1 / 4; }
+  .quest-clue {
+    grid-area: 1 / 2 / 3;
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+  }
+  .quest-words { grid-area: 3 / 2; }
+}
+
+/* Leave room for the longest clue above the radar on short landscape screens. */
+@media (min-width: 621px) and (max-width: 820px) and (max-height: 374px) {
+  body:has(.quest-ticket:not([hidden])) .radar {
+    transform-origin: bottom left;
+    scale: 0.85;
+  }
+}
+
 /* ------------------------------------------------------------------------------------------------------------------
    Top left: brand
    ------------------------------------------------------------------------------------------------------------------ */
