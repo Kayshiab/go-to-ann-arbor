@@ -4575,6 +4575,7 @@ async function initApp() {
     const what = e.target.closest('[data-activity]')?.dataset.activity;
     if (what === 'track') { raceHere(); return; }
     if (what === 'monaco') { goToTrack(); return; }
+    if (what === 'gameday') { document.body.classList.toggle('show-gameday'); return; }
     if (what === 'build') { if (controllerManager.activeMode !== 'person') travelBy('person'); toggleBuild(); return; }
   });
   const landmarkWalk = new LandmarkWalk(LANDMARKS, TELEPORT_LOCATIONS);
@@ -4962,6 +4963,65 @@ async function initApp() {
   }
   phoneChip?.addEventListener('click', () => togglePhone());
   togglePhone(foodDelivery.state !== 'idle');
+
+  // Every quest-like thing under way, for the one Active panel under the toolbar and the journal's Active list
+  // (side-quests.js externals): what it is, what to do now, and where, if knowing where doesn't give the puzzle away.
+  // Each of these had its own card or line on the screen; they're one list now (student-features)
+  function activeQuestRows() {
+    const rows = [];
+    const m = missions?.active;
+    if (m) {
+      const d = missions.describe(m);
+      rows.push({ id: 'mission', kicker: `Mission · ${d.type.label}`, title: m.name, step: missions.hintWords() || m.place,
+        where: m.target ? { x: m.target.x, z: m.target.z, label: m.name } : null });
+    }
+    const gd = gameDay.progress;
+    if (gd.visited > 0 && gd.visited < gd.total) {
+      rows.push({ id: 'gameday', kicker: `Game Day · ${gd.visited}/${gd.total} tailgates`, title: 'Michigan Game Day',
+        step: `Visit the tailgate at ${gd.next.name}`, where: { x: gd.next.x, z: gd.next.z, label: gd.next.name } });
+    }
+    const bm = blockMQuest.progress;
+    if (bm.state === 'active') {
+      // (a riddle for a place: no arrow to it)
+      rows.push({ id: 'blockm', kicker: `Curse of the Block M · ${bm.solved}/${bm.total}`, title: 'The Curse of the Block M', step: bm.riddle, where: null });
+    }
+    const mu = muralQuest.progress;
+    if (mu.stamps > 0 && mu.stamps < mu.total) {
+      rows.push({ id: 'murals', kicker: `Mural Detective · ${mu.stamps}/${mu.total} stamps`, title: 'Mural Detective', step: mu.clue, where: null });
+    }
+    if (landmarkWalk.active) {
+      const stop = landmarkWalk.target;
+      rows.push({ id: 'cluehunt', kicker: `Clue Hunt · ${landmarkWalk.completed}/${landmarkWalk.stops.length}`, title: 'Clue Hunt',
+        step: landmarkWalk.searching ? stop.clue : `${stop.instruction} on foot`,
+        where: landmarkWalk.searching ? null : { x: stop.x, z: stop.z, label: stop.name } });
+    }
+    if (tour?.running) {
+      const stop = tour.stops[tour.next];
+      rows.push({ id: 'tour', kicker: `Walking tour · stop ${tour.next + 1}/${tour.stops.length}`, title: 'Walking tour',
+        step: `Walk to ${stop.title}`, where: { x: stop.x, z: stop.z, label: stop.title } });
+    }
+    if (quest.stage === 'searching' || quest.stage === 'carrying') {
+      const to = quest.destination;
+      rows.push({ id: 'backpack', kicker: 'Errand', title: 'The lost backpack',
+        step: quest.stage === 'searching' ? 'Find the maize backpack by Burton Tower' : 'Bring it back to the student on the Diag',
+        where: to ? { x: to.x, z: to.z, label: quest.stage === 'searching' ? 'The backpack' : 'The student' } : null });
+    }
+    if (foodDelivery.state !== 'idle') {
+      const s = foodDelivery.status();
+      rows.push({ id: 'a2eats', kicker: `A2 Eats · ${s.delivered}/${s.quota} delivered`, title: 'A2 Eats shift',
+        step: s.stop ? `${s.carrying ? 'Deliver to' : 'Pick up at'} ${s.stop.name}` : `${s.offers} offers waiting · P for the phone`,
+        where: Number.isFinite(s.stop?.x) ? { x: s.stop.x, z: s.stop.z, label: s.stop.name } : null });
+    }
+    if (hunt?.active) rows.push({ id: 'itemhunt', kicker: 'Item Hunt', title: 'Item Hunt', step: 'Find the five items: the clues are on screen', where: null });
+    if (streetRace?.active) {
+      const g = streetRace.route.gates[streetRace.next];
+      rows.push({ id: 'race', kicker: 'Street race', title: streetRace.route.name, step: `Checkpoint ${Math.min(streetRace.next + 1, streetRace.route.gates.length)} of ${streetRace.route.gates.length}`,
+        where: g ? { x: g.x, z: g.z, label: 'The next ring' } : null });
+    }
+    if (nightRun.active) rows.push({ id: 'nightrun', kicker: 'Race', title: 'Kerrytown Night Run', step: 'Through the gates to the finish', where: null });
+    return rows;
+  }
+  sideQuests.externals = activeQuestRows;
 
   renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute('aria-label', '3D Interactive Go To Ann Arbor Viewport');
@@ -6114,6 +6174,8 @@ async function initApp() {
     talk.update(dt);
     ufo.update(dt);
     sideQuests.update(dt, now);
+    // (a mission's own card only while its fight or race is on: the Active panel follows it otherwise)
+    document.body.classList.toggle('mission-playing', !!(missions?.fighting || missions?.racing));
     baseball.update(dt);
     fieldGoal.update(dt);
     cricket.update(dt);

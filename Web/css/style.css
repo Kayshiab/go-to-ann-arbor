@@ -4002,3 +4002,17 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
 .street-race-hud .sr-next { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; font-weight: 600; }
 .street-race-hud .sr-next[hidden] { display: none; }
 .street-race-hud .sr-arrow { display: inline-block; width: 18px; color: var(--taxi); font-size: 18px; text-align: center; transition: transform 0.1s linear; }
+
+/* The one Active panel (side-quests.js drawTracker): every quest under way, a row each, the followed one open with what
+   to do now and which way. The cards and lines these each had of their own are hidden: the Clue Hunt's progress, the
+   walking tour's next stop, the Block M ticket, a mission's card (but for its fight or race), the Game Day card (but
+   when asked for, from Activities) */
+#hud-landmark-walk, #hud-tour-line, #block-m-quest { display: none !important; }
+body:not(.show-gameday) #game-day-hud { display: none !important; }
+body:not(.mission-playing) #hud-quest { display: none !important; }
+.sq-active-head { margin: 0 0 4px; color: var(--text-2); font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.sq-arow { display: grid; gap: 1px; width: 100%; margin: 0 0 3px; padding: 5px 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.sq-arow:hover { background: var(--hover, rgba(255, 255, 255, 0.06)); }
+.sq-arow.on { border-color: rgba(255, 203, 5, 0.45); background: rgba(255, 203, 5, 0.08); }
+.sq-arow:not(.on) .sq-title { font-size: 13px; }
+.sq-arow .sq-where { margin-top: 3px; }

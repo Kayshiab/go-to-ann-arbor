@@ -47,6 +47,11 @@ export function createBlockMQuest(panel) {
   render();
 
   return {
+    // how the curse stands, for the one Active panel (main.js activeQuestRows): the riddle to solve and where it leads
+    get progress() {
+      const at = state === 'active' ? OBJECTIVES[solved] : null;
+      return { state, solved, total: OBJECTIVES.length, riddle: at?.riddle ?? null, where: at && { x: at.x, z: at.z } };
+    },
     update(controllerManager) {
       if (state === 'complete' || controllerManager.activeMode !== 'person') return;
       const person = controllerManager.entities.person;

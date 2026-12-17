@@ -209,6 +209,12 @@ export function createMuralQuest({ controller, map, previews }) {
     update() {
       if (notebook.matches(':popover-open')) render();
     },
+    // how the notebook stands, for the one Active panel (main.js activeQuestRows): stamps so far, the next clue, and
+    // where its mural is
+    get progress() {
+      const stop = stops[stopIndex];
+      return { stamps: stopIndex, total: stops.length, clue: stop?.clue ?? null, where: stop && { x: stop.place.x, z: stop.place.z } };
+    },
     reset
   };
 }

@@ -51,6 +51,10 @@ export class SideQuests {
     this.pay = pay;
     this.missions = missions;
     this.route = route;
+    // the other quests under way (main.js activeQuestRows), listed with these in the one Active panel and the journal
+    this.externals = () => [];
+    this.trackedRow = null; // the Active panel's row being followed, by id
+    this.current = null; // that row, as last drawn
     this.places = questPlaces();
     // (a save that can't be read at all starts the quests over rather than stopping the city)
     try { this.book = QuestBook.fromJSON(this.places, load(SAVE_KEY)); } catch { this.book = new QuestBook(this.places); }
@@ -107,7 +111,7 @@ export class SideQuests {
     const want = new Map();
     for (const g of this.book.giversShown()) want.set(`giver:${g.id}`, { kind: 'giver', x: g.x, z: g.z });
     for (const p of this.book.pickupsShown()) want.set(`pickup:${p.id}`, { kind: 'pickup', item: p.item, x: p.x, z: p.z });
-    const t = this.book.target(this.pos);
+    const t = this.trackTarget();
     // (a pickup has its own beam: the target's only for a place)
     if (t && !this.book.pickupsShown().some((p) => p.x === t.x && p.z === t.z)) want.set(`target:${Math.round(t.x)},${Math.round(t.z)}`, { kind: 'target', x: t.x, z: t.z });
     for (const [key, m] of this.markers) {
@@ -275,6 +279,7 @@ export class SideQuests {
       if (b.dataset.act === 'journal') this.toggleJournal();
       else if (b.dataset.act === 'bag') this.toggleBag();
       else if (b.dataset.act === 'accept') { this.accept(b.dataset.id); this.openJournal(); }
+      else if (b.dataset.act === 'trackrow') this.trackRow(b.dataset.id);
     });
     this.elPanel = document.createElement('div');
     this.elPanel.className = 'panel sq-panel';
@@ -286,7 +291,8 @@ export class SideQuests {
       const { act, id } = b.dataset;
       if (act === 'close') this.closePanels();
       else if (act === 'accept') this.accept(id);
-      else if (act === 'track') { this.book.tracked = id; save(SAVE_KEY, this.book); this.syncMarkers(); this.drawTracker(); this.drawJournal(); }
+      else if (act === 'track') { this.book.tracked = id; this.trackedRow = `sq:${id}`; save(SAVE_KEY, this.book); this.syncMarkers(); this.drawTracker(); this.drawJournal(); }
+      else if (act === 'trackrow') { this.trackRow(id); this.drawJournal(); }
       else if (act === 'use') { this.selected = id; this.useItem(id); }
       else if (act === 'select') { this.selected = id; this.drawBag(); }
       else if (act === 'bag') this.openBag();
@@ -301,19 +307,63 @@ export class SideQuests {
     this.drawTracker();
   }
 
+  // Every quest under way: this book's, then the rest (main.js activeQuestRows: missions, Game Day, the Curse of the
+  // Block M, Mural Detective, the Clue Hunt, the walking tour, the lost backpack, an A2 Eats shift, a race). Each a row
+  // { id, kicker, title, step, where: { x, z, label } or null }
+  activeRows() {
+    const b = this.book, rows = [];
+    for (const a of b.active) {
+      const q = b.quest(a.id), s = q.steps[a.step];
+      rows.push({ id: `sq:${a.id}`, sq: a.id, kicker: `Quest · ${b.progress(a)}`, title: q.title, step: s.text });
+    }
+    try { rows.push(...(this.externals() || [])); } catch { /* (a feature not made yet, early in the start) */ }
+    return rows;
+  }
+  // the row followed: the one picked, else the book's tracked quest, else the first
+  trackedOf(rows) {
+    return rows.find((r) => r.id === this.trackedRow) || rows.find((r) => r.sq && r.sq === this.book.tracked) || rows[0] || null;
+  }
+  // where the followed row wants the player: a side quest's nearest spot (QuestBook target), or the row's own place
+  trackTarget() {
+    const r = this.current;
+    if (r && !r.sq) return r.where ? { x: r.where.x, z: r.where.z, label: r.where.label || r.title, dist: Math.hypot(r.where.x - this.pos.x, r.where.z - this.pos.z) } : null;
+    return this.book.target(this.pos);
+  }
+  // a row picked to follow: its GPS route set, a side quest's beam moved to it
+  trackRow(id) {
+    const r = this.activeRows().find((o) => o.id === id);
+    if (!r) return;
+    this.trackedRow = id;
+    if (r.sq) { this.book.tracked = r.sq; save(SAVE_KEY, this.book); }
+    this.current = r;
+    const t = this.trackTarget();
+    if (t) this.route({ x: t.x, z: t.z, name: t.label });
+    this.syncMarkers();
+    this.drawTracker();
+  }
+
   drawTracker() {
     const offer = this.offers[0];
-    const t = this.book.target(this.pos);
-    const a = this.book.active.find((o) => o.id === this.book.tracked) || this.book.active[0];
+    const rows = this.activeRows();
+    const tracked = this.current = this.trackedOf(rows);
+    const t = this.trackTarget();
     let body = '', where = null;
     if (offer) {
-      body = `<div class="sq-kicker">New quest</div><div class="sq-title">${esc(offer.quest.title)}</div>` +
+      body = `<div class="sq-kicker">New quest here</div><div class="sq-title">${esc(offer.quest.title)}</div>` +
         (offer.locked ? `<div class="sq-step sq-locked">${esc(offer.locked)}</div>`
           : `<button class="sq-btn sq-primary" data-act="accept" data-id="${offer.quest.id}"><kbd>J</kbd> Accept</button>`);
-    } else if (a) {
-      const q = this.book.quest(a.id), s = q.steps[a.step];
-      body = `<div class="sq-kicker">Quest · ${esc(this.book.progress(a))}</div><div class="sq-title">${esc(q.title)}</div><div class="sq-step">${esc(s.text)}</div>`;
-      if (t) { body += '<div class="sq-where"><span class="sq-arrow">↑</span><span class="sq-where-text"></span></div>'; where = t; }
+    }
+    // (one row each: the followed one open, with what to do now and which way; the others a line, a click to follow)
+    if (rows.length) {
+      body += `<div class="sq-active-head">Active${rows.length > 1 ? ` · ${rows.length}` : ''}</div>`;
+      for (const r of rows) {
+        const on = r === tracked;
+        body += `<button type="button" class="sq-arow${on ? ' on' : ''}" data-act="trackrow" data-id="${esc(r.id)}">` +
+          `<span class="sq-kicker">${esc(r.kicker)}</span><span class="sq-title">${esc(r.title)}</span>` +
+          (on && r.step ? `<span class="sq-step">${esc(r.step)}</span>` : '') +
+          (on && t ? '<span class="sq-where"><span class="sq-arrow">↑</span><span class="sq-where-text"></span></span>' : '') + '</button>';
+      }
+      if (t) where = t;
     }
     const item = this.usable();
     // (the journal and bag have their own toolbar buttons, Quests and Inventory: the tracker shows only while there's
@@ -377,9 +427,17 @@ export class SideQuests {
       }
     }
     html += '<div class="sq-section">Active</div>';
-    if (!b.active.length) html += '<div class="sq-empty">No quests yet. Take one from a maize beacon (listed below), or start a mission.</div>';
+    let others = [];
+    try { others = this.externals() || []; } catch { /* (not made yet) */ }
+    if (!b.active.length && !others.length) html += '<div class="sq-empty">No quests yet. Take one from a maize beacon (listed below), or start a mission or an activity.</div>';
+    for (const r of others) {
+      const on = this.current?.id === r.id;
+      html += `<div class="sq-row${on ? ' on' : ''}"><div><div class="sq-title">${esc(r.title)} <span class="sq-count">${esc(r.kicker)}</span></div>` +
+        `${r.step ? `<div class="sq-step">${esc(r.step)}</div>` : ''}</div>` +
+        (on ? '<span class="sq-tracking">Tracking</span>' : `<button class="sq-btn" data-act="trackrow" data-id="${esc(r.id)}">Track</button>`) + '</div>';
+    }
     for (const a of b.active) {
-      const q = b.quest(a.id), s = q.steps[a.step], on = a.id === (b.tracked || b.active[0]?.id);
+      const q = b.quest(a.id), s = q.steps[a.step], on = this.current ? this.current.sq === a.id : a.id === (b.tracked || b.active[0]?.id);
       html += `<div class="sq-row${on ? ' on' : ''}"><div><div class="sq-title">${esc(q.title)} <span class="sq-count">${esc(b.progress(a))}</span></div>` +
         `<div class="sq-step">${esc(s.text)}</div><div class="sq-reward">Reward: ${this.rewardText(q.reward)}</div></div>` +
         (on ? '<span class="sq-tracking">Tracking</span>' : `<button class="sq-btn" data-act="track" data-id="${a.id}">Track</button>`) + '</div>';
