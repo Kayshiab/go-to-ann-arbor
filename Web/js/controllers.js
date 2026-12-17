@@ -3588,7 +3588,7 @@ class ThirdPersonControllerManager {
     }
   }
 
-  update(dt, elapsed, focusPos = null) {
+  update(dt, elapsed, focusPos = null, personMovementLocked = false) {
     if (this.raceFrozen) for (const action of ['forward', 'backward', 'left', 'right', 'up', 'down', 'boost']) this.keys[action] = false;
     const heli = this.entities.helicopter;
     // the rotors turn while it's flown or still coming down on its own, and wind down once it stands empty on its floor
@@ -3612,7 +3612,7 @@ class ThirdPersonControllerManager {
       && !person.fishing && !person.swing && !person.sitting && !person.chute && !person.swimming && (!person.jumping || person.sprinting);
     updateSprint(person, dt, sprintRequested, canSprint);
     if (this.activeMode === 'person') {
-      this.updatePerson(dt);
+      this.updatePerson(dt, personMovementLocked);
       const p = this.entities.person;
       if (!p.riding && !p.booberRide && !p.sitting && !p.swing && !p.golf && !p.fishing && !p.working && !p.baseball && !p.fieldGoal && !p.wicket && !p.onBus) this.trainStrike(p, 0.4);
     } else {

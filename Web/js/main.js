@@ -1,7 +1,7 @@
 import { CharacterEditor } from './character-editor.js';
 import { CharacterStyle, loadLook } from './character-look.js';
 // Lamp's game runtime first: in Lamp's preview it sets the clock and random numbers before anything reads them.
-import { game, hot, save, load, log, asset, input, onInput, label, glyph, pendingRestore, rumble, BUTTON, STICK, TRIGGER } from '../lamp-game.js';
+import { game, hot, save, load, log, asset, input, onInput, label, glyph, pendingRestore, random, rumble, BUTTON, STICK, TRIGGER } from '../lamp-game.js';
 import { createItemHunt } from './item-hunt.js';
 import { campusProgress, inTrainingRange } from './campus-progress.js';
 import { createCampusUI } from './campus-ui.js';
@@ -95,6 +95,7 @@ import { NightRun, RUN_CAR } from './night-run.js';
 import { NIGHT_RUN as NIGHT_RUN_COURSE } from './night-run-course.js';
 import { AcornPlay, DIAG_START } from './acorn-play.js';
 import { BasketballPlay } from './basketball-play.js';
+import { RockPaperScissor } from './rock-paper-scissor.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { createBankHud, createSecondPlayer, createSplitView } from './split-screen.js';
 import { createCombat } from './combat.js';
@@ -3021,6 +3022,7 @@ async function initApp() {
     combatEffects.clear();
     combatDamage.classList.remove('flash');
     blockMQuest.reset();
+    clearRockPaperScissor();
     const cm = controllerManager;
     const p = cm.entities.person;
     paintball.quitAll();
@@ -3153,6 +3155,7 @@ async function initApp() {
     if (!s) return;
     if (!confirmed && !foodDelivery.confirmTeleport()) return;
     foodDelivery.failForTeleport();
+    clearRockPaperScissor();
     endChampionFlyover();
     // (the kayak's own start is in the cascades, where the motorboat can't go: it's left floating where it was)
     if (mode === 'kayak' && controllerManager.entities.kayak.boat === 'motorboat') { stowBoat(); controllerManager.dressBoat('kayak'); }
@@ -4153,6 +4156,115 @@ async function initApp() {
     elChampion.style.transform = `translate(-50%, -100%) scale(${k.toFixed(3)})`;
     elChampion.style.visibility = behind ? 'hidden' : '';
   }
+
+  const rockPaperScissor = new RockPaperScissor(random, pedestrian =>
+    rpsCanInvite() && pedestrian.placed && pedestrian.rpsPaused && !pedestrian.seat
+    && !pedestrian.node && !pedestrian.ragdoll && rpsInRange(pedestrian));
+  const rpsPromptTemplate = document.getElementById('rps-start-template');
+  const rpsPrompts = new Map();
+  const rpsMoves = document.getElementById('rps-moves');
+  const rpsCountdown = document.getElementById('rps-countdown');
+  const rpsResult = document.getElementById('rps-result');
+  const rpsButtons = rpsMoves.querySelectorAll('[data-rps-move]');
+  const rpsMoveLabels = Object.fromEntries(Array.from(rpsButtons, button => [button.dataset.rpsMove, button.textContent]));
+  const rpsListeners = new AbortController();
+  const rpsHead = new THREE.Vector3(), rpsHeadRotation = new THREE.Quaternion();
+  function rpsInRange(pedestrian) {
+    const { x, z } = controllerManager.entities.person.position;
+    return (x - pedestrian.x) ** 2 + (z - pedestrian.z) ** 2 <= 1;
+  }
+
+  function rpsCanInvite() {
+    const person = controllerManager.entities.person;
+    return controllerManager.activeMode === 'person' && person.grounded && !person.riding && !person.onBus
+      && !person.fallen && !person.sitting && !person.swing && !person.golf && !person.fishing
+      && !person.swimming && !person.chute && !split.drawn && !mapSystem.isFullMapOpen
+      && !document.body.classList.contains('hud-minimized');
+  }
+
+  function clearRockPaperScissor() {
+    rockPaperScissor.cancel();
+    rpsMoves.hidden = true;
+    rpsResult.hidden = true;
+    for (const { button } of rpsPrompts.values()) button.remove();
+    rpsPrompts.clear();
+  }
+
+  for (const button of rpsButtons) {
+    button.addEventListener('click', () => rockPaperScissor.select(button.dataset.rpsMove, performance.now()),
+      { signal: rpsListeners.signal });
+  }
+  document.getElementById('rps-exit').addEventListener('click', () => {
+    if (rockPaperScissor.round?.phase === 'playing') clearRockPaperScissor();
+  }, { signal: rpsListeners.signal });
+
+  function renderRockPaperScissor(round, now) {
+    const playing = round?.phase === 'playing';
+    rpsMoves.hidden = !playing;
+    rpsResult.hidden = round?.phase !== 'result';
+    if (playing) {
+      const seconds = String(Math.ceil((round.deadline - now) / 1000));
+      if (rpsCountdown.textContent !== seconds) rpsCountdown.textContent = seconds;
+      for (const button of rpsButtons) {
+        button.setAttribute('aria-pressed', String(round.choice === button.dataset.rpsMove));
+      }
+    } else if (round) {
+      const resultText = `${round.result} · NPC chose ${rpsMoveLabels[round.npcMove]}`;
+      if (rpsResult.textContent !== resultText) rpsResult.textContent = resultText;
+    }
+
+    const visiblePrompts = new Set();
+    if (rpsCanInvite()) {
+      const box = renderer.domElement.getBoundingClientRect();
+      const placed = [];
+      for (const pedestrian of trafficSystem.peds) {
+        if (!pedestrian.rpsPaused || !pedestrian.rig.placed || !rpsInRange(pedestrian)) continue;
+        pedestrian.rig.headTransform(rpsHead, rpsHeadRotation);
+        rpsHead.y += 0.3;
+        rpsHead.project(cameraSystem.camera);
+        const clipDistance = Math.max(Math.abs(rpsHead.x), Math.abs(rpsHead.y), Math.abs(rpsHead.z));
+        if (!Number.isFinite(clipDistance) || clipDistance > 1) continue;
+
+        let prompt = rpsPrompts.get(pedestrian);
+        if (!prompt || prompt.placement !== pedestrian.placement) {
+          prompt?.button.remove();
+          const placement = pedestrian.placement;
+          const button = rpsPromptTemplate.content.firstElementChild.cloneNode(true);
+          button.addEventListener('click', () => {
+            if (rpsPrompts.get(pedestrian)?.button === button) {
+              rockPaperScissor.start(pedestrian, performance.now(), placement);
+            }
+          });
+          document.body.appendChild(button);
+          prompt = { button, placement };
+          rpsPrompts.set(pedestrian, prompt);
+        }
+        const { button } = prompt;
+        button.disabled = Boolean(round);
+        const width = button.offsetWidth;
+        const height = button.offsetHeight;
+        const headX = box.left + (rpsHead.x * 0.5 + 0.5) * box.width;
+        const x = Math.max(box.left + width / 2, Math.min(box.right - width / 2, headX));
+        let y = box.top + (0.5 - rpsHead.y * 0.5) * box.height;
+        for (const other of placed) {
+          if (Math.abs(x - other.x) < (width + other.width) / 2 && y > other.y - other.height && y - height < other.y) {
+            y = other.y - other.height - 4;
+          }
+        }
+        placed.push({ x, y, width, height });
+        placed.sort((a, b) => b.y - a.y);
+        button.style.left = `${x}px`;
+        button.style.top = `${y}px`;
+        visiblePrompts.add(pedestrian);
+      }
+    }
+    for (const [pedestrian, { button }] of rpsPrompts) {
+      if (visiblePrompts.has(pedestrian)) continue;
+      button.remove();
+      rpsPrompts.delete(pedestrian);
+    }
+  }
+
   function endChampionFlyover() {
     if (!championFlying) return;
     championFlying = false;
@@ -4321,6 +4433,7 @@ async function initApp() {
   // the landmark last teleported to, and where the player landed for it (the teleport buttons, below)
   let arrival = null;
   function teleportTo(x, z, heading = Math.PI, lookUp, confirmed = false) {
+    clearRockPaperScissor();
     if (combat?.knockedOut) return controllerManager.getActiveEntity().position;
     combat?.cancelInput();
     if (basketball.active) basketball.quit();
@@ -4382,6 +4495,7 @@ async function initApp() {
       if (!open && hunt?.picking) hunt.stop();
       document.body.classList.toggle('delivery-map-open', open);
       if (open) for (const player of [0, 1]) clearBankAction(player);
+      if (open && rockPaperScissor.round?.phase === 'playing') clearRockPaperScissor();
       mapOpenedAt = open ? performance.now() : null;
       basketball.cancelInput();
       suspendTravel(open);
@@ -6085,13 +6199,17 @@ async function initApp() {
       swingFoci[1] = split.drawn ? split.second?.cm.entities.person.position : null;
       controllerManager.swings.update(dt, swingFoci, swingCreak);
     }
+    // (a round of Rock, Paper, Scissor holds the player still while it's played: rock-paper-scissor.js)
+    const rpsNow = performance.now();
+    const rpsRound = rockPaperScissor.update(rpsNow);
+    const rpsMovementLocked = rpsRound?.phase === 'playing';
     foamBlaster.prepareMovement();
     const playerDt = mapSystem.isFullMapOpen && controllerManager.activeMode === 'eagle' ? 0 : dt;
     if (bankLobbies.get(0)) {
       const keys = controllerManager.keys;
       if (!mapSystem.isFullMapOpen) bankLobbies.move(0, dt, keys.forward - keys.backward, keys.left - keys.right);
     } else {
-      controllerManager.update(playerDt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
+      controllerManager.update(playerDt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null, rpsMovementLocked);
     }
     blockMQuest.update(controllerManager);
     // Resolve the bat slam using ground or enemy contact after this frame's movement.
@@ -6231,7 +6349,9 @@ async function initApp() {
       cameraSystem.camera,
       split.drawn ? split.second.camera : null,
       split.drawn && !bankLobbies.get(1) ? split.second.cm.getActiveEntity() : null,
-      split.drawn ? split.second.cm.activeMode : null
+      split.drawn ? split.second.cm.activeMode : null,
+      rpsCanInvite() ? controllerManager.entities.person.position : null,
+      rpsMovementLocked
     );
     updateBankRobbery(dt);
     trialEffects.update(dt);
@@ -6332,6 +6452,7 @@ async function initApp() {
     if (!XBOX || radarTick || mapSystem.isFullMapOpen) mapSystem.update();
     muralQuest.update();
     placeChampionSign();
+    renderRockPaperScissor(rockPaperScissor.validateOpponent(), rpsNow);
     // (by the clock, as the weather is: a frame of play counts at most 0.05 s, and none while the page was hidden)
     if (lightingSystem.activePresetId === 'now' && Date.now() - nowCheckedAt > 60e3) {
       nowCheckedAt = Date.now();
@@ -6771,7 +6892,7 @@ async function initApp() {
       combat.reset(); combatKnockout.hidden = true; combatHud.hidden = true; combatRating.classList.remove('flash');
       tour?.dispose(); basketball.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); streetRace?.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); rpsListeners.abort(); clearRockPaperScissor(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); streetRace?.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       controllerManager.disposeWardrobeHat(); controllerManager.eagle?.dispose(); cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); reflectionView?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

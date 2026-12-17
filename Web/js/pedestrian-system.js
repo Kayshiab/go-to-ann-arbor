@@ -188,6 +188,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       speed: i % 14 === 5 ? 2.9 + hash(i, 3) * 0.6 : 1.22 + (i % 5) * 0.1 + hash(i, 3) * 0.08,
       baseSpeed: 0,
       trail: false, // on a park path (pedestrian-routes.js trailsNear)
+      placement: 0, // changes whenever this record is reused for a new pedestrian
       seat: null, // sitting there (seats.js), until sitUntil
       booberSeat: null, // passenger on a moving Boober cart, with the pedestrian rig posed on its seat
       sitUntil: 0,
@@ -419,6 +420,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       p.sitUntil = clock + 90 + Math.random() * 300;
       p.posed = false;
       p.rig.placed = false;
+      p.placement++;
       p.placed = true;
       gridAdd(p);
       dressFor(p, seat.x, seat.z);
@@ -555,6 +557,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       p.socialTime = clock + 5 + Math.random() * 15;
       p._curbNode = null;
       p.rig.placed = false; // stands afresh where it now is
+      p.placement++;
       p.placed = true;
       gridAdd(p); // later spawns this frame must see it
       if (crosswalk) atCurb(p);
@@ -1416,7 +1419,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     meetingCells.clear();
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (!p.placed || p.combat || p.node || p.seat || !(p.route?.edge || p.route?.chain) || p.conversation || p.playerConversation
+      if (!p.placed || p.combat || p.rpsPaused || p.node || p.seat || !(p.route?.edge || p.route?.chain) || p.conversation || p.playerConversation
         || clock < p.chatUntil || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
       const ix = Math.floor(p.x * 0.5), iz = Math.floor(p.z * 0.5);
       let partner = null;
@@ -1816,7 +1819,13 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     pedCrowd.add(p.rig, Math.sqrt(distSq));
   }
 
-  function update(dt, elapsed, x, z, jump, view, activeMode) {
+  function rpsCanPause(p, position) {
+    return position && p.placed && !p.seat && !p.node && !p.ragdoll
+      && clock - p.diveStart >= PEDESTRIAN_DIVE_DURATION
+      && (p.x - position.x) ** 2 + (p.z - position.z) ** 2 <= 1;
+  }
+
+  function update(dt, elapsed, x, z, jump, view, activeMode, rpsPosition, rpsMovementLocked) {
     clock = elapsed;
     focusX = x;
     focusZ = z;
@@ -1900,6 +1909,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
       pedCursor = (pedCursor + 1) % NUM_PEDS;
       if (p.booberSeat) continue;
       // too many out for the place and hour: one out of sight goes home
+      if (rpsCanPause(p, rpsPosition)) continue;
       if (p.combat) continue;
       if (p.placed && !p.booberSeat && placedCount > wanted && (jump || !nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE))) {
         if (p.conversation) endConversation(p.conversation);
@@ -1924,20 +1934,23 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
         const p = peds[Math.floor(Math.random() * NUM_PEDS)];
         if (!p.placed || p.combat || p.seat || p.ragdoll || p.node || p.playerConversation
           || clock - p.diveStart < PEDESTRIAN_DIVE_DURATION || nearView(p.x, p.z, 2, PED_SPAWN_DISTANCE)) continue;
-        if (!sitDown(p, PLACE_MIN * PLACE_MIN, PLACE_MAX * PLACE_MAX, true)) continue;
+        if (rpsCanPause(p, rpsPosition) || !sitDown(p, PLACE_MIN * PLACE_MIN, PLACE_MAX * PLACE_MAX, true)) continue;
         if (p.dog) { dogs.release(p.dog); p.dog = null; }
       }
     }
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
+      p.rpsPaused = false;
       if (!p.placed || p.combat) continue;
       if (p.booberSeat) continue;
       if (pedRange) strike(p, player);
       if (strikes2) strike(p, player2);
-      if (!p.ragdoll && !p.seat && clock >= p.heldUp) { react(p); avoidPlayer(p); }
+      p.rpsPaused = Boolean(rpsCanPause(p, rpsPosition));
+      if (p.rpsPaused) p.v = 0;
+      else if (!p.ragdoll && !p.seat && clock >= p.heldUp) { react(p); avoidPlayer(p); }
     }
     meet(dt);
-    bumpPeople(activeMode);
+    bumpPeople(activeMode, rpsMovementLocked);
     gatherCurbs();
     pedCrowd.begin();
     umbrellas.begin();
@@ -1960,8 +1973,8 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
           continue;
         }
         standUp(p);
-      } else if (p.homeless && hasView && !visible(p.x, p.z, 7) && !p.ragdoll) { p.placed = false; continue; }
-      walk(p, dt);
+      } else if (!p.rpsPaused && p.homeless && hasView && !visible(p.x, p.z, 7) && !p.ragdoll) { p.placed = false; continue; }
+      if (!p.rpsPaused) walk(p, dt);
       renderPed(p, dt);
     }
     for (const p of combatOccupants) renderCombatPed(p, dt);
@@ -1982,7 +1995,7 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
     if (l > 1.2) { p.bx *= 1.2 / l; p.bz *= 1.2 / l; }
     p.x += x * share; p.z += z * share;
   }
-  function bumpPeople(activeMode) {
+  function bumpPeople(activeMode, playerMovementLocked) {
     bumpGrid.clear();
     let order = 0;
     for (const p of peds) {
@@ -2011,15 +2024,16 @@ function createPedestrianSystem(network, { player, player2 = null, nearEdges, ne
         // (each pair once: the one first in the list does it)
         if (q.bumpOrder < p.bumpOrder) return;
         const o = (min - d) / 2, nx = dx / d, nz = dz / d;
-        shoulder(p, nx * o, nz * o, 1);
-        shoulder(q, -nx * o, -nz * o, 1);
+        if (!p.rpsPaused) shoulder(p, nx * o, nz * o, q.rpsPaused ? 2 : 1);
+        if (!q.rpsPaused) shoulder(q, -nx * o, -nz * o, p.rpsPaused ? 2 : 1);
       });
     }
     // the player on foot
-    if (player.active && activeMode === 'person' && !player.entity.fallen) {
+    if (!playerMovementLocked && player.active && activeMode === 'person' && !player.entity.fallen) {
       const pe = player.entity.position;
       near(pe.x, pe.z, (q) => {
         if (raceExcluded(q.x, q.z)) return;
+        if (q.rpsPaused) return;
         const dx = q.x - pe.x, dz = q.z - pe.z, d = Math.hypot(dx, dz), min = BUMP_R + 0.32;
         if (d >= min || d < 1e-4) return;
         const o = min - d, nx = dx / d, nz = dz / d;

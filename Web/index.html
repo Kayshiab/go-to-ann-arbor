@@ -615,9 +615,21 @@
 
   <section id="sound-captions" class="sound-captions" role="log" aria-live="polite" aria-label="Sound captions"></section>
 
+  <template id="rps-start-template">
+    <button class="rps-start tool-btn panel" type="button">Start Game</button>
+  </template>
+
   <!-- Bottom-Center: Third-Person Mode Switcher & Controls Guide -->
   <footer class="hud hud-bottom-center">
     <button id="mden-gear-toggle" class="mden-gear-toggle" type="button" aria-label="Wear Michigan gear" hidden>Wear Michigan gear</button>
+    <div id="rps-moves" class="rps-moves panel" role="group" aria-label="Rock, Paper, Scissor" hidden>
+      <span id="rps-countdown" class="rps-countdown" aria-label="Seconds remaining"></span>
+      <button class="tool-btn" type="button" data-rps-move="rock">Rock</button>
+      <button class="tool-btn" type="button" data-rps-move="paper">Paper</button>
+      <button class="tool-btn" type="button" data-rps-move="scissor">Scissor</button>
+      <button id="rps-exit" class="tool-btn" type="button">Exit</button>
+    </div>
+    <p id="rps-result" class="rps-result panel" role="status" hidden></p>
     <nav id="mode-switch" class="panel mode-switch" aria-label="Third-Person Navigation Mode">
       <span class="mode-indicator" aria-hidden="true"></span>
       <kbd class="pad-only" data-pad="LB" aria-hidden="true"></kbd>

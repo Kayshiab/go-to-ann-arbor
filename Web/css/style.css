@@ -703,6 +703,34 @@ html.mac-window .hud-top-right { top: 58px; }
   gap: 10px;
 }
 
+.rps-start {
+  position: fixed;
+  z-index: 9;
+}
+
+/* Keep the overhead hit target in place from pointer down through click. */
+.rps-start,
+.tool-btn.rps-start:active {
+  transform: translate(-50%, -100%);
+}
+
+.rps-moves {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+}
+
+.rps-moves[hidden] { display: none; }
+
+.rps-countdown { padding-inline: 8px; font-variant-numeric: tabular-nums; }
+#rps-exit { box-shadow: inset 0 0 0 1px var(--divider); }
+.rps-result { margin: 0; padding: 8px 12px; }
+.rps-moves button[aria-pressed="true"] {
+  color: var(--taxi);
+  box-shadow: inset 0 0 0 1px var(--taxi);
+}
+
 .hud-bottom-right {
   right: var(--edge);
   bottom: var(--edge);
