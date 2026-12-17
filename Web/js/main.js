@@ -54,9 +54,6 @@ import { buildShopSigns } from './shop-signs.js';
 import { setShopTypes, signPlace, signType, SHOP_TYPES, shopBays } from './shop-types.js';
 import { createBankLobbies, createShopInteriors } from './shop-interiors.js';
 import { createMoney } from './money.js';
-import { createGun } from './gun.js';
-import { createRobPedestrian } from './rob-pedestrian.js';
-import { createRobStore } from './rob-store.js';
 import { createJobs } from './jobs.js';
 import { createResume } from './resume.js';
 import { createJobApplication } from './job-application.js';
@@ -84,9 +81,7 @@ import { TOUR_STOPS as WALK_TOUR_STOPS, TOUR_START as WALK_TOUR_START, DONE_CARD
 import { BuildMode } from './build-mode.js';
 import { FishingPlay } from './fishing-play.js';
 import { StreetTalk } from './street-talk.js';
-import { PaintballPlay, FIELD as PAINTBALL_FIELD } from './paintball-play.js';
 import { createUfo } from './ufo.js';
-import { FoamBlaster } from './paintball.js';
 import { SideQuests } from './side-quests.js';
 import { RacingZones, RACE_COURSES } from './racing-zones.js';
 import { BaseballPlay } from './baseball-play.js';
@@ -1489,27 +1484,6 @@ async function initApp() {
   // the people on the street talk to the player on foot who comes near (street-talk.js)
   const talk = new StreetTalk({ cm: controllerManager, traffic: trafficSystem, camera: () => cameraSystem.camera,
     canvas: renderer.domElement, split: () => split.drawn, busy: () => golf.active || fishing.active || mapSystem.isFullMapOpen });
-  const paintball = new PaintballPlay({ scene, notice: (t, secs) => showNotice(t, secs),
-    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
-  if (!LANDMARKS.some((l) => l.id === 'west-park-paintball')) LANDMARKS.push({ id: 'west-park-paintball', name: 'West Park Paintball', short: 'Paintball', x: PAINTBALL_FIELD.x, z: PAINTBALL_FIELD.z + PAINTBALL_FIELD.halfZ + 5 });
-  let paintballPointer = { x: 0, y: 0 };
-  function pointPaintballAim(e) {
-    if (!paintball.players.has(controllerManager)) return false;
-    const r = renderer.domElement.getBoundingClientRect();
-    const splitHalf = Boolean(split?.drawn);
-    if (splitHalf && e.clientX >= r.left + r.width / 2) return false;
-    const width = splitHalf ? r.width / 2 : r.width, left = splitHalf ? r.left : r.left + (split?.drawn ? r.width / 2 : 0);
-    paintballPointer.x = Math.max(-1, Math.min(1, ((e.clientX - left) / width) * 2 - 1));
-    paintballPointer.y = Math.max(-1, Math.min(1, 1 - ((e.clientY - r.top) / r.height) * 2));
-    const p = paintball.players.get(controllerManager); p.aim.set(paintballPointer.x, paintballPointer.y);
-    return true;
-  }
-  renderer.domElement.addEventListener('pointermove', pointPaintballAim);
-  renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || !pointPaintballAim(e)) return;
-    const p = paintball.players.get(controllerManager);
-    paintball.fire(p, paintballPointer.x, paintballPointer.y);
-  });
   // Lamp: the UFO (ufo.js): at night, after 30 s standing still, it follows the player, lifts the props around them,
   // then beams them up and drops them by parachute over a random spot in town. U summons it at once.
   const ufo = createUfo({
@@ -1686,14 +1660,14 @@ async function initApp() {
     audioSystem.cue('thud', _holeAt, Math.min(1, 0.2 + strength * 0.6));
   };
   // the police's lines (traffic.js): 'The police gave up', and the citation handed over at a stop, where the place label sits
-  // (cited, the gun's taken, any shift ends, and the fine comes out of the player's cash: money.js busted)
-  let money = null, gun = null, robPedestrian = null, robStore = null, jobs = null;
+  // (cited, any shift ends, and the fine comes out of the player's cash: money.js busted)
+  let money = null, jobs = null;
   trafficSystem.setNotice?.((text, secs, kind) => {
     if (kind === 'boober-fare') {
       showNotice(`BOOBER FARE · ANN ARBOR\nDestination: ${text}\nFare: ${BOOBER_FLAVOR_FARE} (no in-game charge)\nThanks for riding. Press F to get out.`, secs || 8, 'citation');
       return;
     }
-    if (kind === 'citation') { gun?.holster(); jobs?.quit(); }
+    if (kind === 'citation') jobs?.quit();
     const fine = kind === 'citation' ? money?.busted() : 0;
     showNotice(fine ? `${text}\nFine paid from your cash: $${fine.toLocaleString('en-US')}` : text, secs, kind);
   });
@@ -2005,9 +1979,6 @@ async function initApp() {
     },
     onCycleCamera: () => { if (!golf.active && !golf.dialog.open) cycleCamera(); },
     onGetInOut: getInOrOut,
-    onInventory: () => paintball.toggleInventory(undefined, controllerManager),
-    inventoryOpen: () => paintball.inventoryOpen,
-    onBack: () => { if (!paintball.inventoryOpen) return false; paintball.toggleInventory(false); return true; },
     onBankAction: phase => handleBankAction(0, phase),
     onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
     onCloseMap: () => mapSystem.toggleFullMap(false),
@@ -2066,7 +2037,7 @@ async function initApp() {
       { pad: [STICK.LEFT], does: 'Walk' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump', booberSkip: true },
       { keys: ['Mouse'], pad: [STICK.RIGHT], does: 'Look' }, { keys: ['Comma'], does: 'Character' }, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' },
       { keys: ['KeyI'], pad: [BUTTON.DOWN], does: 'Inventory' },
-      { keys: ['KeyQ'], does: 'Gun' }, { keys: ['KeyE'], does: 'Shoot / Work' },
+      { keys: ['KeyE'], does: 'Work' },
       { keys: ['KeyO'], does: 'Fight' }, { keys: ['LMB'], does: 'Punch' }, { keys: ['RMB'], does: 'Kick' }, { keys: ['KeyB'], does: 'Block', unarmed: true },
       // Diag Squirrel's acorns (acorn-play.js hintFor): shown only when there's one to eat, bury or dig up
       { keys: ['KeyY'], does: 'Eat acorn', acorn: 'eat' }, { keys: ['KeyU'], does: 'Bury acorn', acorn: 'bury' }],
@@ -2127,10 +2098,6 @@ async function initApp() {
   // Fishing (fishing-play.js): aim, hold to load the cast and let go; hold to reel, a fresh press sets the hook;
   // forward and back change the bait
   controlHints.fishing = [{ keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Cast · Reel' }, { keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Bait' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop fishing' }];
-  controlHints.paintball = [{ keys: ['Mouse'], pad: [TRIGGER.RT], does: 'Aim · Fire' }, { keys: ['KeyW', 'KeyS'], pad: [STICK.LEFT], does: 'Move' },
-    { keys: ['KeyA', 'KeyD'], does: 'Turn' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' },
-    { keys: ['Drag'], pad: [STICK.RIGHT], does: 'Aim · Camera' }, { keys: ['KeyI'], pad: [BUTTON.DOWN], does: 'Inventory' },
-    { keys: ['KeyF'], pad: [BUTTON.X], does: 'Leave paintball' }, { pad: [BUTTON.VIEW], does: 'Toolbar' }];
   // Batting (baseball-play.js): one press of swing a pitch, the stick or the turn keys nudge where it goes
   controlHints.baseball = [{ keys: ['Space'], pad: [BUTTON.A], does: 'Swing' }, { keys: ['KeyA', 'KeyD'], pad: [STICK.LEFT], does: 'Aim' }, { keys: ['KeyF'], pad: [BUTTON.X], does: 'Stop playing' }];
   // Kicking field goals (fieldgoal-play.js): one button snaps, sets the power and stops the aim needle
@@ -2358,8 +2325,6 @@ async function initApp() {
       return trafficSystem.booberPickupReady(p.booberRide) ? 'Get out of Boober' : 'Jump out of Boober';
     }
     if (p.onBus) return 'Get off';
-    if (paintball.players.has(cm)) return paintball.phase === 'result' ? 'Return to free roam' : 'Leave paintball';
-    if (paintball.isAtStage(cm)) return 'Join paintball';
     if (basketball.active) return 'Stop basketball';
     if (golf.active) return 'Stop golfing';
     if (fishing.active) return 'Stop fishing';
@@ -2525,7 +2490,6 @@ async function initApp() {
     if (mode === 'person' && basketball.active) mode = 'basketball';
     if (mode === 'person' && golf.active) mode = 'golf';
     if (mode === 'person' && fishing.active) mode = 'fishing';
-    if (mode === 'person' && paintball.players.has(controllerManager)) mode = 'paintball';
     if (mode === 'person' && baseball.active) mode = 'baseball';
     if (mode === 'person' && fieldGoal.active) mode = 'fieldgoal';
     if (mode === 'person' && cricket.active) mode = 'cricket';
@@ -2645,7 +2609,6 @@ async function initApp() {
   }
 
   function selectMode(mode) {
-    if (paintball.players.has(controllerManager) && mode !== 'person') { showNotice('Leave paintball before changing modes', 2); return; }
     // (held in the UFO's beam, the player stays on foot)
     if (controllerManager.entities.person.beamed) return;
     if (racingZones && ['countdown', 'racing'].includes(racingZones.state) && mode !== controllerManager.activeMode) {
@@ -2742,7 +2705,6 @@ async function initApp() {
     const cm = controllerManager;
     if (mode === 'scooter') { rideScooter(); return; }
     if (mode === 'car' && onScooter()) { scooterToCar(); return; }
-    if (paintball.players.has(cm) && mode !== 'person') { showNotice('Leave paintball before changing modes', 2); return; }
     if (cm.entities.person.beamed) return;
     if (racingZones && ['countdown', 'racing'].includes(racingZones.state) && mode !== cm.activeMode) {
       showNotice('Finish or forfeit the race before changing mode', 2.2);
@@ -3030,7 +2992,6 @@ async function initApp() {
   // back to now and what earlier plays left behind (parked cars swapped) forgotten
   function resetGame() {
     hunt?.stop();
-    foamBlaster.reset();
     racingZones?.forfeit('Resetting the game forfeited the race.');
     robbery.reset();
     trafficSystem.updateRobbery(0, null);
@@ -3048,7 +3009,6 @@ async function initApp() {
     clearRockPaperScissor();
     const cm = controllerManager;
     const p = cm.entities.person;
-    paintball.quitAll();
     darts.close();
     resetSprint(p);
     // a round of golf or a line in the water ended now, not left to end on its own a frame later (and its saved round
@@ -3460,7 +3420,6 @@ async function initApp() {
       }
     }
     // golf: from a tee, a round; while playing, stopped
-    if (paintball.interact(cm, cameraSystem)) return;
     if (was === 'person' && basketball.active) { basketball.quit(); return; }
     if (was === 'person' && golf.active) { if (allowGolf) golf.quit(); return; }
     if (was === 'person' && fishing.active) { fishing.quit(); return; }
@@ -4571,28 +4530,6 @@ async function initApp() {
   hunt = createItemHunt({ scene, roads: ROADS, groundHeight, map: mapSystem, cm: controllerManager,
     spawn(x, z) { selectMode('person'); teleportTo(x, z); } });
   mapSystem.hunt = hunt;
-  const foamBlaster = new FoamBlaster({
-    scene, controller: controllerManager, cameraSystem, canvas: renderer.domElement,
-    selectCamera, notice: showNotice, blocked: () => mapSystem.isFullMapOpen || split.drawn,
-    playingActivity: () => golf.active || fishing.active,
-    onWalkChange: () => renderControlHints(controllerManager.activeMode),
-    loadSurfaces: (x, z, reach) => {
-      for (const dx of [-reach, reach]) for (const dz of [-reach, reach]) lawnsOf(lawnSquareKey(x + dx, z + dz));
-    },
-    ground: (x, z, y) => {
-      const walk = controllerManager.getGroundHeight(x, z, 'person', y);
-      const base = groundHeight(x, z);
-      const square = loadedLawnSquares.get(lawnSquareKey(x, z));
-      // Movement uses a slightly taller curb and treats some park lawns as bare ground.
-      // Keep higher surfaces such as steps and ramps, and decks the ray is already below.
-      if (walk < base - 0.01 || walk > base + TOWN_BOUNDS.sidewalkHeight + 0.01) return walk;
-      if (square && inAny(square.paved, x, z)) return base + LIFT.yardPaving;
-      if (square && inAny(square.lawns, x, z)) return base + LIFT.lawn;
-      if (Math.abs(walk - base - TOWN_BOUNDS.sidewalkHeight) < 0.01) return base + LIFT.slab;
-      return walk;
-    },
-  });
-
   const muralQuest = createMuralQuest({ controller: controllerManager, map: mapSystem, previews: muralsPart.made.previews });
   racingZones = new RacingZones({
     scene,
@@ -4606,16 +4543,16 @@ async function initApp() {
   });
   mapSystem.raceRoute = null;
   mapSystem.raceRival = null;
-  // the player's cash, the gun, and the ways of earning it (DESIGN.md)
+  // the player's cash and the jobs that earn it (DESIGN.md). (The pistol and the robberies it made, gun.js,
+  // rob-pedestrian.js and rob-store.js, are gone in student-features: the paintball marker, paintball.js, is the one
+  // thing to shoot on foot; jobs.js still asks of a gun only that it's put away, which there's none to be)
   {
     const notice = (t, secs) => showNotice(t, secs);
     const cm = controllerManager, traffic = trafficSystem;
     money = createMoney({ scene, cm, camera: () => cameraSystem.camera });
     const resume = createResume();
-    gun = createGun({ scene, cm, traffic, audio: audioSystem, notice });
-    robPedestrian = createRobPedestrian({ cm, traffic, gun, money, resume, notice });
-    robStore = createRobStore({ cm, traffic, gun, money, resume, notice });
-    jobs = createJobs({ cm, traffic, gun, money, resume, notice,
+    const noGun = { out: false, holster() {} };
+    jobs = createJobs({ cm, traffic, gun: noGun, money, resume, notice,
       application: createJobApplication({ cm }), workShift: createWorkShift({ cm, cameraSystem }) });  }
   nightRun.mapSystem = mapSystem;
 
@@ -5293,7 +5230,7 @@ async function initApp() {
       if (nightRun.phase === 'reveal' && e.code !== 'KeyF' && nightRun.skipReveal() && e.code === 'KeyY') return;
     // One key, one job. The merged student features (student-features) each brought their own keys and many collided;
     // where two still share a key it is by context: Y and U are the squirrel's while one is out, U is the shrine's
-    // near the Diag shrine, E works the bank door before the gun.
+    // near the Diag shrine, E works the bank door before a shift's work.
     const onFoot = controllerManager.activeMode === 'person';
     switch (e.code) {
       case 'KeyP':
@@ -5349,10 +5286,10 @@ async function initApp() {
       case 'Digit0':
         selectCamera('mainStreet', true);
         break;
-      // E: the bank's door and safe first (bank-robbery.js), else on foot the gun (gun.js), or a shift's work (jobs.js)
+      // E: the bank's door and safe first (bank-robbery.js), else on foot a shift's work (jobs.js)
       case 'KeyE':
         if (handleBankAction(0, 'press')) { e.preventDefault(); break; }
-        if (onFoot && !gun?.fire()) jobs?.toggle();
+        if (onFoot) jobs?.toggle();
         break;
       case 'KeyF':
         getInOrOut(false);
@@ -5379,15 +5316,7 @@ async function initApp() {
       case 'KeyN':
         audioSystem.setEnabled(!audioSystem.enabled);
         break;
-      case 'KeyC':
-        if (onFoot && !controllerManager.entities.person.flying) foamBlaster.toggle();
-        break;
-      case 'Slash':
-        foamBlaster.fire();
-        break;
       case 'KeyR':
-        if (paintball.phase === 'result' && paintball.players.has(controllerManager)) paintball.rematch();
-        else if (foamBlaster.reload()) break;
         carRadio.tune(e.shiftKey ? -1 : 1);
         break;
       case 'KeyB':
@@ -5409,9 +5338,6 @@ async function initApp() {
       }
       case 'KeyL':
         toggleSiren();
-        break;
-      case 'KeyQ':
-        if (onFoot && !controllerManager.entities.person.flying) gun?.toggle();
         break;
       // O: a fight (combat.js), or at the shrine the trial's restart
       case 'KeyO':
@@ -6043,11 +5969,6 @@ async function initApp() {
     if (split.second) return;
     const cm = controllerManager;
     split.second = createSecondPlayer({ scene, colliders: allColliders, beside: cm, map: mapSystem, kept: split.kept,
-      activity: { onInteract: (other, cs) => paintball.interact(other, cs),
-        onInventory: (other) => paintball.toggleInventory(undefined, other),
-        inventoryOpen: () => paintball.inventoryOpen,
-        onBack: () => { if (!paintball.inventoryOpen) return false; paintball.toggleInventory(false); return true; },
-        canChangeMode: (other, next) => { if (!paintball.players.has(other) || next === 'person') return true; showNotice('Leave paintball before changing modes', 2); return false; } },
       onBankAction: phase => handleBankAction(1, phase),
       onBankTravel: ({ relocated }) => {
         if (bankLobbies.get(1)) return false;
@@ -6081,7 +6002,6 @@ async function initApp() {
   // Each half's camera as wide as its half; one view again, the first camera as wide as the screen
   function showSplit(on) {
     if (on === split.drawn) return;
-    if (!on && split.second && paintball.players.has(split.second.cm)) paintball.quit(split.second.cm);
     split.drawn = on;
     // the campus tour is the first player's alone: it stops (keeping how far it got) while the screen's split
     if (on && tour?.running) tour.stop();
@@ -6138,9 +6058,6 @@ async function initApp() {
   function stepWorld(f, dt, rawDt, now) {
     elapsed += dt;
     tickNotice(dt);
-    gun?.update(dt);
-    robPedestrian?.update(dt);
-    robStore?.update(dt);
     jobs?.update(dt);
     money?.update(dt);
     tickTowHold(dt);
@@ -6233,7 +6150,6 @@ async function initApp() {
     const rpsNow = performance.now();
     const rpsRound = rockPaperScissor.update(rpsNow);
     const rpsMovementLocked = rpsRound?.phase === 'playing';
-    foamBlaster.prepareMovement();
     const playerDt = mapSystem.isFullMapOpen && controllerManager.activeMode === 'eagle' ? 0 : dt;
     if (bankLobbies.get(0)) {
       const keys = controllerManager.keys;
@@ -6323,7 +6239,6 @@ async function initApp() {
       waterSplash.update(dt, cameraSystem.camera);
     }
     cameraSystem.update(dt, elapsed);
-    foamBlaster.update(dt);
     golf.updateGrass();
     updateMouseLookHint();
     {
@@ -6348,7 +6263,6 @@ async function initApp() {
         }
       }
     }
-    paintball.update(dt, f.pads, controllerManager);
     tickRecording(rawDt);
 // the camera under the river's surface: murky green fog and a tint over the view
     {
@@ -6922,7 +6836,7 @@ async function initApp() {
       combat.reset(); combatKnockout.hidden = true; combatHud.hidden = true; combatRating.classList.remove('flash');
       tour?.dispose(); basketball.dispose(); characterEditor.dispose(); controllerManager.characterAccessories.dispose(); offer.removeEventListener('keydown', chooseAnswer); offer.removeEventListener('close', answerOffer); if (offer.open) offer.close();
       questScene.crowd.meshes.forEach(m => m.removeFromParent()); questScene.pin.removeFromParent(); questScene.bag.removeFromParent();
-      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); build.dispose(); rpsListeners.abort(); clearRockPaperScissor(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); streetRace?.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); paintball.dispose(); foamBlaster.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
+      stopFilling?.(); captions.clear(); bankLobbies.dispose(); bankHud.forEach(hud => hud.dispose()); bankBoundary.removeFromParent(); boundaryGeometry.dispose(); boundaryMaterial.dispose(); audioSystem.dispose(); golf.dispose(); fishing.dispose(); build.dispose(); rpsListeners.abort(); clearRockPaperScissor(); missions?.dispose(); darts.dispose(); featureGuide.dispose(); foodDeliveryHud.dispose(); foodDeliveryHighlight.dispose(); controllerManager.interactOnE = null; gameDay.dispose(); nightRun.dispose(); streetRace?.dispose(); baseball.dispose(); fieldGoal.dispose(); cricket.dispose(); sideQuests.dispose(); groundShade.group.removeFromParent(); groundShade.dispose(); split.second?.dispose(); split.view?.dispose(); document.body.classList.remove('split');
       controllerManager.disposeWardrobeHat(); controllerManager.eagle?.dispose(); cameraSystem.release(); mapSystem.release(); renderPipeline.dispose(); colorGrade.dispose(); reflectionView?.dispose(); aoPass?.dispose(); scenePass.dispose(); } });
   container.appendChild(renderer.domElement);
 }

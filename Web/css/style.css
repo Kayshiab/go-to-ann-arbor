@@ -3172,51 +3172,6 @@ body.hud-minimized .hud-bottom-left:has(#wanted-stars.show) > :not(#wanted-stars
 #hunt-map-info:not([hidden]) + #fullmap-hover-info { display: none; }
 
 
-/* Optional West Park paintball match */
-.paintball-hud {
-  position: fixed; z-index: 30; top: calc(env(safe-area-inset-top) + 66px); left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 14px; padding: 10px 16px; border: 1px solid #ffffff35; border-radius: 12px;
-  background: #101b23eF; color: #f8fafc; box-shadow: 0 8px 24px #0005; font: 600 13px/1.2 system-ui,sans-serif; white-space: nowrap;
-}
-.paintball-hud[hidden], .paintball-overlay[hidden] { display: none; }
-.paintball-hud strong { color: #65c4ff; letter-spacing: .1em; font-size: 11px; }
-.paintball-hud .paintball-score { color: #ffd173; }
-.paintball-hud .paintball-marker { color: #a8d4ec; }
-.paintball-hud .paintball-status { color: #cad4dd; font-weight: 400; }
-.paintball-hud button { display: none; border: 0; border-radius: 7px; padding: 7px 9px; background: #197db5; color: #fff; font: 700 12px system-ui,sans-serif; }
-.paintball-stage-gear { display: none; position: fixed; z-index: 29; right: max(var(--edge), env(safe-area-inset-right)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 254px); border: 0; border-radius: 9px; padding: 12px 15px; background: #197db5; color: #fff; font: 700 14px system-ui,sans-serif; box-shadow: 0 4px 16px #0006; }
-.paintball-stage-gear[hidden] { display: none; }
-.paintball-overlay {
-  position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 24px;
-  background: #081018bd; backdrop-filter: blur(7px); font-family: system-ui,sans-serif; color: #edf4f8;
-}
-.paintball-card {
-  position: relative; width: min(430px, 100%); padding: 30px; border: 1px solid #ffffff25; border-radius: 18px;
-  background: linear-gradient(145deg, #1c2d38, #101920); box-shadow: 0 24px 80px #0008;
-}
-.paintball-card h2 { margin: 3px 0 22px; font-size: 28px; line-height: 1.1; }
-.paintball-eyebrow { margin: 0; color: #75caff; font-size: 11px; font-weight: 800; letter-spacing: .14em; }
-.paintball-close { position: absolute; top: 12px; right: 14px; border: 0; background: none; color: #d8e3e9; font-size: 28px; cursor: pointer; }
-.paintball-loadout { display: grid; gap: 10px; }
-.paintball-loadout div { display: flex; justify-content: space-between; gap: 16px; padding: 12px; border-radius: 9px; background: #ffffff0d; }
-.paintball-loadout span { color: #aab8c1; }
-.paintball-loadout b { text-align: right; }
-.paintball-stock { margin: 17px 0 12px; font-weight: 700; }
-.paintball-footnote { margin: 18px 0 0; color: #9cabb4; font-size: 12px; line-height: 1.5; }
-.paintball-cycle, .paintball-actions button { border: 0; border-radius: 9px; padding: 11px 15px; background: #197db5; color: #fff; font: 700 14px system-ui,sans-serif; cursor: pointer; }
-.paintball-cycle:hover, .paintball-actions button:hover { background: #2697d5; }
-.paintball-result { text-align: center; }
-.paintball-result h2 { margin-bottom: 12px; }
-.paintball-summary { color: #c2cdd4; line-height: 1.6; }
-.paintball-result-hint { color: #91a6b3; font-size: 13px; }
-.paintball-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.paintball-actions button[data-result="leave"] { background: #394952; }
-@media (max-width: 700px) {
-  .paintball-hud { top: calc(env(safe-area-inset-top) + 58px); gap: 8px; padding: 8px 10px; font-size: 11px; max-width: calc(100vw - 20px); white-space: normal; flex-wrap: wrap; justify-content: center; }
-  .paintball-card { padding: 26px 20px 22px; }
-}
-body.touch-enabled .paintball-hud button { display: inline-block; }
-body.touch-enabled .paintball-stage-gear:not([hidden]) { display: block; }
 
 /* Side quests and the bag (js/side-quests.js): the tracker under the toolbar, and the journal (J) and bag (I) in one
    panel in the middle, both the HUD's dark glass; maize for what's new or being tracked */

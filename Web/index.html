@@ -55,7 +55,6 @@
   <link rel="modulepreload" href="./js/firetruck-water.js" />
   <link rel="modulepreload" href="./js/touch-controls.js?boober-slice2-skip-v1" />
   <link rel="modulepreload" href="./js/gamepad-controls.js" />
-  <link rel="modulepreload" href="./js/paintball-play.js" />
   <link rel="modulepreload" href="./js/cameras.js" />
   <link rel="modulepreload" href="./js/city-map.js?boober-slice3-fleet-markers-v4" />
   <link rel="modulepreload" href="./js/scene-culling.js" />
@@ -87,7 +86,6 @@
   </script>
   <script type="module" src="./js/main.js"></script>
   <link rel="stylesheet" href="./css/style.css?v=20261031-titlebar" />
-  <link rel="stylesheet" href="./css/paintball.css" />
 </head>
 <body>
   <!-- Icon sprite (24 × 24 stroke icons, drawn in currentColor) -->
@@ -380,9 +378,6 @@
       </button>
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
-      </button>
-      <button id="btn-foam-blaster" class="tool-btn" type="button" aria-label="Nerf Blaster" aria-keyshortcuts="C" aria-pressed="false" title="Equip foam blaster on foot [P]">
-        <span class="foam-icon" aria-hidden="true"></span><span class="tool-label">Nerf Blaster</span><kbd data-key="KeyC">C</kbd>
       </button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <button id="btn-record" class="tool-btn icon-only" type="button" title="Record a video" aria-label="Record a video" aria-pressed="false">
@@ -909,18 +904,6 @@
     </form>
   </dialog>
 
-  <div id="foam-reticle" hidden aria-hidden="true"></div>
-  <canvas id="foam-flight" aria-hidden="true"></canvas>
-  <canvas id="foam-marker" hidden aria-hidden="true"></canvas>
-  <section id="foam-hud" hidden aria-label="Foam blaster controls">
-    <div class="foam-counter">
-      <span><span data-ammo>6 / 6</span> foam balls</span>
-      <span class="foam-magazine" aria-hidden="true"></span>
-    </div>
-    <button type="button" class="foam-reload">Reload <kbd>R</kbd></button>
-    <small><span class="foam-keyboard">WASD to move · </span>Drag to aim · Click or tap to fire <kbd>/</kbd></small>
-    <span class="foam-status" role="status"></span>
-  </section>
 
   <dialog id="backpack-offer" aria-labelledby="backpack-question">
     <form method="dialog">
