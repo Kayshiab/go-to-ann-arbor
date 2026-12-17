@@ -84,6 +84,42 @@ always holds something that works.
 - After each layer: go to the stadium on foot and by car, by day and by night, check the console for
   errors, and watch the frame rate with the crowd in view.
 
+## Layer 3 implementation and checks
+
+`fight-night-show.js` stages Mara “Copper Comet” Vale (copper) and Ion “Blue Shift” Reed (cyan),
+with a referee, colored gloves and outfits, ramp entrances, a moving fake spotlight, instanced sparks,
+and a camera-facing name/count/result card. The crowd now reacts to the show instead of a demo timer.
+
+`fight-night-timeline.js` defines a 168-second exhibition: two entrances, circling, jabs/crosses/front
+kicks, a knockdown and eight-count recovery, a rally, a second knockdown and ten-count, a winner's
+celebration, exits, and a short interval before restarting. It uses `main.js`'s gameplay `elapsed`
+clock; lighting presets freeze `gameTime()`, so using that clock would freeze the bout at night.
+
+The shared rig accepts optional separate foot targets, an outfit color, and a backpack toggle. Existing callers
+keep their current poses and palette. The show adds no real lights or fighter shadows, updates world
+matrices explicitly, and stops posing distant fighters. Its canvas texture is released with its material.
+
+Validation on December 17, 2026:
+
+- `node --test tests/fight-night-timeline.test.mjs`: three tests passed, covering every state boundary,
+  large time jumps, repeat-loop event keys, and fractional frames across three bouts.
+- JavaScript syntax and `git diff --check` passed. A direct rig check confirmed that equivalent separate
+  feet preserve the legacy pose exactly, and 100 intermediate kick poses have finite bone transforms.
+- Local in-app browser, light tier, clear weather, night, close stadium camera: two consecutive
+  five-second requestAnimationFrame samples measured **33.2 fps show off / 33.1 fps show on**.
+  An isolated arena/crowd scene measured **60.0 / 60.0 fps**. These are different from the prior
+  Chrome baseline and should not be compared as the same environment.
+- Entrances, exchanges, counts, winner celebration, crowd reactions and exits were inspected in the
+  scene check, and the full game progressed through the bout to its exit sequence.
+- The full game loaded without console errors; the existing traffic “lane leads nowhere” warning
+  remained. Day and night rendering were checked. Temporary camera edits, measurement controls,
+  and the isolated scene-check page were removed before committing.
+
 ## Next steps
 
-(Filled in at the end with any layer not finished.)
+- Layer 4 remains stretch work: player entry, controls, combat rules, health/stamina, rounds and AI.
+- Layer 5 remains stretch work: evening scheduling, map marker, championship reward and opponent card.
+- Repeat the full-bout and five-second A/B checks in Chrome on the target machine, including arrival
+  on foot and by car, and check phone/Xbox tiers. The native Chrome connection was unavailable here.
+- The first exhibition is deliberately scripted; interactive hit detection and additional moves belong
+  to Layer 4. The current three moves can be polished further before expanding the move set.

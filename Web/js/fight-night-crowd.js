@@ -14,8 +14,8 @@ import { TIER } from './device-tier.js';
 
 // How many fans, all told (fewer on a phone, a slow computer or the Xbox: device-tier.js)
 const CROWD_SIZE = 5000;
-// Big moments to stand up for until the show (layer 3) calls cheer() at its entrances, knockdowns and finish
-const AUTO_MOMENTS = true;
+// The show calls cheer() at its entrances, knockdowns and finish; leave the old demo timer off.
+const AUTO_MOMENTS = false;
 
 const ROWS = 72, AISLE_EVERY = 6;            // as landmarks.js builds the stands
 const SEAT_GAP = 0.55;                        // a fan's width along a bench

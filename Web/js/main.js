@@ -19,6 +19,7 @@ import { buildOutskirts, paintTown } from './outskirts.js';
 import { buildLandmarks } from './landmarks.js';
 import { buildFightNightArena } from './fight-night-arena.js';
 import { buildFightNightCrowd } from './fight-night-crowd.js';
+import { buildFightNightShow } from './fight-night-show.js';
 import { buildRailways } from './railways.js';
 import { pumpSpots, canopyFootprints, insideCanopy } from './gas-stations.js';
 import { buildParkedCars } from './parked-cars.js';
@@ -443,6 +444,7 @@ async function initApp() {
   const fightNightPart = live.keep('fightNight', () => cityPart((g) => buildFightNightArena(g), { cull: setupSceneCulling, still: true }), { inputs: [heights], from: ['js/fight-night-arena.js', 'js/stadium-geodata.js'] });
   // and its crowd: fans in the sideline stands and ringside, posed once and moved on the GPU (fight-night-crowd.js)
   const fightCrowdPart = live.keep('fightCrowd', () => cityPart((g) => buildFightNightCrowd(g)), { inputs: [heights], from: ['js/fight-night-crowd.js', 'js/pedestrians.js', 'js/stadium-geodata.js'] });
+  const fightShowPart = live.keep('fightShow', () => cityPart((g) => buildFightNightShow(g)), { inputs: [heights], from: ['js/fight-night-show.js', 'js/fight-night-timeline.js', 'js/pedestrians.js'] });
   // the parking structures, to drive up floor by floor; they stand in for the survey's blocks (parking-structures.js)
   const parkingPart = await live.keep('parkingStructures', () => cityPart((g) => buildParkingStructures(g), { cull: setupSceneCulling, still: true }),
     { inputs: [heights], from: ['js/parking-structures.js', 'data/parking-structures.json'] });
@@ -848,7 +850,7 @@ async function initApp() {
   const animalsPart = live.keep('animals', () => cityPart((g) => (XBOX ? { update() {} } : buildAnimals(g))), { inputs: [heights, details], from: ['js/animals.js', 'js/animal-models.js', 'js/animal-birds.js', 'js/river-birds.js', 'js/city-birds.js', 'js/deer.js'] });
   // the rooms behind the shopfronts' glass, near the player: furniture and people (shop-interiors.js)
   const shopRoomsPart = live.keep('shopRooms', () => cityPart((g) => createShopInteriors(g)), { inputs: [blocks], from: ['js/shop-interiors.js', 'js/shop-holiday.js', 'js/shop-kits.js', 'js/shop-kits-b.js', 'js/shop-kits-c.js', 'js/shop-kit-core.js', 'js/shop-types.js'] });
-  const parts = [rigsPart, specialsPart, shopRoomsPart, grid, bandShellPart, restroomsPart, draftedPart, cascadesPart, riverPeoplePart, animalsPart, outskirtsPart, landmarks, fightNightPart, fightCrowdPart, blocks, details, traffic, highway, arterial, farCityPart, roadPaint, controlsPart, pedSignalsPart, midblockPart, signsPart, railPart, parkedPart, launchesPart, liveryPart, roadWorkPart, potholesPart, humpsPart, cartsPart, planesPart, scootersPart, racksPart, poolsPart, seatingPart, diamondsPart, footballPart, bleachersPart, roundaboutsPart, barriersPart, docksPart, skatePart, mtbPart, b2bPart, bikeRoutesPart, parkingPart, airportPart, moonPart, starsPart, helipadsPart, brickPart, polesPart];
+  const parts = [rigsPart, specialsPart, shopRoomsPart, grid, bandShellPart, restroomsPart, draftedPart, cascadesPart, riverPeoplePart, animalsPart, outskirtsPart, landmarks, fightNightPart, fightCrowdPart, fightShowPart, blocks, details, traffic, highway, arterial, farCityPart, roadPaint, controlsPart, pedSignalsPart, midblockPart, signsPart, railPart, parkedPart, launchesPart, liveryPart, roadWorkPart, potholesPart, humpsPart, cartsPart, planesPart, scootersPart, racksPart, poolsPart, seatingPart, diamondsPart, footballPart, bleachersPart, roundaboutsPart, barriersPart, docksPart, skatePart, mtbPart, b2bPart, bikeRoutesPart, parkingPart, airportPart, moonPart, starsPart, helipadsPart, brickPart, polesPart];
   for (const part of parts) {
     scene.add(part.group);
     cullAlso(part.culled);
@@ -3601,6 +3603,7 @@ async function initApp() {
     controlsPart.made.update(elapsed);
     pedSignalsPart.made.update(elapsed);
     midblockPart.made.update(elapsed);
+    fightShowPart.made.update(elapsed, cameraSystem.camera);
     fightCrowdPart.made.update(dt, cameraSystem.camera);
     trafficSystem.setStillBodies?.(stillBodies());
     syncSiren();

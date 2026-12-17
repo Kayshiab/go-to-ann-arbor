@@ -764,7 +764,7 @@ const qrot = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2
  * the near LOD (`detail = 1`) adds fine procedural facial/jacket/shoe detail per body part in the fragment stage,
  * while the far LOD (`detail = 0`) shades its part colours directly in the vertex stage.
  */
-function createPersonMaterial(pose, detail = 1, { blendPose = null, blend = null, sway = null } = {}) {
+function createPersonMaterial(pose, detail = 1, { blendPose = null, blend = null, sway = null, outfit = null, backpack = true } = {}) {
   // Lamp: a crowd posed once (fight-night-crowd.js) moves on the GPU: `blendPose` is a second pose buffer laid out as
   // `pose`, `blend(info)` how far (0..1) each one is from the first pose to the second, and `sway(info)` metres each
   // leans to its side about its feet (both TSL nodes, given the person's info: seed, female + style, girth, hair)
@@ -785,7 +785,7 @@ function createPersonMaterial(pose, detail = 1, { blendPose = null, blend = null
       .add(attribute('femaleDelta', 'vec3').mul(femaleOf))
       .add(attribute('hairDelta', 'vec3').mul(hairAmount))
       .toVar();
-    const noPack = step(abs(skin.w.sub(PART.PACK)), 0.25).mul(step(PACK_SHARE, fract(sin(info.x.add(83.0).mul(12.9898)).mul(43758.5453))));
+    const noPack = step(abs(skin.w.sub(PART.PACK)), 0.25).mul(backpack ? step(PACK_SHARE, fract(sin(info.x.add(83.0).mul(12.9898)).mul(43758.5453))) : float(1));
     p.assign(mix(p, vec3(0.0, 1.3, -0.05), noPack));
     const n = attribute('normal', 'vec3');
     const w = skin.z;
@@ -840,7 +840,8 @@ function createPersonMaterial(pose, detail = 1, { blendPose = null, blend = null
   const skinCol = vertexStage(pickColorFromPalette(SKIN_COLORS, lane(17.0))).toVar();
   const hairCol = vertexStage(pickColorFromPalette(HAIR_COLORS, lane(3.0))).toVar();
   // (a maize or Michigan-blue jacket or hoodie: about two blue to every maize)
-  const coatCol = vertexStage(mix(
+  // A named performer may wear a fixed color; everyone else keeps the seeded palette.
+  const coatCol = outfit != null ? color(outfit) : vertexStage(mix(
     mix(pickColorFromPalette(COAT_COLORS, lane(29.0)), pickColorFromPalette(COAT_COLORS_F, lane(29.0)), female),
     mix(color(MAIZE), color(MICHIGAN_BLUE), step(0.36, lane(97.0))),
     maizeBlue
@@ -864,7 +865,7 @@ function createPersonMaterial(pose, detail = 1, { blendPose = null, blend = null
   ).toVar();
   const soleCol = vertexStage(mix(color(0x191816), color(0xd5d1c8), sneaker)).toVar();
   // Lamp: backpacks (their straps over the shoulders, front and back)
-  const hasPack = vertexStage(step(lane(83.0), PACK_SHARE)).toVar();
+  const hasPack = backpack ? vertexStage(step(lane(83.0), PACK_SHARE)).toVar() : float(0);
   const packCol = vertexStage(pickColorFromPalette(PACK_COLORS, lane(59.0))).toVar();
   const cuffCol = vertexStage(mix(coatCol.mul(0.72), shirtCol, tailored)).toVar();
   const roughnessVal = vertexStage(
@@ -1037,9 +1038,9 @@ function createPersonMaterial(pose, detail = 1, { blendPose = null, blend = null
 class PersonCrowd {
   /**
    * @param {number} maxCount - most people drawn at once
-   * @param {{ farDistance?: number, castShadow?: boolean }} options - beyond farDistance (m) people use the far LOD
+   * @param {{ farDistance?: number, castShadow?: boolean, outfit?: string | number, backpack?: boolean }} options - beyond farDistance (m) people use the far LOD
    */
-  constructor(maxCount, { farDistance = 34, castShadow = true } = {}) {
+  constructor(maxCount, { farDistance = 34, castShadow = true, outfit = null, backpack = true } = {}) {
     this.farDistance = farDistance;
     this.updates = 0;
     const levels = Number.isFinite(farDistance) ? [1, 0] : [1];
@@ -1048,7 +1049,7 @@ class PersonCrowd {
       // texture fetched by texel; without that the buffer is bound as a plain vertex attribute and every
       // `pose.element(i)` ignores its index, so each vertex skins from whatever vec4 shares its vertex number.
       const pose = attributeArray(maxCount * STRIDE, 'vec4').setPBO(true).toReadOnly();
-      const mesh = new THREE.Mesh(buildPersonGeometry(detail), createPersonMaterial(pose, detail));
+      const mesh = new THREE.Mesh(buildPersonGeometry(detail), createPersonMaterial(pose, detail, { outfit, backpack }));
       mesh.name = detail ? 'PeopleNear' : 'PeopleFar';
       mesh.count = 1; // one (degenerate) person until warm-up finishes, so the pipelines compile up front
       mesh.frustumCulled = false;
@@ -2723,7 +2724,9 @@ class PersonRig {
       this.limb(LIMB.upperArm[i], LIMB.forearm[i], _shoulder, _target, UPPER_ARM * s, (FOREARM + 0.07) * s, _pole, _fwd, side * ARM_BIND_ABDUCTION);
 
       // feet on the pegs or the deck, flat, the knees ahead of them
-      toWorld(_target.set(side * p.foot[0], ankleY, p.foot[2] - 0.03));
+      // Separate ankle targets let a seated or standing pose lift just one foot.
+      const ft = p.feet?.[i];
+      toWorld(ft ? _target.set(ft[0], ft[1] + 0.01, ft[2] - 0.03) : _target.set(side * p.foot[0], ankleY, p.foot[2] - 0.03));
       this.jointFrom(BONE.PELVIS, LIMB.thigh[i], _qPelvis, _pelvis, _hip);
       // (Lamp: the knees ahead and up of the seat as the seat itself is turned, not level ahead in the world: tipped
       // far back on a swing, a level pole bent them backwards)
