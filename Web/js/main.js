@@ -1533,9 +1533,12 @@ async function initApp() {
   // drop from the trees the town has planted there (the tree field's trunks)
   const acorns = new AcornPlay({ scene, cm: controllerManager, cameraSystem, notice: (t, secs) => showNotice(t, secs),
     soundOn: () => audioSystem.enabled, trees: () => details.made.treeField?.obstacles?.() || [],
-    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); } });
+    onChange: () => { getInWords = getInNow(); renderControlHints(controllerManager.activeMode); touchControls.setGetOutWords(getInWords || 'Get in'); },
+    // a person again: the mode bar, the touch bar and the panel show how they travel now (teleported away on foot, the
+    // mode itself never changed, so nothing else redraws them)
+    onEnd: () => showMode(controllerManager.activeMode) });
   // (Lamp: the functional test, diag-squirrel/test-squirrel.mjs, reaches the game through this, only with ?squirreltest)
-  if (new URLSearchParams(location.search).has('squirreltest')) window.__diagSquirrel = { acorns, cm: controllerManager, travelBy: (m) => travelBy(m) };
+  if (new URLSearchParams(location.search).has('squirreltest')) window.__diagSquirrel = { acorns, cm: controllerManager, travelBy: (m) => travelBy(m), get touch() { return touchControls; }, get camera() { return cameraSystem.camera; } };
   const basketball = new BasketballPlay({ scene, cm: controllerManager, cameraSystem, furniture: streetFurniture,
     notice: (t, secs) => showNotice(t, secs), soundOn: () => audioSystem.enabled,
     unavailable: () => split.on || document.body.classList.contains('split'),
@@ -1947,6 +1950,9 @@ async function initApp() {
   touchControls.onHorn = () => { if (!mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity()); };
   // and the siren's (shown in a cruiser or the ambulance), as L
   // and the trailer's, as G
+  // the Diag squirrel's acorn buttons (shown by renderControlHints, as the key hints are)
+  touchControls.onEat = () => { if (!mapSystem.isFullMapOpen) acorns.eat(); };
+  touchControls.onBury = () => { if (!mapSystem.isFullMapOpen) acorns.buryOrDig(); };
   touchControls.onTow = () => { if (!mapSystem.isFullMapOpen && detachBoat()) towHold.done = true; };
   touchControls.onTowHold = (on) => { towHold.touch = on; };
   touchControls.onSiren = () => { if (!mapSystem.isFullMapOpen) toggleSiren(); };
@@ -1991,12 +1997,20 @@ async function initApp() {
     onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
     onCloseMap: () => mapSystem.toggleFullMap(false),
     onMapInput: (input, dt) => mapSystem.gamepad(input, dt),
-    onRadio: (dir) => carRadio.tune(dir),
+    // the pad's right and left: the music; as the Diag's squirrel, left buries an acorn or digs one up (U)
+    onRadio: (dir) => {
+      if (acorns.active && dir < 0) { if (!mapSystem.isFullMapOpen) acorns.buryOrDig(); return; }
+      carRadio.tune(dir);
+    },
     // the pad's down, as Y: a Night Run from the grid again
     onRetry: () => { if (!mapSystem.isFullMapOpen && nightRun.active && !nightRun.skipReveal()) nightRun.retry(); },
-    // B, as B on the keyboard (not over the map): the horn, or the bicycle's bell
+    // B, as B on the keyboard (not over the map): the horn, or the bicycle's bell; as the squirrel, eat an acorn (Y)
     // (in a quest's fight B is the parry, not the horn: quest-missions.js)
-    onHorn: () => { if (mapSystem.isFullMapOpen || missions?.parry()) return; audioSystem.honk(controllerManager.getActiveEntity()); },
+    onHorn: () => {
+      if (mapSystem.isFullMapOpen || missions?.parry()) return;
+      if (acorns.active) { acorns.eat(); return; }
+      audioSystem.honk(controllerManager.getActiveEntity());
+    },
     // the pad's up, as L: a cruiser's or the ambulance's lights and siren
     // (towing, the strobes wait for the pad's up to be let go of before it's held long enough to sling: a sling never
     // flips them too)
@@ -2066,6 +2080,16 @@ async function initApp() {
     kayak: [{ keys: ['KeyW', 'KeyS'], does: 'Paddle' }, { keys: ['KeyA', 'KeyD'], does: 'Turn' },
       { pad: [STICK.LEFT], does: 'Paddle' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }]
   };
+  // The Diag's squirrel (acorn-play.js): its own list, as golf's and fishing's are. Eat and bury have buttons on the
+  // pad too (B, the pad's left: gamepad callbacks below), shown only when they'd do something. Up a trunk the stick
+  // and W/S climb, the turn keys go round it
+  const acornHints = [{ keys: ['KeyY'], pad: [BUTTON.B], does: 'Eat acorn', acorn: 'eat' },
+    { keys: ['KeyU'], pad: [BUTTON.LEFT], does: 'Bury acorn', acorn: 'bury' }];
+  controlHints.squirrel = [{ keys: ['KeyW', 'KeyS'], does: 'Run' }, { keys: ['KeyA', 'KeyD'], does: 'Turn' },
+    { pad: [STICK.LEFT], does: 'Run' }, { keys: ['Space'], pad: [BUTTON.A], does: 'Jump' }, ...acornHints, orbit,
+    { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }];
+  controlHints.squirrelClimbing = [{ keys: ['KeyW', 'KeyS'], does: 'Climb up · down' }, { keys: ['KeyA', 'KeyD'], does: 'Round the trunk' },
+    { pad: [STICK.LEFT], does: 'Climb' }, acornHints[0], orbit]; // (Space jumps off too: F's hint says it)
   controlHints.motorboat = [{ keys: ['KeyW', 'KeyS'], does: 'Throttle' }, { keys: ['KeyA', 'KeyD'], does: 'Steer' },
     { pad: [STICK.LEFT], does: 'Drive' }, orbit, { keys: ['KeyR'], pad: [BUTTON.RIGHT], does: 'Music' }];
   // In a train's cab (controllers.js driveTrain): no steering, its line does that
@@ -2076,7 +2100,8 @@ async function initApp() {
   controlHints.track = [...controlHints.car.filter((h) => !h.boat && !h.siren), { keys: ['KeyT'], does: 'Back on track' }];
   // Getting in and out, in every mode
   for (const [mode, hints] of Object.entries(controlHints)) {
-    hints.push({ keys: ['KeyF'], pad: [BUTTON.X], does: mode === 'person' ? '' : mode === 'eagle' ? 'Return to departure point' : 'Get out', getOut: mode !== 'person', getIn: mode === 'person' });
+    const onFoot = mode === 'person' || mode.startsWith('squirrel'); // (a squirrel's F: Climb or Jump off, getInNow)
+    hints.push({ keys: ['KeyF'], pad: [BUTTON.X], does: onFoot ? '' : mode === 'eagle' ? 'Return to departure point' : 'Get out', getOut: !onFoot, getIn: onFoot });
     // View: into the toolbar (gamepad-controls.js)
     hints.push({ pad: [BUTTON.VIEW], does: 'Toolbar' });
   }
@@ -2478,6 +2503,9 @@ async function initApp() {
     if (mode === 'person' && controllerManager.entities.person.swing) mode = 'swing';
     if (mode === 'person' && controllerManager.aimWalkVelocity) mode = 'aimWalk';
     const trialWeapon = mode === 'person' && TRIAL_WEAPONS[shrineTrial?.weapon];
+    if (mode === 'person' && acorns.active) mode = controllerManager.entities.person.climbing ? 'squirrelClimbing' : 'squirrel';
+    // the touch buttons for eating and burying: as a squirrel, when there's one to eat or bury
+    touchControls.setAcorns(acorns.active ? acorns.hintFor('eat') : '', acorns.active ? acorns.hintFor('bury') : '');
     const pad = on.kind === 'controller';
     const items = (controlHints[mode] || []).filter((hint) => (pad ? hint.pad : hint.keys)
       && !(hint.booberSkip && passenger && !skippingBoober)

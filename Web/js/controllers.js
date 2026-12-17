@@ -4719,10 +4719,12 @@ class ThirdPersonControllerManager {
   climbStep(p, dt) {
     const c = p.climbing, k = this.keys;
     if (k.up) { this.leaveTrunk(p, true); return; }
-    const speed = Math.min(4, 3 * (p.boost > 0 ? p.boostScale || 1 : 1)); // m/s up or down the trunk
+    const speed = Math.min(3.5, 2.5 * (p.boost > 0 ? p.boostScale || 1 : 1)); // m/s up or down the trunk
     const up = (k.forward || 0) - (k.backward || 0);
-    c.angle += ((k.right || 0) - (k.left || 0)) * 1.8 * dt;
-    const out = c.r + 0.08;
+    // (facing the trunk, a larger angle is round to the squirrel's left, as the camera behind it sees it: so → takes
+    // it the other way, to the right)
+    c.angle += ((k.left || 0) - (k.right || 0)) * 1.8 * dt;
+    const out = c.r + 0.04;
     p.position.x = c.x + Math.cos(c.angle) * out;
     p.position.z = c.z + Math.sin(c.angle) * out;
     const floor = this.getGroundHeight(p.position.x, p.position.z, 'person');
