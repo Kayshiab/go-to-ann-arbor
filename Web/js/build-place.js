@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { castWorldRay } from './paintball.js';
+import { castWorldRay } from './build-paintball.js';
 import { roofHeightAt } from './controllers.js';
 import { PIECES, MATERIALS, CELL, LEVEL, STEP_UP, RAMP_THICK, pieceMatrix, rampBand, slopeTop } from './build-grid.js';
 

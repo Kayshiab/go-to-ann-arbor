@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { log } from '../lamp-game.js';
 import { isTypingInField } from './city-config.js';
-import { castWorldRay, castWorldRays, spreadDirections, SplatPool, MAX_RANGE, GUNS } from './paintball.js';
+import { castWorldRay, castWorldRays, spreadDirections, SplatPool, MAX_RANGE, GUNS } from './build-paintball.js';
 import { pickTarget, treeProps, PROPS, REACH as PICK_REACH } from './harvest.js';
 import { HeldItems } from './held-items.js';
 import { BuildGrid, PIECES, MATERIALS } from './build-grid.js';
