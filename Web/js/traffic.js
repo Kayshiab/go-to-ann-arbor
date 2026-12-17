@@ -6165,7 +6165,33 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     // Lamp: a Night Run on or over (night-run.js): while it's on, the player's driving isn't watched for the road's rules
     // (watchDriving, the speed trap's radar); a crash or knocking someone down still counts
     setEventRun(on) { player.eventRun = !!on; },
-    offence: (kind, detail = null) => offence(kind, detail, 0, null, kind === 'fixture' ? 0 : 2),
+    // (each fixture knocked down, and each person hit with a paintball, counts by itself: paintball.js keeps one person's
+    // quick burst to one hit)
+    offence: (kind, detail = null) => offence(kind, detail, 0, null, kind === 'fixture' || kind === 'paintball' ? 0 : 2),
+    // Lamp: the walkers (pedestrian-system.js), for the paintball marker's hits and the scatter after them (paintball.js)
+    pedestrians: pedestrianSystem,
+    // Lamp: the body a paintball meets on a car or bus in traffic (paintball.js): the geometry it's drawn with (near
+    // LOD, without wheels) and, in `out`, the matrix it's drawn at now; null for one with no such body (a semi's rig)
+    paintBody(v, out) {
+      const bus = buses.includes(v);
+      const geo = bus ? busBodyGeo : bodies[v.bodyType]?.near?.geometry;
+      if (!geo) return null;
+      const gy = v._gy ?? groundHeight(v.x, v.z);
+      dummy.position.set(v.x, gy, v.z);
+      dummy.rotation.set((v.pitch || 0) - (v._tp || 0), v.yaw + (v.yawOffset || 0), (v.roll || 0) - (v._tr || 0), 'YXZ');
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      out.copy(dummy.matrix);
+      return geo;
+    },
+    // Lamp: a rider in traffic hit by a paintball going (dx, dz) (a unit direction): off the bike the way a crash throws
+    // them, gently, and back on through the usual remount
+    paintRider(v, dx, dz) {
+      if (!v.riderRig || v.riderOff) return false;
+      const sp = v.speed * 0.6;
+      throwRider(v, dx * 3 + Math.sin(v.yaw) * sp, dz * 3 + Math.cos(v.yaw) * sp, { x: v.x - dx * 0.4, z: v.z - dz * 0.4, nx: -dx, nz: -dz }, 4);
+      return true;
+    },
     crowdStats: pedestrianSystem.stats,
     setPedestrianHitListener: (fn) => pedestrianSystem.setHitListener((x, z, speed, who = 0, ...rest) => {
       if (!who && player.mode === 'car' && speed > 3) offence('pedestrian');

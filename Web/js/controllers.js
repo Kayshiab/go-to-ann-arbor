@@ -4428,10 +4428,19 @@ class ThirdPersonControllerManager {
     // (Campus Skills' running perk, campus-progress.js: a tenth faster forward)
     const fasterRun = !swimming && this.keys.forward && this.campusProgress?.has('speed');
     const ownRun = p.flying ? FLIGHT.speed : this.character.current.run || (p.sprinting ? SPRINT_SPEED : RUN_SPEED) * (this.walkBoost || 1) * (fasterRun ? 1.1 : 1);
+    // Lamp: the paintball marker (paintball.js sets `aim`): aiming, they walk at most 2.2 m/s and face where it points;
+    // a shot from the hip turns them to face it first (`turnTo`, about 0.1 s). (A and D already step sideways on foot)
+    const aim = !swimming && p.aim ? p.aim : null;
+    const aiming = !!aim?.active;
     const maxSpeed = basketball
       ? (swimming ? 2.6 : basketball.charging ? 0 : basketball.on?.move ? 1.2 : 3.8)
-      : Math.min(p.speedCap || Infinity, (swimming ? 2.6 : p.combatBlocking ? 3.1 : ownRun) * (p.speedScale || 1) * (p.boost > 0 ? p.boostScale || 1 : 1)) * (1 - buckle * 0.45);
+      : Math.min(p.speedCap || Infinity, aiming ? 2.2 : Infinity, (swimming ? 2.6 : p.combatBlocking ? 3.1 : ownRun) * (p.speedScale || 1) * (p.boost > 0 ? p.boostScale || 1 : 1)) * (1 - buckle * 0.45);
     const turnRate = (swimming ? 1.7 : 2.6) * (p.speedScale ? 1.4 : 1);
+    const faceTo = aiming ? aim.yaw : aim?.turnTo;
+    if (faceTo != null) {
+      const d = Math.atan2(Math.sin(faceTo - p.heading), Math.cos(faceTo - p.heading));
+      p.heading += d * Math.min(1, dt * (aiming ? 22 : 28));
+    }
     // aiming the foam blaster walks by the camera (stepAimWalk), a basketball by its own rules (basketballMovement)
     const aimVelocity = basketball || stationary ? null : this.aimWalkVelocity;
 
@@ -4440,7 +4449,7 @@ class ThirdPersonControllerManager {
     const strafeInput = stationary ? 0 : Number(this._pressedCodes.has('KeyA')) - Number(this._pressedCodes.has('KeyD'));
     const turnLeft = Math.max(Number(this._pressedCodes.has('ArrowLeft')), this._gamepadKeys.left || 0, this._touchKeys.left || 0);
     const turnRight = Math.max(Number(this._pressedCodes.has('ArrowRight')), this._gamepadKeys.right || 0, this._touchKeys.right || 0);
-    if (!aimVelocity && !basketball) p.heading += turnRate * dt * (turnLeft - turnRight);
+    if (!aimVelocity && !basketball && faceTo == null) p.heading += turnRate * dt * (turnLeft - turnRight);
 
     const inputScale = maxSpeed / Math.max(1, Math.hypot(forwardInput, strafeInput));
     const targetSpeed = forwardInput * inputScale * (forwardInput < 0 ? 0.65 : 1);

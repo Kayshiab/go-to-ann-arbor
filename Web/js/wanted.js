@@ -30,7 +30,11 @@ const KINDS = {
   gunfire: { sev: 1, stars: 'always', fine: 500, jail: 93, law: 'MCL 750.234a', what: 'Discharging a firearm' },
   assault: { sev: 3, stars: 'always', fine: 2000, jail: 1460, law: 'MCL 750.82', what: 'Assault with a dangerous weapon' },
   robbery: { sev: 2, stars: 'always', fine: 2000, jail: 1460, law: 'MCL 750.530', what: 'Robbery' },
-  storeRobbery: { sev: 3, stars: 'always', fine: 5000, jail: 7300, law: 'MCL 750.529', what: 'Armed robbery' }
+  storeRobbery: { sev: 3, stars: 'always', fine: 5000, jail: 7300, law: 'MCL 750.529', what: 'Armed robbery' },
+  // Lamp: the paintball marker (paintball.js): each person hit is one count, called in by whoever sees it, two stars at
+  // once (`floor`, past what its sev would give), then about three hits make three stars, six four and nine five. Not
+  // assault: the city's own disorderly-conduct ordinance (Ann Arbor City Code 9:62, acts prohibited), a misdemeanour
+  paintball: { sev: 3, floor: 2, stars: 'always', fine: 500, law: 'Ann Arbor City Code 9:62', what: 'Disorderly conduct: hitting people with paintballs' }
 };
 const ORDER = Object.keys(KINDS);
 // what's knocked down, by the kind knockdowns.js gives it: one, and more than one
@@ -125,7 +129,7 @@ function createWanted() {
     record.set(kind, r);
     if (seen) {
       heat += k.sev;
-      floor = Math.max(floor, Math.min(3, k.sev));
+      floor = Math.max(floor, k.floor ?? Math.min(3, k.sev));
       const before = stars;
       stars = Math.min(5, starsOf(heat));
       if (stars > before) flashUntil = now + 2;

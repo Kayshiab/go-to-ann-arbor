@@ -1449,6 +1449,13 @@ class PersonRig {
     this.aim = 0; // 1 holds the right arm straight out ahead at the shoulder, a pistol in the hand (money.js)
     this.handsUp = 0; // 1 has both hands up over the head, held up (pedestrian-system.js holdUp)
     this.fist = null; // Lamp quests: fists up in a fight (solve; quest-fight.js)
+    // Lamp: the paintball marker (paintball.js) held in both hands: `gun` 0 slung .. 1 in hand, `gunAim` 0 held low and
+    // forward .. 1 shouldered, `gunLow` lowered for a run, `gunPitch` the aim up (+) or down, `recoil` a shot's kick
+    this.gun = 0;
+    this.gunAim = 0;
+    this.gunLow = 0;
+    this.gunPitch = 0;
+    this.recoil = 0;
   }
 
   // Lamp: dressed by the PERSON_STYLE flags (maize and blue, casual, cricket whites), kept beside the female bit in the pose's info
@@ -2879,12 +2886,7 @@ class PersonRig {
         abduction = lerp(abduction, fAbd, fist.guard);
         crossIn = lerp(crossIn, fCross, fist.guard);
       }
-      this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
-      _qUpper.copy(_qChest)
-        .multiply(qZ(_q, side * (abduction - ARM_BIND_ABDUCTION)))
-        .multiply(qY(_q, crossIn))
-        .multiply(qX(_q, -flex));
-      this.writeBone(LIMB.upperArm[i], _qUpper, _shoulder);
+
       const walkElbow = 0.14 * idle + 0.075 * g + 0.42 * posD;
       const runElbow = (1.14 + 0.08 * sprint) + posD * (0.38 + 0.1 * sprint) - negD * 0.1;
       const prepElbow = 0.42 * prepBackswing + 1.15 * prepDrive;
@@ -2892,7 +2894,30 @@ class PersonRig {
       const standAirElbow = (1.28 * launchUp + 0.48 * ascentArc) * (1 - 0.8 * descendReach) + 0.2 * descendReach;
       const runAirElbow = oppLead > 0 ? lerp(1.38, 1.1, descendReach) : lerp(0.95, 1.08, descendReach);
       const airElbow = lerp(standAirElbow, runAirElbow, moveJump);
-      const elbow = lerp(lerp(lerp(lerp(lerp(groundElbow, airElbow, airB), 1.85, hold), 0.08, aim), 0.35, up), fistElbow, fist ? fist.guard : 0);
+      let elbow = lerp(lerp(lerp(lerp(lerp(groundElbow, airElbow, airB), 1.85, hold), 0.08, aim), 0.35, up), fistElbow, fist ? fist.guard : 0);
+      let gFlex = flex, gAbd = abduction, gCross = crossIn;
+      // Lamp: the marker in both hands (gun): the right hand on its grip by the chest, the left out along its front, held
+      // low and forward, shouldered and raised to the aim (gunAim, gunPitch), lowered for a run (gunLow); a shot's
+      // recoil kicks the arms up and back a moment
+      if (this.gun > 0) {
+        const right = i === 1, aim = this.gunAim * (1 - this.gunLow), pitch = this.gunPitch * aim;
+        const k = this.recoil;
+        const gf = right ? lerp(0.25, 0.58, aim) + pitch * 0.9 + k * 0.12 : lerp(0.55, 1.28, aim) + pitch + k * 0.1;
+        const ge = right ? lerp(1.15, 1.45, aim) - pitch * 0.2 + k * 0.15 : lerp(0.95, 0.6, aim) - k * 0.1;
+        const ga = right ? lerp(0.2, 0.38, aim) : lerp(0.12, 0.18, aim);
+        const gc = -side * (right ? lerp(0.25, 0.22, aim) : lerp(0.5, 0.55, aim));
+        const w = this.gun * (1 - 0.35 * this.gunLow * (1 - aim));
+        gFlex = lerp(flex, gf - 0.25 * this.gunLow, w);
+        elbow = lerp(elbow, ge, w);
+        gAbd = lerp(abduction, ga, w);
+        gCross = lerp(crossIn, gc, w);
+      }
+      this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+      _qUpper.copy(_qChest)
+        .multiply(qZ(_q, side * (gAbd - ARM_BIND_ABDUCTION)))
+        .multiply(qY(_q, gCross))
+        .multiply(qX(_q, -gFlex));
+      this.writeBone(LIMB.upperArm[i], _qUpper, _shoulder);
       this.jointFrom(LIMB.upperArm[i], LIMB.forearm[i], _qUpper, _shoulder, _v);
       this.writeBone(LIMB.forearm[i], _q2.copy(_qUpper).multiply(qX(_q, -elbow)), _v);
     }
