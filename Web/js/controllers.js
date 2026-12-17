@@ -3313,7 +3313,7 @@ class ThirdPersonControllerManager {
   }
 
   // The walker leaning into a parked car: it's out of gear with the handbrake off, so it rolls along its length (pushed
-  // square on its side it goes nowhere), and slowly: one person leaning into it, about 800 N, against its weight and its tyres'
+  // square on its side it goes nowhere), and slowly: one person leaning into it, 800 N (1,000 with Strength), against its weight and its tyres'
   // rolling resistance, up to the pace they can walk pushing it. Let go, it rolls on and slows (parked-cars.js step)
   pushParked(p, sin, cos, dt) {
     for (const c of this.nearColliders(p.position.x, p.position.z, 4)) {
@@ -3332,7 +3332,11 @@ class ThirdPersonControllerManager {
       if (Math.abs(along) < 0.2) return; // square on its side
       const top = 1.4 * Math.sign(along);
       let v = car.vx * o.sn + car.vz * o.cs;
-      if (v * top < top * top) v = top > 0 ? Math.min(top, v + 800 * this.keys.forward * along / car.mass * dt) : Math.max(top, v + 800 * this.keys.forward * along / car.mass * dt);
+      if (v * top < top * top) {
+        const force = this.campusProgress?.has('strength') ? 1000 : 800;
+        const next = v + force * this.keys.forward * along / car.mass * dt;
+        v = top > 0 ? Math.min(top, next) : Math.max(top, next);
+      }
       car.vx = o.sn * v; car.vz = o.cs * v; car.w = 0;
       car.neutral = true;
       car.pushed = 0.1;
@@ -4410,7 +4414,9 @@ class ThirdPersonControllerManager {
     // (in a fight: blocking slows them, a sprint speeds them up, and a buckled body drags)
     const basketball = p.basketball;
     const buckle = p.rig.combatPose?.buckle ?? 0;
-    const ownRun = p.flying ? FLIGHT.speed : this.character.current.run || (p.sprinting ? SPRINT_SPEED : RUN_SPEED) * (this.walkBoost || 1);
+    // (Campus Skills' running perk, campus-progress.js: a tenth faster forward)
+    const fasterRun = !swimming && this.keys.forward && this.campusProgress?.has('speed');
+    const ownRun = p.flying ? FLIGHT.speed : this.character.current.run || (p.sprinting ? SPRINT_SPEED : RUN_SPEED) * (this.walkBoost || 1) * (fasterRun ? 1.1 : 1);
     const maxSpeed = basketball
       ? (swimming ? 2.6 : basketball.charging ? 0 : basketball.on?.move ? 1.2 : 3.8)
       : Math.min(p.speedCap || Infinity, (swimming ? 2.6 : p.combatBlocking ? 3.1 : ownRun) * (p.speedScale || 1) * (p.boost > 0 ? p.boostScale || 1 : 1)) * (1 - buckle * 0.45);

@@ -4441,6 +4441,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
   // the cruisers after the player (`units`, each `chase`), and how it stands: 'none', 'chase', or 'stopped' (pulled
   // over, the citation coming); `still` how long they've been stopped for it, `hidden` how long out of every one's
   // reach, `fled` once they've run from it a while
+  const escapeSeconds = [0, 10, 20, 35];
   const pursuit = { units: [], state: 'none', since: 0, still: 0, hidden: 0, nextUnit: 0, fled: false };
   const wanted = createWanted();
   // Lamp quests: the police held off while a race is on (setPoliceHold): nothing goes on the record, nobody chases
@@ -5263,7 +5264,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     const heli = policeHeli.distanceTo(player.x, player.z);
     // lost: out of every one's reach a while (longer, the more they're wanted); never from four stars
     pursuit.hidden = near < 250 || heli < 150 ? 0 : pursuit.hidden + dt;
-    if (stars <= 3 && pursuit.hidden > [0, 10, 20, 35][stars]) {
+    if (stars <= 3 && pursuit.hidden > escapeSeconds[stars]) {
       log(`[police] lost the player at ${stars} star${stars === 1 ? '' : 's'}`);
       onNotice?.('The police lost you', 3);
       endPursuit('lost');
@@ -6130,6 +6131,11 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections, c
     // the cruisers after the player, where each is (its body, on the ground or in the air) and whether it's in the air
     get pursuers() {
       return pursuit.units.map((v) => ({ x: v.x, y: v.ay ?? v._gy ?? rideHeight(v), z: v.z, airborne: !!v.air }));
+    },
+    get chasing() { return pursuit.state !== 'none'; },
+    get escapeRemaining() {
+      const limit = escapeSeconds[wanted.stars];
+      return pursuit.state !== 'none' && limit && pursuit.hidden > 0 ? Math.max(0, limit - pursuit.hidden) : null;
     },
     // a trail rider ringing to pass (b2b-riders.js): fn({ x, y, z })
     setTrailBellListener(fn) { onTrailBell = fn; },

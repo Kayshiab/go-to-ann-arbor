@@ -269,6 +269,10 @@ class GamepadControls {
       return;
     }
 
+    if (this.callbacks.onCampusInput?.(menuEdges)) {
+      this.controller.clearGamepadInput();
+      return;
+    }
     const revision = this.revision;
     // (the mouse took the focus out of the toolbar: no longer the pad's)
     if (this._padFocus && !inMenu(target)) { this._padFocus.classList.remove('pad-focus'); this._padFocus = null; }

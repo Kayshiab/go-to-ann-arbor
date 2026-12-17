@@ -1,0 +1,110 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Campus Social fixtures</title>
+<h1>Campus Social fixtures</h1>
+<main></main>
+<pre id="results"></pre>
+<script type="module">
+import { activities, openParty } from '../../Web/js/campus-social.js';
+import { createProgress } from '../../Web/js/campus-progress.js';
+
+const body = document.querySelector('main');
+const results = document.querySelector('#results');
+function check(name, expected, observed) {
+  const passed = Object.is(expected, observed);
+  results.textContent += `${passed ? 'Pass' : 'Fail'} · ${name} · expected ${expected}, observed ${observed}\n`;
+  if (!passed) throw new Error(name);
+}
+const [ricks, party] = activities;
+let controller;
+function context(progress, hour = 23) {
+  controller?.abort();
+  controller = new AbortController();
+  body.replaceChildren();
+  return { progress, body, hour: () => hour, signal: controller.signal, soundOn: () => false };
+}
+const buttons = () => [...body.querySelectorAll('button')];
+function fresh() {
+  // Each fake Storage is a new profile. Reopening it below exercises the shared serializer.
+  const values = new Map();
+  const storage = { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
+  return { progress: createProgress(storage), storage };
+}
+const { progress, storage } = fresh();
+party.open(context(progress));
+check('direct arrival without wristband', 'Guest-list wristband required.', body.textContent);
+check('party marker prerequisite', 'connections', party.requires);
+for (const index of [0, 1]) {
+  const save = index === 0 ? progress : fresh().progress;
+  ricks.open(context(save));
+  buttons()[index].click();
+  const reply = body.querySelector('blockquote').textContent;
+  check('first opener ' + index, 1, save.points('social'));
+  ricks.open(context(save));
+  buttons()[1 - index].click();
+  check('second opener has a distinct reply', true, reply !== body.querySelector('blockquote').textContent);
+  check('same-save total', 1, save.points('social'));
+}
+check('wristband purchase', true, progress.buy('connections'));
+check('wristband restored', true, createProgress(storage).has('connections'));
+for (const [minutes, open] of [[1259,false],[1260,true],[1380,true],[179,true],[180,false]]) {
+  for (const venue of activities) {
+    venue.open(context(progress, minutes / 60));
+    check(venue.name + ' at minute ' + minutes, open, buttons().some(b => !b.disabled));
+    if (!open) check('closed notice names the Night preset', true, body.textContent.includes('Night (23:00)'));
+  }
+}
+
+// Advance only the booth's playback callbacks, keeping the exact order of cues.
+// This makes the six-round muted fixture repeatable without listening for notes.
+const realTimeout = window.setTimeout;
+let playback = [];
+window.setTimeout = cb => playback.push(cb);
+try {
+  let next = 0;
+  openParty(context(progress), () => [1,3,2][next++ % 3]);
+  const pad = n => body.querySelector('[data-pad="' + n + '"]');
+  function watch() {
+    const cues = [];
+    while (playback.length) {
+      playback.shift()();
+      const lit = buttons().find(b => b.style.outline);
+      if (lit) cues.push(Number(lit.dataset.pad));
+    }
+    return cues;
+  }
+  const play = notes => notes.forEach(n => pad(n).click());
+  const start = () => buttons().find(b => !b.dataset.pad).click();
+  start();
+  play([1,2]);
+  const opening = watch();
+  check('opening visible cues', '1,3,2', opening.join());
+  play(opening);
+  check('playback presses ignored; correct round completed', 1, progress.best);
+  check('round two notes', 4, watch().length);
+  play([2]); // wrong first pad
+  check('one completed round', true, body.textContent.includes('Streak · 1/6'));
+  next = 0;
+  start();
+  check('retry length', 3, watch().length);
+  play([1,2]);
+  check('wrong second pad', true, body.textContent.includes('Streak · 0/6'));
+  for (const target of [3, 1, 6]) {
+    next = 0;
+    start();
+    for (let r = 1; r <= target; r++) {
+      const cues = watch();
+      check('muted visual notes in round ' + r, r + 2, cues.length);
+      play(cues);
+    }
+    if (target < 6) { watch(); play([2]); }
+    check('end-of-run streak', true, body.textContent.includes('Streak · ' + target + '/6'));
+    check('best on reload', target === 1 ? 3 : target, createProgress(storage).best);
+  }
+  check('six round finish', 'Retry', buttons().at(-1).textContent);
+} finally {
+  window.setTimeout = realTimeout;
+  controller.abort();
+}
+results.dataset.finished = 'true';
+</script>

@@ -363,6 +363,7 @@
       <button id="btn-garage" class="tool-btn" type="button" popovertarget="garage-popover" title="Pick a car from the garage">
         <svg class="icon" aria-hidden="true"><use href="#i-car"/></svg><span class="tool-label">Garage</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
       </button>
+      <button id="btn-campus" class="tool-btn" type="button" title="Campus Skills [K]">Skills</button>
       <button id="btn-open-map" class="tool-btn" type="button" title="Full Ann Arbor street map [M]">
         <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">Map</span><kbd data-key="KeyM" data-pad="MENU">M</kbd>
       </button>
@@ -469,6 +470,10 @@
     <button class="pop-item" data-season="winter" type="button" aria-pressed="false"><span class="pop-name">Winter</span></button>
   </div>
 
+  <dialog id="campus-dialog" aria-labelledby="campus-title">
+    <header><h2 id="campus-title">Campus Skills</h2><button type="button" class="campus-close" aria-label="Close Campus Skills">Close</button></header>
+    <div class="campus-body"></div>
+  </dialog>
   <!-- Reset: everything back where a first play starts -->
   <form id="hunt-setup" class="popover hunt-card" popover data-anchor="hud-toolbar" data-side="below">
     <label for="hunt-seed">Enter a seed (1–5)</label>

@@ -3791,3 +3791,22 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
 .street-race-hud .sr-cp { font-size: 13px; font-weight: 600; }
 .street-race-hud .sr-time { font-size: 26px; font-weight: 700; }
 .street-race-hud .sr-gap { font-size: 14px; }
+
+#campus-dialog {
+  box-sizing: border-box; width: min(32rem, 94vw); max-height: 84dvh; overflow: auto;
+  color: #eef3f7; background: #162231; border: 1px solid #536478; border-radius: 14px;
+  padding: 1.2rem; font: 15px/1.45 system-ui, sans-serif;
+}
+#campus-dialog::backdrop { background: rgb(8 13 20 / 65%); }
+#campus-dialog header, .campus-stop { display: flex; align-items: center; gap: .4rem; }
+#campus-dialog header { justify-content: space-between; }
+#campus-dialog h2, #campus-dialog h3 { margin: 0; }
+#campus-dialog section { border-top: 1px solid #465565; margin-top: .8rem; padding-top: .8rem; }
+#campus-dialog h3 { color: #ffd05a; }
+#campus-dialog p { margin: .6rem 0 .3rem; }
+#campus-dialog button { cursor: pointer; font: inherit; color: inherit; background: #2f4257;
+  border: 1px solid #778999; border-radius: 6px; padding: .35rem .65rem; }
+#campus-dialog button:disabled { opacity: .65; cursor: default; }
+#campus-dialog button:focus-visible { outline: 3px solid #ffd05a; outline-offset: 2px; }
+.campus-stop { margin-top: .75rem; flex-wrap: wrap; }
+.campus-stop strong { flex: 1; }

@@ -18,7 +18,7 @@ const RECESS = [
 const within = (d, list) => list.some(([a, b]) => d >= a && d <= b);
 
 // the hour each fixed look stands for (Now reads the clock)
-const LOOK_HOUR = { midday: 12.5, golden: 18.75, twilight: 20.5, midnight: 0.25 };
+const LOOK_HOUR = { midday: 12.5, golden: 18.75, twilight: 20.5, midnight: 23 };
 
 const parts = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Detroit', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short',
