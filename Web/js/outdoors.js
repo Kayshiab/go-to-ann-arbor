@@ -8,6 +8,7 @@ import { cityUniforms, treeWind, waterDisturb } from './tsl-materials.js';
 import { sunTimes } from './lighting.js';
 import { TIER, XBOX } from './device-tier.js';
 import { OutdoorsAudio } from './audio-outdoors.js';
+import { fightCrowdSound } from './fight-night-crowd.js';
 import { log } from '../lamp-game.js';
 
 // Lamp: the outdoors as the weather, the river and the season make it (made in main.js, updated each frame):
@@ -411,6 +412,7 @@ function createOutdoors({ scene, lightingSystem, audioSystem, controllerManager,
     state.snow = cityUniforms.uSnow?.value ?? 0;
     const fireflies = season() || 0;
     state.wind = weather?.live ? wind.speed : 2;
+    state.crowd = fightCrowdSound(); // the Fight Night crowd at the Big House (fight-night-crowd.js)
     sound.update(dt, state);
     if (flies) {
       const on = state.altitude < 60 ? fireflies : 0;

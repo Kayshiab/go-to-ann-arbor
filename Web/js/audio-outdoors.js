@@ -400,6 +400,19 @@ class OutdoorsAudio {
       for (const fs of fv.filters) fs[1].gain.value = 5;
     }
 
+    // the Fight Night crowd in the Big House (fight-night-crowd.js): a steady roar of voices from the bowl that swells
+    // and brightens as they get up for the big moments; muffled in the car, fading with distance as the river does
+    const c = s.crowd;
+    const cr = this.setBed('crowd', c ? (0.05 + 0.17 * clamp(c.excitement)) * (1 - (s.inCar || 0) * 0.55) : 0, now,
+      () => this.bed('crowd', 'noise', [['bandpass', 650, 0.45], ['lowpass', 2600, 0.5]], { place: true, ref: 70, rate: 0.6, stereo: true }));
+    if (cr && c) {
+      cr.panner.positionX.setTargetAtTime(c.x, now, 0.4); cr.panner.positionY.setTargetAtTime(c.y, now, 0.4); cr.panner.positionZ.setTargetAtTime(c.z, now, 0.4);
+      for (const fs of cr.filters) {
+        fs[0].frequency.setTargetAtTime(650 + 350 * clamp(c.excitement), now, 0.3);
+        fs[1].frequency.setTargetAtTime(2600 + 1800 * clamp(c.excitement), now, 0.3);
+      }
+    }
+
     // the wind in the leaves, once it's blowing more than a breeze: a rustle swelling with the gusts
     const wind = clamp((s.wind - 3.5) / 9);
     const lv = this.setBed('leaves', wind * (0.25 + 0.75 * clamp(s.canopy)) * 0.045 * (1 - inCar * 0.7) * (s.leafy ?? 1), now,

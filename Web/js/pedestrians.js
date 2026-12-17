@@ -764,7 +764,10 @@ const qrot = (q, v) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2
  * the near LOD (`detail = 1`) adds fine procedural facial/jacket/shoe detail per body part in the fragment stage,
  * while the far LOD (`detail = 0`) shades its part colours directly in the vertex stage.
  */
-function createPersonMaterial(pose, detail = 1) {
+function createPersonMaterial(pose, detail = 1, { blendPose = null, blend = null, sway = null } = {}) {
+  // Lamp: a crowd posed once (fight-night-crowd.js) moves on the GPU: `blendPose` is a second pose buffer laid out as
+  // `pose`, `blend(info)` how far (0..1) each one is from the first pose to the second, and `sway(info)` metres each
+  // leans to its side about its feet (both TSL nodes, given the person's info: seed, female + style, girth, hair)
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const base = int(instanceIndex).mul(STRIDE);
   const info = pose.element(base.add(STRIDE - 1)); // seed, female (+ style flags: STYLE), girth, hair
@@ -788,12 +791,33 @@ function createPersonMaterial(pose, detail = 1) {
     const w = skin.z;
     const ia = base.add(int(skin.x).mul(2));
     const ib = base.add(int(skin.y).mul(2));
-    const qa = pose.element(ia);
-    const ta = pose.element(ia.add(1));
-    const qb = pose.element(ib);
-    const tb = pose.element(ib.add(1));
-    normalLocal.assign(normalize(mix(qrot(qa, n), qrot(qb, n), w)));
-    return mix(qrot(qa, p).mul(ta.w).add(ta.xyz), qrot(qb, p).mul(tb.w).add(tb.xyz), w);
+    // the vertex and its normal skinned by its two bones in a pose buffer
+    const skinned = (buf) => {
+      const qa = buf.element(ia), ta = buf.element(ia.add(1)), qb = buf.element(ib), tb = buf.element(ib.add(1));
+      return [mix(qrot(qa, p).mul(ta.w).add(ta.xyz), qrot(qb, p).mul(tb.w).add(tb.xyz), w), mix(qrot(qa, n), qrot(qb, n), w)];
+    };
+    const [posA, nrmA] = skinned(pose);
+    if (!blendPose) {
+      normalLocal.assign(normalize(nrmA));
+      return posA;
+    }
+    const k = (blend ? blend(info) : float(0)).toVar();
+    // (the second pose skinned only for those on their way up: most of a crowd sits most of the time)
+    const out = vec3(posA).toVar(), nrm = vec3(nrmA).toVar();
+    If(k.greaterThan(0.001), () => {
+      const [posB, nrmB] = skinned(blendPose);
+      out.assign(mix(posA, posB, k));
+      nrm.assign(mix(nrmA, nrmB, k));
+    });
+    normalLocal.assign(normalize(nrm));
+    if (sway) {
+      // lean to the side about the feet: more the higher up the body, along the pelvis's own left (+X)
+      const pelvis = mix(pose.element(base), blendPose.element(base), k);
+      const side = qrot(pelvis, vec3(1.0, 0.0, 0.0));
+      const footY = mix(pose.element(base.add(1)).y, blendPose.element(base.add(1)).y, k).sub(PELVIS_Y);
+      out.addAssign(side.mul(sway(info)).mul(clamp(out.y.sub(footY).mul(0.6), 0.0, 1.0)));
+    }
+    return out;
   })();
 
   const skinAttr = attribute('skin', 'vec4');

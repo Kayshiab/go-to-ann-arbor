@@ -34,7 +34,7 @@ always holds something that works.
 - A "FIGHT NIGHT – LIVE" banner on the scoreboard.
 - **Done when:** you walk into the stadium and the arena is there, with no drop in frame rate.
 
-### Layer 2: The crowd (10,000)
+### Layer 2: The crowd (5,000)
 
 - **Where they sit:** the lower bowl along both sidelines, closest to the ring, plus folding-chair rows on
   the field around the ring (ringside). The end zones and upper deck stay empty, as at a real fight night.
@@ -43,7 +43,7 @@ always holds something that works.
 - **Reactions:** fans sway in place, stand and raise their arms at big moments (entrances, knockdowns,
   the finish), then sit back down.
 - **Sound:** steady crowd noise that swells at the peaks.
-- **Size in one place:** `CROWD_SIZE = 10000` at the top of the file, to try more or fewer.
+- **Size in one place:** `CROWD_SIZE = 5000` at the top of the file, to try more or fewer.
 - **Done when:** the sideline sections look full from the field and the frame rate barely moves.
 
 ### Layer 3: The show (NPC fighters)
