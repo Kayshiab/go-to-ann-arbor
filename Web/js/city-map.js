@@ -2113,7 +2113,7 @@ class CityMapSystem {
     }
 
 
-    // The active time trial's route, drawn above the street layer while the map remains open.
+    // A street race's route (street-race.js), drawn above the street layer while the map remains open.
     if (r.raceRoute?.length > 1) {
       ctx.save();
       ctx.strokeStyle = '#39d3ff'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -2338,7 +2338,7 @@ class CityMapSystem {
 
     // GPS route on the full map (and a race's whole course under it)
     if (this.course) drawCourse(ctx, this.course, toX, toY, 3);
-    // a time trial's or the Grand Prix's lap (main.js raceRoute), as on the minimap
+    // a street race's route (street-race.js), as on the minimap
     if (this.raceRoute?.length > 1) {
       ctx.save();
       ctx.strokeStyle = '#39d3ff'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';

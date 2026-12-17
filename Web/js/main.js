@@ -84,7 +84,6 @@ import { FishingPlay } from './fishing-play.js';
 import { StreetTalk } from './street-talk.js';
 import { createUfo } from './ufo.js';
 import { SideQuests } from './side-quests.js';
-import { RacingZones, RACE_COURSES } from './racing-zones.js';
 import { BaseballPlay } from './baseball-play.js';
 import { FieldGoalPlay } from './fieldgoal-play.js';
 import { CricketPlay } from './cricket-play.js';
@@ -212,7 +211,6 @@ const BUILDING_DATA = ['js/building-geodata.js', 'js/building-geodata.bin.gz'];
 const TREE_DATA = ['js/tree-geodata.js', 'js/tree-geodata.bin.gz', 'js/tree-placements.js'];
 
 async function initApp() {
-  let racingZones = null;
   // where an uncaught error came from, for the log (Lamp's loop rethrows it, so the log's own line names only the loop)
   if (!window.__stackLogged) {
     window.__stackLogged = true;
@@ -2624,10 +2622,6 @@ async function initApp() {
   function selectMode(mode) {
     // (held in the UFO's beam, the player stays on foot)
     if (controllerManager.entities.person.beamed) return;
-    if (racingZones && ['countdown', 'racing'].includes(racingZones.state) && mode !== controllerManager.activeMode) {
-      showNotice('Finish or forfeit the race before changing mode', 2.2);
-      return;
-    }
     if (basketball.active) basketball.quit();
     // (a landmark's flyover doesn't follow the player into another vehicle)
     endChampionFlyover();
@@ -2719,10 +2713,6 @@ async function initApp() {
     if (mode === 'scooter') { rideScooter(); return; }
     if (mode === 'car' && onScooter()) { scooterToCar(); return; }
     if (cm.entities.person.beamed) return;
-    if (racingZones && ['countdown', 'racing'].includes(racingZones.state) && mode !== cm.activeMode) {
-      showNotice('Finish or forfeit the race before changing mode', 2.2);
-      return;
-    }
     // Race (Y): a street race from here (street-race.js); Monaco's racetrack is a mode of its own, from Activities
     if (mode === 'track') { if (racetrack.active) goToTrack(); else raceHere(); return; }
     if (racetrack.active) { leaveTrack(mode); return; }
@@ -2888,7 +2878,7 @@ async function initApp() {
   function raceHere() {
     const cm = controllerManager;
     if (!streetRace) return;
-    if (nightRun.active || racingZones?.state === 'racing' || golf.active) { showNotice('Finish what you are doing first', 2); return; }
+    if (nightRun.active || golf.active) { showNotice('Finish what you are doing first', 2); return; }
     if (cm.activeMode !== 'car') {
       if (isMyCar(cm.carLook)) travelBy('car'); else backToMyCar();
       if (cm.activeMode !== 'car') return;
@@ -3013,7 +3003,6 @@ async function initApp() {
   // back to now and what earlier plays left behind (parked cars swapped) forgotten
   function resetGame() {
     hunt?.stop();
-    racingZones?.forfeit('Resetting the game forfeited the race.');
     robbery.reset();
     trafficSystem.updateRobbery(0, null);
     bankFeedback.fill(null);
@@ -4452,7 +4441,6 @@ async function initApp() {
     const failedDeliveryRound = foodDelivery.failForTeleport();
     robbery.abandon(0);
     darts.close();
-    racingZones?.forfeit('Teleporting forfeited the race.');
     // (the game's teleport, from the map, the menu or the search: a Night Run ends; its own start on the grid doesn't)
     if (!runPlacing && nightRun.active) nightRun.quit('Night Run ended · teleported');
     arrival = null;
@@ -4557,16 +4545,6 @@ async function initApp() {
     spawn(x, z) { selectMode('person'); teleportTo(x, z); } });
   mapSystem.hunt = hunt;
   const muralQuest = createMuralQuest({ controller: controllerManager, map: mapSystem, previews: muralsPart.made.previews });
-  racingZones = new RacingZones({
-    scene,
-    controllerManager,
-    ground: (x, z) => groundHeight(x, z),
-    notice: showNotice,
-    audio: audioSystem,
-    roadNetwork: trafficSystem.network,
-    resetCamera: () => cameraSystem.resetForTeleport(),
-    modeChanged: (active) => trafficSystem.setRaceExclusion(active ? (x, z) => racingZones?.isOnTrack(x, z) : null)
-  });
   mapSystem.raceRoute = null;
   mapSystem.raceRival = null;
   // the player's cash and the jobs that earn it (DESIGN.md). (The pistol and the robberies it made, gun.js,
@@ -4592,17 +4570,12 @@ async function initApp() {
   // card of its own, Item Hunt's or Mural Detective's, opens it on its own rather than nested in this list)
   const activitiesPopover = document.getElementById('activities-popover');
   activitiesPopover?.addEventListener('click', (e) => { if (e.target.closest('button')) activitiesPopover.hidePopover(); });
-  // (the races with no button of their own elsewhere: the racetrack, and the campus time trials, whose start zone opens
-  // their card as the player arrives in it on foot: racing-zones.js)
+  // (the races with no button of their own elsewhere: the street race and Monaco's racetrack)
   activitiesPopover?.addEventListener('click', (e) => {
     const what = e.target.closest('[data-activity]')?.dataset.activity;
     if (what === 'track') { raceHere(); return; }
     if (what === 'monaco') { goToTrack(); return; }
     if (what === 'build') { if (controllerManager.activeMode !== 'person') travelBy('person'); toggleBuild(); return; }
-    const course = what?.startsWith('trial-') && RACE_COURSES.find((c) => c.id === what.slice(6));
-    if (!course || !foodDelivery.confirmTeleport()) return;
-    selectMode('person');
-    teleportTo(course.zone.x, course.zone.z, Math.PI, 0, true);
   });
   const landmarkWalk = new LandmarkWalk(LANDMARKS, TELEPORT_LOCATIONS);
   const darts = new ParachuteDarts(scene, controllerManager, (x, z, altitude, heading) => {
@@ -6207,9 +6180,6 @@ async function initApp() {
         controllerManager.applyFiretruckRecoil(car, recoil, dt);
       } else firetruckWater.reset();
     }
-    racingZones?.update(dt, cameraSystem.camera);
-    if (!streetRace?.active) mapSystem.raceRoute = racingZones?.raceRoute || null;
-    mapSystem.raceRival = racingZones?.npc ? { x: racingZones.npc.position.x, z: racingZones.npc.position.z } : null;
     if (racetrack.active) updateTrack(dt);
     streetRace?.update(dt);
     // the Night Run's gates on where the car is after this step (held on the grid through the countdown)
