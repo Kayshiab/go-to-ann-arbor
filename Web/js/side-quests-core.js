@@ -11,7 +11,11 @@ export const ITEMS = {
   coffee: { name: 'Coffee', icon: '☕', about: 'Drink it for 30 s of quicker feet.', use: 'drink' },
   pennant: { name: 'Block M Pennant', icon: '🚩', about: 'Maize and blue, from the Photo Tour.' },
   // (picked up by the Diag guide, diag-postcard.js: the game's one inventory is this bag)
-  postcard: { name: 'Diag Postcard', icon: '🖼️', about: 'Burton Tower over the Diag. The guide says to follow Ingalls Mall north.' }
+  postcard: { name: 'Diag Postcard', icon: '🖼️', about: 'Burton Tower over the Diag. The guide says to follow Ingalls Mall north.' },
+  // (#35's errands for people around town, as quests here: student-features)
+  flyer: { name: 'Event Flyer', icon: '📄', about: 'A folded blue flyer for a campus event, for Maya on the Diag.' },
+  apple: { name: 'Red Apple', icon: '🍎', about: 'From Kerrytown, for Jordan at the Farmers Market.' },
+  brochure: { name: 'Trail Brochure', icon: '🗺️', about: 'A guide to the river paths, for Alex at Gallup Park.' }
 };
 
 // Each quest is given at one place and has steps done in order:
@@ -56,6 +60,37 @@ export const QUESTS = [
     reward: { cash: 100, items: { coffee: 1 } }
   }
 ];
+
+// Errands for people around town (#35's NPC requests, by Maya, Jordan and Alex): fetch the thing, hand it over
+QUESTS.push(
+  {
+    id: 'event-flyer', title: 'Event Flyers', giver: 'diag',
+    intro: 'Maya is pointing people to a campus event on the Diag. Bring her a flyer from the Michigan Union.',
+    steps: [
+      { kind: 'collect', item: 'flyer', text: 'Pick up an event flyer at the Michigan Union', pickups: [{ id: 'flyer-union', at: 'union', dx: 8 }] },
+      { kind: 'deliver', item: 'flyer', count: 1, to: 'diag', text: 'Give the flyer to Maya on the Diag' }
+    ],
+    reward: { cash: 40, items: { coffee: 1 } }
+  },
+  {
+    id: 'apple-for-a-friend', title: 'An Apple for a Friend', giver: 'market',
+    intro: 'Jordan is meeting a friend at the Farmers Market and could use an apple from Kerrytown.',
+    steps: [
+      { kind: 'collect', item: 'apple', text: 'Pick up a red apple in Kerrytown', pickups: [{ id: 'apple-kerrytown', at: 'kerrytown', dx: 8 }] },
+      { kind: 'deliver', item: 'apple', count: 1, to: 'market', text: 'Give the apple to Jordan at the Farmers Market' }
+    ],
+    reward: { cash: 35 }
+  },
+  {
+    id: 'river-guide', title: 'A Guide to the River', giver: 'gallup',
+    intro: 'Alex wants a guide to the river paths. There are trail brochures at the Argo Cascades.',
+    steps: [
+      { kind: 'collect', item: 'brochure', text: 'Pick up a trail brochure at the Argo Cascades', pickups: [{ id: 'brochure-argo', at: 'cascades', dx: 8 }] },
+      { kind: 'deliver', item: 'brochure', count: 1, to: 'gallup', text: 'Give the brochure to Alex at Gallup Park' }
+    ],
+    reward: { cash: 60 }
+  }
+);
 
 export const REACH = { giver: 25, pickup: 8, place: 35, photo: 120 };
 export const MAX_ACTIVE = 3;

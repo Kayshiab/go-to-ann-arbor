@@ -941,7 +941,7 @@ function createPaintball({ scene, cm, cameraSystem, traffic, audio, canvas, isMa
     sound('thup');
     // the people close by hurry off at the sound of it (twice a second at most)
     const p = person();
-    if (S.clock - S.scatterAt > 0.5) { S.scatterAt = S.clock; traffic.pedestrians?.scatter?.(p.position.x, p.position.z, 8, p.position.x, p.position.z); }
+    if (S.clock - S.scatterAt > 0.5) { S.scatterAt = S.clock; traffic.pedestrians?.paintScatter?.(p.position.x, p.position.z, 8, p.position.x, p.position.z); }
     if (S.hopper <= 0) reload();
   }
 
@@ -996,7 +996,7 @@ function createPaintball({ scene, cm, cameraSystem, traffic, audio, canvas, isMa
       addSplat(x, y, z, h.nx, h.ny, h.nz, hex, Math.min(most, (h.kind === 'parked' ? 0.24 : 0.3) + Math.random() * 0.15));
     }
     // the walkers near any hit scatter
-    if (S.clock - (S.scatterHitAt || -Infinity) > 0.3) { S.scatterHitAt = S.clock; traffic.pedestrians?.scatter?.(x, z, 15, pl.x, pl.z); }
+    if (S.clock - (S.scatterHitAt || -Infinity) > 0.3) { S.scatterHitAt = S.clock; traffic.pedestrians?.paintScatter?.(x, z, 15, pl.x, pl.z); }
   }
   // someone hit: on the record (wanted.js `paintball`), once for a quick burst on the same person
   function struck(who, x, z) {

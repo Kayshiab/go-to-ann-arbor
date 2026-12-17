@@ -25,9 +25,9 @@ test('every quest names only known places and items', () => {
 
 test('a quest is offered only at its giver, and accepted once', () => {
   const b = new QuestBook(PLACES);
-  assert.deepEqual(b.offersAt(at('diag')), []);
+  assert.deepEqual(b.offersAt(at('hill')), []);
   assert.deepEqual(b.offersAt(at('library')).map((o) => o.quest.id), ['overdue-books']);
-  assert.deepEqual(b.accept('overdue-books', at('diag')), [], 'not from across town');
+  assert.deepEqual(b.accept('overdue-books', at('hill')), [], 'not from across town');
   assert.deepEqual(types(b.accept('overdue-books', at('library'))), ['accepted']);
   assert.deepEqual(b.accept('overdue-books', at('library')), [], 'not twice');
   assert.equal(b.active.length, 1);

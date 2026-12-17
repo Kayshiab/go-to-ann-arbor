@@ -4046,3 +4046,9 @@ body[data-input="controller"] .golf-fast-hint { display: none; }
 .build-target-track i { display: block; height: 100%; width: 100%; background: #FFCB05; transition: width 0.12s; }
 .build-crosshair.refuse { animation: build-shake 0.2s linear; }
 @keyframes build-shake { 0%, 100% { transform: translate(-50%, -50%); } 20% { transform: translate(calc(-50% - 5px), -50%); } 40% { transform: translate(calc(-50% + 5px), -50%); } 60% { transform: translate(calc(-50% - 3px), -50%); } 80% { transform: translate(calc(-50% + 3px), -50%); } }
+
+/* the store (store.js): a price on each Garage car and Character outfit or hat until it's bought */
+.pop-price { margin-left: auto; padding: 1px 7px; border-radius: 999px; background: rgba(255, 203, 5, 0.16); color: var(--taxi); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pop-price.owned { background: transparent; color: var(--text-2); font-weight: 600; }
+.pop-item.tp-btn .pop-price { position: absolute; top: 8px; right: 10px; }
+.pop-item.tp-btn { position: relative; }

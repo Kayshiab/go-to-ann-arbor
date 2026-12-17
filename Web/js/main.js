@@ -39,6 +39,7 @@ import { buildParkedCars } from './parked-cars.js';
 import { GARAGE_CARS } from './cars.js';
 import { createRacetrack, lapTime } from './racetrack.js';
 import { StreetRace } from './street-race.js';
+import { createStore } from './store.js';
 import { buildCityBlocks } from './buildings.js';
 import { setDistricts, setNeighborhoods } from './districts.js';
 import { setRoofShapes, setBuildingLooks } from './houses.js';
@@ -2993,7 +2994,15 @@ async function initApp() {
     elLapLast.textContent = lapTime(lap.last);
     elLapBest.textContent = lapTime(best?.time);
   }
-  document.querySelectorAll('[data-garage]').forEach((btn) => btn.addEventListener('click', () => {
+  // the store (store.js): the Garage's cars and the Character menu's clothes cost cash from the wallet, once
+  const store = createStore({ money: () => money, notice: (t, secs) => showNotice(t, secs) });
+  const garageButtons = document.querySelectorAll('[data-garage]');
+  function labelGarage() { for (const btn of garageButtons) store.label(btn, 'car', btn.dataset.garage); }
+  labelGarage();
+  garageButtons.forEach((btn) => btn.addEventListener('click', () => {
+    const pick = GARAGE_CARS.find((c) => c.id === btn.dataset.garage);
+    if (pick && !store.buy('car', pick.id, pick.name)) return;
+    labelGarage();
     pickCar(btn.dataset.garage);
     document.getElementById('garage-popover')?.hidePopover?.();
   }));
@@ -3952,6 +3961,7 @@ async function initApp() {
       const active = button.dataset.outfit === outfit || button.dataset.hat === hat;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
+      store.label(button, button.dataset.outfit ? 'outfit' : 'hat', button.dataset.outfit ?? button.dataset.hat);
     }
   }
   syncWardrobe();
@@ -3974,6 +3984,8 @@ async function initApp() {
   }
   for (const button of wardrobeButtons) {
     button.addEventListener('click', () => {
+      const kind = button.dataset.outfit ? 'outfit' : 'hat', id = button.dataset.outfit ?? button.dataset.hat;
+      if (!store.buy(kind, id, button.querySelector('.pop-name')?.textContent || id)) return;
       const { outfit, hat } = controllerManager.wardrobe;
       controllerManager.setWardrobe({ outfit: button.dataset.outfit ?? outfit, hat: button.dataset.hat ?? hat });
       syncWardrobe();
