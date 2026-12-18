@@ -37,6 +37,11 @@ function strike(p, move, amount) {
   }
 }
 
+// While the player has the ring (fight-night-play.js) the exhibition stands down; it starts over from the first
+// entrance once they leave.
+let held = false;
+function holdShow(on) { held = !!on; }
+
 function buildFightNightShow(group) {
   const P = STADIUM.pitch, yaw = Math.PI / 2 - P.angle;
   const turf = stadiumGround() + FIELD_Y + 0.03;
@@ -98,6 +103,12 @@ function buildFightNightShow(group) {
   let start = null, previous = '';
 
   function update(elapsed, camera) {
+    if (held) {
+      start = null; previous = '';
+      for (const actor of actors) { actor.people.begin(); actor.people.end(); for (const glove of actor.gloves) glove.visible = false; }
+      frame.visible = false;
+      return;
+    }
     if (start === null) start = elapsed;
     const s = showState(elapsed - start), t = s.t;
     const entering = s.name === 'entranceA' || s.name === 'entranceB';
@@ -211,4 +222,4 @@ function buildFightNightShow(group) {
   }
   return { update };
 }
-export { buildFightNightShow };
+export { buildFightNightShow, holdShow, guard, walk, strike, rampHeight };

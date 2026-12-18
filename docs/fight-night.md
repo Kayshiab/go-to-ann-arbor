@@ -115,11 +115,52 @@ Validation on December 17, 2026:
   remained. Day and night rendering were checked. Temporary camera edits, measurement controls,
   and the isolated scene-check page were removed before committing.
 
+## Layer 4 implementation and checks
+
+`fight-night-rules.js` holds the bout's rules with no drawing in them, so whole matches run in a test.
+`fight-night-play.js` draws them, built the way `fishing-play.js` is: on foot within 6.5 m of the ring's
+middle (the ramp's top, the apron or the floor round it) F offers **Fight**, and the exhibition stands down
+(`holdShow`) until the player leaves, then starts again from the first entrance.
+
+- **Controls**, side-on to a ringside camera that stays on one side of the two fighters: A / D in and out
+  (toward the opponent's side of the picture), W / S round them, Space / E punch, Q / C kick, Shift block
+  (held), X grapple and throw, F leave. Presses are caught as they happen, so a tap shorter than a frame counts.
+  On a controller the left stick moves, A punches and the left stick's click throws.
+- **Moves:** punch (fast, short), kick (slower, longer reach, more damage), block (a strike does 15%, costs
+  stamina), grapple/throw (beats a block, stuffed by a strike already landing), and the ropes: into them at a
+  run, you bounce back toward the middle and the next blow does 1.5x.
+- **Health, stamina, rounds:** each move costs stamina, which comes back when you're not swinging; tired,
+  you hit softer and move slower. At no health it's a knockdown and the referee counts to ten. You get up by
+  pressing Space faster than the meter drains (harder the second time, not at all the third); the opponent
+  decides how long it stays down. Three 60-second rounds, 5 seconds between, then points (damage plus 15 a
+  knockdown).
+- **Opponents:** Easy is Blue Shift, Medium Copper Comet, Hard Sage "Nightfall" Holloway (purple), an
+  original fighter met only here. Harder ones react sooner, block more, hit harder, stay down less, and
+  counter-punch a missed or blocked move.
+- The player's own body is posed through `p.fight` (`controllers.js` perches it on the fight's own root,
+  which can lay it flat). No real lights, no fighter shadows; the bars are a small HTML overlay.
+
+Validation on December 17, 2026:
+
+- `node --test tests/`: nine tests passed, six of them new in `fight-night-rules.test.mjs`: picking a
+  level, a simple scripted player beating Easy, a player who stands still losing by knockout at every
+  level, Hard being harder than Easy for the same player, a three-round decision, and the rope bounce.
+  Against that scripted player (who blocks perfectly) the wins were Easy 12/12, Medium 9/12, Hard 4/12.
+- Local in-app browser, light tier, real key presses for F, A, D and Space, and the controller hook
+  (`lampNativePad`) for held moves: a full **win** against Easy by knockout in round 1 (two knockdowns, the
+  opponent up on 8 the first time), and a full **loss** against Hard by knockout, by day and at night.
+  Leaving with F and timing out of the result screen both return the player to the ramp, with Fight
+  offered again and the exhibition back on.
+- Night, stadium in view: **30.0 fps** watching the exhibition, **29.6 fps** in the player's bout (worst
+  frame about 50 ms both).
+- Once, in a tab reloaded about nine times, the graphics device was lost ("Unknown reason") just after a
+  loss; the same loss in a fresh tab ran clean, through the result screen and back to the ramp. Watch for it.
+
 ## Next steps
 
-- Layer 4 remains stretch work: player entry, controls, combat rules, health/stamina, rounds and AI.
 - Layer 5 remains stretch work: evening scheduling, map marker, championship reward and opponent card.
+- Layer 4: try it with a real controller (only kick and block lack a pad button yet), on phone touch
+  controls, and with a person at the keys rather than the scripted player; tune the levels from that.
+  Watch for the graphics device loss noted above.
 - Repeat the full-bout and five-second A/B checks in Chrome on the target machine, including arrival
   on foot and by car, and check phone/Xbox tiers. The native Chrome connection was unavailable here.
-- The first exhibition is deliberately scripted; interactive hit detection and additional moves belong
-  to Layer 4. The current three moves can be polished further before expanding the move set.
