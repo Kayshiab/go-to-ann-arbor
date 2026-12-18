@@ -62,6 +62,34 @@ test('harder levels are harder for the same player', () => {
   assert.ok(easy > hard, `easy ${easy} vs hard ${hard}`);
 });
 
+// punching as fast as the keys allow: in close, a press every 5 frames, and mashing up from the canvas
+function spam(m, frame) {
+  const inp = idle(), [me, cpu] = m.f, d = Math.hypot(cpu.x - me.x, cpu.z - me.z);
+  if (m.phase === 'count') { inp.punch = frame % 5 === 0; return inp; }
+  if (d > 0.95) inp.mz = 1;
+  if (frame % 5 === 0 && d <= 1.1) inp.punch = true;
+  return inp;
+}
+
+test('punching as fast as possible does not beat Hard', () => {
+  let wins = 0;
+  for (let seed = 1; seed <= 12; seed++) if (play(2, spam, 200 + seed).m.winner === 0) wins++;
+  assert.ok(wins <= 3, `spam won ${wins} of 12 against Hard`);
+});
+
+test('a strike into a guard leaves its thrower off balance', () => {
+  const m = newMatch(2, makeRandom(9));
+  stepMatch(m, DT, { ...idle(), punch: true });
+  while (m.phase !== 'fight') stepMatch(m, DT, idle());
+  m.f[0].x = -0.45; m.f[1].x = 0.45;
+  m.ai.blockT = 99;
+  stepMatch(m, DT, { ...idle(), punch: true });
+  let blocked = false;
+  for (let i = 0; i < 30 && !blocked; i++) { stepMatch(m, DT, idle()); blocked = m.events.some((e) => e.kind === 'block' && e.who === 0); }
+  assert.ok(blocked);
+  assert.ok(m.f[0].stun > 0.2 && !m.f[0].act);
+});
+
 test('a bout with nobody knocked out goes the three rounds to a decision', () => {
   // both sides kept apart: the player backs away and blocks, so the clock runs out
   const shy = (m) => ({ ...idle(), mz: -1, block: true });

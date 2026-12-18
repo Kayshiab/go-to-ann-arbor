@@ -187,12 +187,29 @@ Validation on December 17, 2026:
 - Night, by the ring: **32.7 fps** on the ramp, **32.2 fps** in the main event (one 67 ms frame). No new
   console errors.
 - Balance: the controller-hook player, punching as fast as it could, beat Hard more easily than the Node
-  tests' player did. Worth tuning with real players.
+  tests' player did. Tuned below.
+
+### Tuning: punch spam against Hard
+
+Punching as fast as possible won 12 of 12 bouts against every level. Hard reacted to each swing with a
+half-second guard, so against a constant flurry it only ever blocked (2,159 blocked punches and 61 of its own
+blows landed in 12 bouts) while 15% chip damage wore it down; and every landed punch cancelled its move and
+stunned it again. Three changes in `fight-night-rules.js`, for both fighters:
+
+- A strike into a guard now knocks its thrower off balance for 0.35 s (no move, a gap). An opponent that
+  counters (Medium sometimes, Hard always) drops its guard and punishes it. The screen says so.
+- Hits in quick succession stun less each time (half each, the run reset after 0.9 s), so a flurry can't keep
+  anyone helpless.
+- Chip damage through a guard is 10% (was 15%), and a block costs the blocker 6 stamina (was 8).
+
+Spam now beats Hard 2 of 12 (the careful, blocking test player 3 of 12; Easy still falls to spam, by design).
+Two new tests hold this (`punching as fast as possible does not beat Hard`, and the stagger). In the game, the
+same controller-hook flurry that won the title lost it: knocked down three times, out on the count in round 2.
 
 ## Next steps
 
-- Playtest with people at the keys and tune the levels, Hard especially: fast repeated punching wins
-  too easily.
+- Playtest with people at the keys and tune the levels further (spam against Hard is handled; Medium
+  still falls to it 11 of 12, which may be fine).
 - Try a real controller (kick and block have no pad button yet) and phone touch controls.
 - Watch for the graphics device loss noted under Layer 4.
 - Repeat the full-bout and five-second A/B checks in Chrome on the target machine, including arrival

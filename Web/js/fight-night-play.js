@@ -380,7 +380,7 @@ export class FightNightPlay {
       const at = this.worldOf(m.f[e.who >= 0 ? 1 - e.who : 0]);
       switch (e.kind) {
         case 'hit': this.cue?.('thud', at, e.move === 'kick' ? 0.8 : 0.5); if (e.damage >= 9 || e.boosted) cheer(0.5, 1.2); break;
-        case 'block': this.cue?.('thud', at, 0.25); break;
+        case 'block': this.cue?.('thud', at, 0.25); if (e.who === 0) this.flash('', 'Blocked, and you\u2019re off balance: don\u2019t just keep swinging'); break;
         case 'throw': this.cue?.('thud', at, 1); cheer(0.7, 2); this.flash(e.who === 0 ? 'THROWN!' : 'TAKEN DOWN!'); break;
         case 'rope': if (e.who === 0) this.flash('OFF THE ROPES!', 'Your next blow lands harder'); cheer(0.4, 1); break;
         case 'stuffed': this.flash(e.who === 0 ? 'STUFFED!' : 'COUNTERED!'); break;

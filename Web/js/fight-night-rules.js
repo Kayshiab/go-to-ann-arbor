@@ -5,6 +5,7 @@
 
 const ROPES = 2.65; // as far from the middle as a fighter's feet go: past it, they're into the ropes
 const ROUND_SECONDS = 60;
+const BLOCK_STAGGER = 0.35; // how long a strike that hits a guard leaves its thrower off balance
 const ROUNDS = 3;
 const REST_SECONDS = 5;
 const INTRO_SECONDS = 2.5;
@@ -41,7 +42,7 @@ function makeRandom(seed = 1) {
 
 function fighter(x) {
   return { x, z: 0, face: 0, hp: 100, st: 100, act: null, stun: 0, block: false, thrown: 0, boost: 0,
-    bounce: null, knockdowns: 0, points: 0, moving: 0, getUp: 0 };
+    bounce: null, knockdowns: 0, points: 0, moving: 0, getUp: 0, combo: 0, comboT: 0 };
 }
 
 function newMatch(level = 0, random = Math.random) {
@@ -147,6 +148,7 @@ function countStep(m, dt, input) {
 function fighterStep(m, i, dt, inp) {
   const f = m.f[i], o = m.f[1 - i];
   f.stun = Math.max(0, f.stun - dt);
+  if ((f.comboT -= dt) <= 0) f.combo = 0;
   f.boost = Math.max(0, f.boost - dt);
   // thrown: on the canvas for a moment, then back up
   if (f.thrown > 0) { f.thrown = Math.max(0, f.thrown - dt); f.block = false; f.moving = 0; return; }
@@ -218,14 +220,21 @@ function land(m, i) {
     return;
   }
   if (o.block) {
-    const dmg = mv.damage * power * 0.15;
-    o.hp -= dmg; o.st = Math.max(0, o.st - 8); f.points += dmg;
+    // a strike into a guard: a little gets through, and the attacker is knocked off balance for a moment (a gap a
+    // good opponent hits; fight-night-play.js shows them rocked back)
+    const dmg = mv.damage * power * 0.1;
+    o.hp -= dmg; o.st = Math.max(0, o.st - 6); f.points += dmg;
     pushBack(o, f, mv.push * 0.5);
-    emit(m, 'block', i, { damage: dmg, move: f.act.move });
+    const move = f.act.move;
+    f.act = null; f.stun = BLOCK_STAGGER;
+    if (i === 0) m.ai.punish = true;
+    emit(m, 'block', i, { damage: dmg, move });
     return;
   }
   const dmg = mv.damage * power;
-  o.hp -= dmg; f.points += dmg; o.stun = mv.stun; o.act = null;
+  // hit after hit in quick succession stuns less each time, so a flurry can't keep anyone helpless
+  o.stun = mv.stun * 0.5 ** o.combo; o.combo++; o.comboT = 0.9;
+  o.hp -= dmg; f.points += dmg; o.act = null;
   pushBack(o, f, mv.push);
   f.act.landed = true; f.boost = 0;
   emit(m, 'hit', i, { damage: dmg, move: f.act.move, boosted: power > 1.2 });
@@ -253,6 +262,13 @@ function aiInput(m, dt) {
   // seeing the player's attack start, and reacting after its reaction time (if it still matters)
   if (you.act && ai.seen !== you.act) { ai.seen = you.act; ai.reactT = L.react; ai.willBlock = r() < L.block * 2; }
   if (ai.reactT >= 0 && (ai.reactT -= dt) < 0 && ai.willBlock && you.act) ai.blockT = 0.5;
+  // the player's strike bounced off its guard and left them off balance: drop the guard and make them pay
+  if (ai.punish) {
+    ai.punish = false;
+    if (r() < L.counter && me.st >= MOVES.punch.cost) {
+      ai.blockT = 0; ai.intent = d <= MOVES.punch.reach ? 'punch' : 'kick'; ai.t = L.think;
+    }
+  }
   if (ai.blockT > 0) { ai.blockT -= dt; out.block = true; return out; }
   // the player's move missed or was blocked and they're still recovering: a stronger opponent makes them pay
   const rec = you.act && you.act.t > MOVES[you.act.move].wind + MOVES[you.act.move].active && !you.act.landed;
