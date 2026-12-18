@@ -52,9 +52,15 @@ function cheer(strength = 1, hold = 4) {
   crowd.holdUntil = Math.max(crowd.holdUntil, crowd.clock + hold);
 }
 
-// For the sound (audio-outdoors.js): where the crowd is and how loud it's getting, or null before it's built
+// Whether the fans are in (fight-night-play.js, from the evening's schedule: fight-night-schedule.js); out of
+// hours the stands are empty and quiet
+crowd.open = true;
+function setCrowdOpen(on) { crowd.open = !!on; }
+
+// For the sound (audio-outdoors.js): where the crowd is and how loud it's getting, or null before it's built or
+// while the arena is shut
 function fightCrowdSound() {
-  return crowd.built ? { x: crowd.x, y: crowd.y, z: crowd.z, excitement: crowd.level } : null;
+  return crowd.built && crowd.open ? { x: crowd.x, y: crowd.y, z: crowd.z, excitement: crowd.level } : null;
 }
 
 // The seats: [x, y, z (world, the fan's feet), yaw (facing), hipY (seat over feet)], nearest the field first
@@ -225,7 +231,7 @@ function buildFightNightCrowd(group) {
     crowd.level += (target - crowd.level) * (1 - Math.exp(-dt / tau));
     uExcite.value = crowd.level;
     if (camera) {
-      const far = Math.hypot(camera.position.x - crowd.x, camera.position.z - crowd.z) > 1400;
+      const far = !crowd.open || Math.hypot(camera.position.x - crowd.x, camera.position.z - crowd.z) > 1400;
       if (!far) frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const s of sections) s.mesh.visible = !far && frustum.intersectsSphere(s.sphere);
     }
@@ -233,4 +239,4 @@ function buildFightNightCrowd(group) {
   return { update, cheer };
 }
 
-export { buildFightNightCrowd, cheer, fightCrowdSound, CROWD_SIZE };
+export { buildFightNightCrowd, cheer, fightCrowdSound, setCrowdOpen, CROWD_SIZE };

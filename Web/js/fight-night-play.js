@@ -4,15 +4,24 @@
 // (controllers.js perches it there), an opponent and a referee as the show's fighters are drawn, a ringside camera
 // side-on to the two of them, and the bars, round and clock over the picture.
 //
+// Layer 5, the event: the evening's schedule (fight-night-schedule.js) opens the doors at dusk (the exhibition and
+// warm-up bouts, the fans in) and holds the main event from 9 PM: a fight card of all three opponents in a row, the
+// champion last, for a championship belt worn from then on. A "Fight Night tonight" word near the stadium and a mark
+// on the maps (city-map.js) say when.
+//
 // Keys, side-on to the camera: A / D (or the arrows) back off and close in, W / S step round; Space / E punch,
 // Q / C kick, Shift blocks (held), X grapples and throws. Into the ropes at a run, the next blow lands harder.
 import * as THREE from 'three/webgpu';
 import { smoothstep } from 'three/tsl';
 import { stadiumGround } from './terrain.js';
 import { STADIUM, FIELD_Y } from './stadium-shape.js';
-import { PersonRig, PersonCrowd, PERSON_STYLE } from './pedestrians.js';
+import { PersonRig, PersonCrowd, PERSON_STYLE, PERSON_BONES } from './pedestrians.js';
 import { cityUniforms } from './tsl-materials.js';
-import { cheer } from './fight-night-crowd.js';
+import { cheer, setCrowdOpen } from './fight-night-crowd.js';
+import { gameTime, gameMoment } from './game-clock.js';
+import { sunTimes } from './lighting.js';
+import { save, load } from '../lamp-game.js';
+import { eventPhase, eventWords } from './fight-night-schedule.js';
 import { holdShow, guard, strike } from './fight-night-show.js';
 import { FIGHTERS } from './fight-night-timeline.js';
 import { MOVES, LEVELS, ROUND_SECONDS, newMatch, stepMatch } from './fight-night-rules.js';
@@ -28,8 +37,37 @@ const OPPONENTS = [
   { name: 'SAGE “NIGHTFALL” HOLLOWAY', short: 'Nightfall', color: '#9b6cff', seed: 57, female: true }
 ];
 const ME = { color: '#ffcb05' };
+// The championship belt: a gold band round the waist with a plate at the front, in the rig's own frame (+z forward),
+// a little above the pelvis joint
+const BELT_AT = new THREE.Vector3(0, 0.07, 0.0);
+function makeBelt() {
+  const gold = new THREE.MeshStandardNodeMaterial({ color: '#ffcb05', metalness: 0.85, roughness: 0.3 });
+  const leather = new THREE.MeshStandardNodeMaterial({ color: '#00274c', roughness: 0.6 });
+  const g = new THREE.Group();
+  g.name = 'Fight Night championship belt';
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.032, 6, 28), leather);
+  band.rotation.x = Math.PI / 2; band.scale.set(1, 0.8, 1);
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.025, 20), gold);
+  plate.rotation.x = Math.PI / 2; plate.position.set(0, 0, 0.14);
+  const left = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.02), gold);
+  left.position.set(0.11, 0, 0.115); left.rotation.y = 0.6;
+  const right = left.clone(); right.position.x = -0.11; right.rotation.y = -0.6;
+  g.add(band, plate, left, right);
+  g.matrixAutoUpdate = false;
+  g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.updateMatrix(); } });
+  return g;
+}
 const TAP_KEYS = { Space: 'punch', KeyE: 'punch', KeyQ: 'kick', KeyC: 'kick', KeyX: 'grapple',
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+
+// the fight card, one line a bout: won, this one, or to come; the champion last
+function cardLines(card, afterWin = false) {
+  return OPPONENTS.map((f, i) => {
+    const done = i < card.bout || (afterWin && i === card.bout);
+    const mark = done ? '✓' : i === card.bout ? '▶' : ' ';
+    return `${mark} ${i + 1}. ${f.short}${i === 2 ? ' (champion)' : ''}`;
+  }).join('\n');
+}
 
 const CSS = `
 .fn-hud{position:fixed;left:50%;top:112px;transform:translateX(-50%);display:none;gap:18px;align-items:flex-start;z-index:30;
@@ -64,8 +102,14 @@ export class FightNightPlay {
     this.on = null;
     this.frame = null; // built the first time it's needed (the ground has to be there to find the turf)
     this.camHook = (dt, pos, look) => this.camera(dt, pos, look);
+    this.tmpBelt = new THREE.Vector3();
     // presses caught as they happen, so a tap shorter than a frame still counts (the controller's are read each frame)
     this.taps = {};
+    this.event = { phase: 'closed', doors: 18 * 3600 };
+    this.eventT = 0;
+    this.told = ''; // the schedule's word given near the stadium (again once they've been away)
+    this.champion = !!load('fightBelt');
+    this.map = null; // the maps (main.js sets it once they're made): marked while the arena's open
     this.onKeyDown = (e) => {
       const action = this.on && e.isTrusted && !e.repeat && TAP_KEYS[e.code];
       if (action) this.taps[action] = true;
@@ -166,11 +210,17 @@ export class FightNightPlay {
     return Math.max(Math.abs(r.x), Math.abs(r.z)) < REACH && Math.abs(p.position.y - this.turf - 0.6) < 2.5;
   }
 
+  // what F offers by the ring: a warm-up bout once the doors are open, the fight card in the main event, nothing shut
+  offer() { return this.event.phase === 'main' ? 'Main event' : this.event.phase === 'doors' ? 'Fight' : ''; }
+
   start() {
     this.build();
+    this.tickEvent(1);
+    if (!this.offer()) { this.notice(eventWords(this.event), 4); return; }
     const p = this.cm.entities.person;
     this.camSide = 1;
-    this.on = { m: newMatch(1), t: 0, prev: {}, callT: 0, callBig: '', callSmall: '', overT: 0, level: -1 };
+    const card = this.event.phase === 'main' ? { bout: 0 } : null;
+    this.on = { m: newMatch(card ? 0 : 1), card, t: 0, prev: {}, callT: 0, callBig: '', callSmall: '', overT: 0, level: -1 };
     p.speed = p.verticalVel = 0;
     p.fight = { root: this.meRoot, pose: guard() };
     holdShow(true);
@@ -193,7 +243,7 @@ export class FightNightPlay {
     p.heading = this.yaw + Math.PI;
     p.speed = p.verticalVel = 0;
     this.on = null;
-    holdShow(false);
+    holdShow(this.event.phase === 'closed');
     this.group.visible = false;
     for (const a of this.opponents) { a.people.begin(); a.people.end(); }
     this.referee.people.begin(); this.referee.people.end();
@@ -230,17 +280,97 @@ export class FightNightPlay {
   }
 
   update(dt) {
+    this.tickEvent(dt);
     const o = this.on;
     if (!o) return;
     const cm = this.cm, p = cm.entities.person;
     if (cm.activeMode !== 'person' || p.fallen || p.onBus || p.chute) return this.quit();
-    const m = o.m;
-    stepMatch(m, Math.min(dt, 0.05), this.input());
+    let m = o.m;
+    const inp = this.input();
+    // the card's opponents come in order: no choosing
+    if (o.card && m.phase === 'select') inp.left = inp.right = false;
+    stepMatch(m, Math.min(dt, 0.05), inp);
     o.t += dt;
     this.react(m);
-    if (m.phase === 'over' && (o.overT += dt) > 10) return this.quit(m.winner === 0 ? 'You won at the Big House!' : 'Back to the ramp');
+    if (m.phase === 'over') {
+      const card = o.card, won = m.winner === 0;
+      if (card && won && card.bout < 2) {
+        // a bout of the card won: Space brings on the next opponent, fresh
+        if (inp.punch && o.overT > 1) { this.nextBout(); m = o.m; }
+        else o.overT += dt;
+      } else {
+        if (card && won && !card.champion) this.crown();
+        if ((o.overT += dt) > 12) return this.quit(card ? (won ? 'The Fight Night champion!' : 'Back to the ramp') : won ? 'You won at the Big House!' : 'Back to the ramp');
+      }
+    }
     this.draw(m, dt);
     this.hudUpdate(m, dt);
+  }
+
+  nextBout() {
+    const o = this.on;
+    o.card.bout++;
+    o.m = newMatch(o.card.bout);
+    o.m.phase = 'intro';
+    o.overT = 0; o.callT = 0;
+    this.bell?.(this.frame.position);
+    cheer(0.8, 3);
+  }
+
+  // the card won: the belt, kept (save) and worn from now on
+  crown() {
+    this.on.card.champion = true;
+    this.champion = true;
+    save('fightBelt', { won: Date.now() });
+    cheer(1, 12);
+  }
+
+  // Each half second: where the evening's schedule is (the fans in or not, the exhibition on or not, the maps'
+  // mark), and the word about it once when the player comes near the stadium
+  tickEvent(dt) {
+    if ((this.eventT -= dt) > 0) return;
+    this.eventT = 0.5;
+    const { sec } = gameTime(), moment = gameMoment();
+    const day = Math.floor((moment - sec * 1000) / 864e5);
+    if (this.sunDay !== day) {
+      this.sunDay = day;
+      const set = sunTimes(moment).set;
+      this.sunsetSec = set ? (set - (moment - sec * 1000)) / 1000 : undefined;
+    }
+    this.event = eventPhase(sec, this.sunsetSec);
+    const open = this.event.phase !== 'closed';
+    setCrowdOpen(open);
+    if (!this.on) holdShow(!open);
+    if (this.map) this.map.fightNight = open ? { main: this.event.phase === 'main' } : null;
+    const cm = this.cm, at = cm.entities[cm.activeMode]?.position;
+    if (!at) return;
+    const d = Math.hypot(at.x - STADIUM.cx, at.z - STADIUM.cz);
+    if (d > 520) this.told = '';
+    else if (d < 330 && this.told !== this.event.phase && !this.on) {
+      this.told = this.event.phase;
+      this.notice(eventWords(this.event), 5);
+    }
+  }
+
+  // After the player is drawn this frame (main.js, after controllers.js): the belt round their waist, if they've
+  // won it and are on their feet out and about
+  afterPlayer() {
+    if (!this.champion) return;
+    const cm = this.cm, p = cm.entities.person, rig = p.rig;
+    const show = !!(rig?.pose && cm.activeMode === 'person' && !p.riding && !p.onBus);
+    if (!this.belt) {
+      if (!show) return;
+      this.belt = makeBelt();
+      this.scene.add(this.belt);
+    }
+    this.belt.visible = show;
+    if (!show) return;
+    const o = PERSON_BONES.PELVIS * 8, a = rig.pose, b = this.belt;
+    b.quaternion.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
+    const s = a[o + 7];
+    b.position.copy(rig.bind[PERSON_BONES.PELVIS]).add(BELT_AT).applyQuaternion(b.quaternion).multiplyScalar(s).add(this.tmpBelt.set(a[o + 4], a[o + 5], a[o + 6]));
+    b.scale.setScalar(s);
+    b.updateMatrix(); b.updateMatrixWorld(true);
   }
 
   // what this frame's events sound and look like: thuds, the bell, the crowd, and a word in the middle of the picture
@@ -275,17 +405,25 @@ export class FightNightPlay {
     this.put('mySt', e.mySt, Math.round(me.st), true);
     this.put('themHp', e.themHp, Math.round(them.hp), true);
     this.put('themSt', e.themSt, Math.round(them.st), true);
-    this.put('round', e.round, m.phase === 'select' ? 'FIGHT NIGHT' : `ROUND ${m.round} / 3`);
+    const card = o.card;
+    this.put('round', e.round, m.phase === 'select' ? (card ? 'MAIN EVENT' : 'FIGHT NIGHT') : card ? `BOUT ${card.bout + 1}/3 · R${m.round}` : `ROUND ${m.round} / 3`);
     const secs = Math.ceil(m.phase === 'select' ? ROUND_SECONDS : m.clock);
     this.put('clock', e.clock, `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
     const L = LEVELS[m.level], who = OPPONENTS[m.level];
-    if (m.phase === 'select') return this.say(`◀  ${L.name}  ▶`, `vs ${who.short}  ·  A / D to choose  ·  Space to start  ·  F to leave`);
+    if (m.phase === 'select' && card) return this.say('MAIN EVENT', `${cardLines(card)}\nSpace to start  ·  F to leave`);
+    if (m.phase === 'select') return this.say(`◀  ${L.name}  ▶`, `Warm-up bout vs ${who.short}  ·  A / D to choose  ·  Space to start  ·  F to leave\nThe main event is at 9 PM`);
     if (m.phase === 'intro') return this.say(`ROUND ${m.round}`, m.round === 1 ? 'Space punch · Q kick · Shift block · X throw · A/D in and out · W/S round' : '');
     if (m.phase === 'count') {
       const mine = m.down === 0;
       return this.say(String(m.count), mine ? (m.f[0].knockdowns >= 3 ? 'Three knockdowns: you can’t get up' : `Press Space again and again to get up  ${'▮'.repeat(Math.round(clamp01(m.f[0].getUp) * 10))}`) : `${who.short} is down`);
     }
     if (m.phase === 'rest') return this.say(`END OF ROUND ${m.round}`, 'Catch your breath');
+    if (m.phase === 'over' && card) {
+      const how = m.method === 'KO' ? 'by knockout' : 'on points';
+      if (m.winner === 0 && card.bout < 2) return this.say('YOU WIN!', `Bout ${card.bout + 1} of 3: ${who.short} beaten ${how}\n${cardLines(card, true)}\nSpace for the next bout  ·  F to leave`);
+      if (m.winner === 0) return this.say('CHAMPION!', `You beat all three and won the Fight Night belt\nIt's yours to wear around Ann Arbor  ·  F to leave`);
+      return this.say(m.winner === 1 ? 'YOU LOSE' : 'DRAW', `The card ends at bout ${card.bout + 1}: ${m.winner === 1 ? `${who.short} wins ${how}` : 'even on points'}  ·  F to leave`);
+    }
     if (m.phase === 'over') {
       const big = m.winner === 0 ? 'YOU WIN!' : m.winner === 1 ? 'YOU LOSE' : 'DRAW';
       const how = m.method === 'KO' ? 'by knockout' : 'on points';

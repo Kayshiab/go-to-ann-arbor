@@ -156,11 +156,44 @@ Validation on December 17, 2026:
 - Once, in a tab reloaded about nine times, the graphics device was lost ("Unknown reason") just after a
   loss; the same loss in a fresh tab ran clean, through the result screen and back to the ramp. Watch for it.
 
+## Layer 5 implementation and checks
+
+`fight-night-schedule.js` sets the evening on the game clock (`game-clock.js`: real Ann Arbor time under
+"Now", a preset's hour otherwise): **closed** until the doors, **doors** at sunset (`lighting.js` `sunTimes`, but
+by 8:30 PM at the latest, so a summer evening still has a warm-up), the **main event** from 9 PM, shut at 1 AM.
+`fight-night-play.js` checks it twice a second:
+
+- **Closed:** the stands are empty and quiet (`setCrowdOpen`), the exhibition is off, F offers nothing.
+- **Doors:** fans in, the exhibition loops, and F by the ring offers **Fight**: a warm-up bout at the level you pick.
+- **Main event:** F offers **Main event**, the fight card: Blue Shift, Copper Comet, then the champion
+  Nightfall, in a row and in order (no choosing). Win a bout, Space brings on the next; lose, the card ends.
+- **Belt:** winning the card saves `fightBelt` and puts a navy belt with a gold plate on the player's waist,
+  following their hips each frame (`afterPlayer`, after `controllers.js` draws them), on foot only.
+- **Message and marker:** within 330 m of the stadium a notice says what's on ("Fight Night tonight ·
+  doors 5:04 PM, main event 9:00 PM", "doors are open", "main event is on"), again after you've been 520 m
+  away or the phase changes. While open, the maps (`city-map.js`) show a maize-and-blue star at the stadium's
+  pin, with a maize ring for the main event.
+
+Validation on December 17, 2026:
+
+- `node --test tests/`: 13 tests passed, four new in `fight-night-schedule.test.mjs` (a winter day through
+  every phase, a summer sunset after 9 PM, a missing sunset, and the messages).
+- Local in-app browser, light tier, real time 7:24 PM (sunset 5:04 PM): doors phase, the marker on the
+  minimap, and the doors message on arriving 300 m from the stadium. Night button (23:00): main event, the
+  card screen, D unable to skip ahead, and the whole card played with the controller hook: bout 1 won by KO,
+  the screen waiting past 12 s for Space, bout 2 won by KO in round 2 after getting up from a knockdown,
+  the title bout won by KO, "CHAMPION!", the belt saved and worn, and still worn after a reload. Sunny Midday:
+  closed, empty stands, no exhibition, no marker, no F, and the "tonight" message.
+- Night, by the ring: **32.7 fps** on the ramp, **32.2 fps** in the main event (one 67 ms frame). No new
+  console errors.
+- Balance: the controller-hook player, punching as fast as it could, beat Hard more easily than the Node
+  tests' player did. Worth tuning with real players.
+
 ## Next steps
 
-- Layer 5 remains stretch work: evening scheduling, map marker, championship reward and opponent card.
-- Layer 4: try it with a real controller (only kick and block lack a pad button yet), on phone touch
-  controls, and with a person at the keys rather than the scripted player; tune the levels from that.
-  Watch for the graphics device loss noted above.
+- Playtest with people at the keys and tune the levels, Hard especially: fast repeated punching wins
+  too easily.
+- Try a real controller (kick and block have no pad button yet) and phone touch controls.
+- Watch for the graphics device loss noted under Layer 4.
 - Repeat the full-bout and five-second A/B checks in Chrome on the target machine, including arrival
   on foot and by car, and check phone/Xbox tiers. The native Chrome connection was unavailable here.

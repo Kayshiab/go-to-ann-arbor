@@ -544,6 +544,28 @@ function drawFishSign(ctx, x, y, r) {
   ctx.beginPath(); ctx.arc(x + r * 0.36, y - r * 0.06, Math.max(0.6, r * 0.07), 0, Math.PI * 2); ctx.fill();
 }
 
+// Fight Night at the Big House (fight-night-play.js sets the map's `fightNight` while the arena's open): a maize
+// disc ringed in blue with a blue star, at the stadium's own pin; ringed in maize too for the main event
+function drawFightSign(ctx, x, y, r, main) {
+  ctx.fillStyle = MAP.halo;
+  ctx.beginPath(); ctx.arc(x, y, r + 1.5, 0, Math.PI * 2); ctx.fill();
+  if (main) {
+    ctx.strokeStyle = '#ffcb05'; ctx.lineWidth = Math.max(1, r * 0.25);
+    ctx.beginPath(); ctx.arc(x, y, r + 2.6, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = '#00274c';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffcb05';
+  ctx.beginPath(); ctx.arc(x, y, r * 0.78, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#00274c';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.26 : r * 0.62;
+    ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill();
+}
+
 // Lamp: the cruiser chasing the player (main.js sets `pursuer` from traffic.js): a dot flashing red and blue in a dark ring
 function drawPolice(ctx, x, y, r) {
   const red = Math.floor(performance.now() / 250) % 2 === 0;
@@ -1709,6 +1731,7 @@ class CityMapSystem {
         if (lm.art === 'tree') { drawTreeSign(ctx, lx, ly, 5); continue; }
         if (lm.art === 'golf') { drawGolfSign(ctx, lx, ly, 6); continue; }
         if (lm.art === 'fish') { drawFishSign(ctx, lx, ly, 5); continue; }
+        if (lm.id === 'stadium' && this.fightNight) { drawFightSign(ctx, lx, ly, 6, this.fightNight.main); continue; }
         const r = lm.art ? 0.7 : 1;
         ctx.fillStyle = MAP.halo;
         ctx.beginPath();
@@ -2118,7 +2141,8 @@ class CityMapSystem {
     const ik = iconScale(s);
     for (const { lm, lx, ly, showLabel } of pins) {
       const r = (lm.art ? 0.7 : 1) * ik;
-      if (lm.art === 'golf') drawGolfSign(ctx, lx, ly, 8 * ik); // at every zoom
+      if (lm.id === 'stadium' && this.fightNight) drawFightSign(ctx, lx, ly, 8 * ik, this.fightNight.main); // at every zoom
+      else if (lm.art === 'golf') drawGolfSign(ctx, lx, ly, 8 * ik); // at every zoom
       else if (lm.art === 'fish') drawFishSign(ctx, lx, ly, 7 * ik); // at every zoom, named once zoomed in
       else if (s < DOTS_UNDER) drawDot(ctx, lx, ly, lm.art === 'tree' ? '#43d17f' : ART_PIN[lm.art] || '#ffffff', lm.art ? 2.2 : 3);
       else if (lm.art === 'tree') drawTreeSign(ctx, lx, ly, 7 * ik);
